@@ -147,6 +147,13 @@ Think past (mine, 12-16):
 - *The phone.* Recording continues with the screen off, while taking photos (the camera is inside the app) and with no signal; it uploads and transcribes when signal returns. A phone call pauses it and it resumes.
 - *Evidence.* Every task, punch item and change order made from a walkthrough keeps a link to the words and the photo, so who asked for what is on record.
 
+## Tenth set of answers (Alan, 12-16)
+- **Paid breaks:** 15 minutes at the longest, no more than two a day, plus lunch (30 minutes, unpaid).
+- **Travel between two job sites:** paid, charged to the job he is travelling to. Yes. (Read from "Yes to number 2", the second of the three open rules.)
+- **Approvers see the hours they approve** (the foreman for his crew, Chen, Jeanette, Alan) without a separate grant. Yes. (Read from "Yes to number 3".)
+- **The person's own assistant is pinned to the top** of the chat list, not the bottom.
+- Mine, not his: Start Break stays on the home strip and shows how many paid breaks are left, because the two-a-day limit makes the punch matter.
+
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.
@@ -175,6 +182,4 @@ Settled by the eighth set: breaks paid; unexplained time off site held out; own 
 - Next step before any code: Alan's approval of the mock-ups and of the second plan.
 - Voices: staff record a voice sample once with consent, clients and vendors are named by a tap (my recommendation); attorney to confirm.
 - Where walkthrough recording lands in the stages (my recommendation: recording, who is here, photos and transcript in stage 3; voices known automatically and one-tap drafts in the two weeks after).
-- Paid breaks: the longest a break may run and still be paid (my recommendation: 20 minutes, then the assistant asks what it was).
-- Travel between two job sites: paid like a supply run, and which job carries it (my recommendation: paid, on the job he is travelling to).
-- Whether the approval chain (foreman for his crew, Chen, Jeanette, Alan) sees the hours it approves without a separate grant (my recommendation: yes).
+- A break that runs past 15 minutes, or a third break: my recommendation is that the extra minutes are unpaid and the foreman sees them when approving hours.

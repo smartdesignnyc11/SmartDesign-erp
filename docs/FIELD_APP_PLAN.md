@@ -79,7 +79,7 @@ Every person has a private chat with their own assistant. Five minutes before cl
 
 The chain is: the man says what he did; the assistant proposes the split; the foreman approves the hours; the PM verifies the work (Verify or Not to Plan, against the plan sheet) and can report on one person, everyone on the project, or a trade, by day, week, month or phase. A proposal never posts by itself.
 
-Short breaks are paid; lunch is 30 minutes, unpaid; time off site with no break or supply run is held out until the foreman says what it was.
+Paid breaks: up to 15 minutes each, no more than two a day. Lunch is 30 minutes, unpaid. Travel between two job sites is paid and charged to the job he is travelling to. Time off site with no break or supply run is held out until the foreman says what it was. The people who approve hours see the hours they approve; anyone else needs the per-user rule.
 
 ## The daily update, by role (Alan, 12-16)
 
@@ -147,7 +147,7 @@ Still needed:
 2. **Steps:** who sees them. Until you say, nobody does.
 3. **Phone testers:** you on iPhone, Angel or Chen on Android.
 4. **Two rules carried over unless you say otherwise:** you can read every chat and each person's chat list says so; signing someone out everywhere wipes their phone's copy.
-5. **Three rules that follow from your answers:** the longest paid break (I recommend 20 minutes); travel between two sites paid, on the job he is travelling to; the people who approve hours see the hours they approve without a separate grant.
+5. **One rule left on breaks:** minutes past 15, or a third break, are unpaid and shown to the foreman at approval (my recommendation).
 6. **Accounts only you can open:** the new Anthropic key (needed for stage 1), the Apple and Google developer accounts (needed for stage 2), and the speech-to-text and text-message accounts I will name in stage 0.
 
 ## For a developer
