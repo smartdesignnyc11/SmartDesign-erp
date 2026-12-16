@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The project behind a chat</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F4F5F7; font-family: Inter, system-ui, sans-serif; color: #171C28; display: flex; flex-direction: column; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 2px; padding: 8px 8px; background: #FFFFFF">
+<button aria-label="Back to chat" style="width: 44px; height: 44px; border: 0; background: none; color: #171C28; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<div style="display: flex; flex-direction: column; gap: 2px"><div style="font-size: 17px; font-weight: 700">603 Bergen St</div><div style="font-size: 12px; color: #5B6373">Work day 8:00 AM to 4:30 PM</div></div>
+</div>
+<div style="display: flex; background: #FFFFFF; border-bottom: 1px solid #E6E8EC; padding: 0 8px">
+<button style="flex: 1; height: 44px; border: 0; border-bottom: 3px solid #2457A6; background: none; color: #1A4382; font-size: 15px; font-weight: 700">Documents</button>
+<button style="flex: 1; height: 44px; border: 0; border-bottom: 3px solid transparent; background: none; color: #3F4756; font-size: 15px; font-weight: 500">Photos</button>
+<button style="flex: 1; height: 44px; border: 0; border-bottom: 3px solid transparent; background: none; color: #3F4756; font-size: 15px; font-weight: 500">People</button>
+<button style="flex: 1; height: 44px; border: 0; border-bottom: 3px solid transparent; background: none; color: #3F4756; font-size: 15px; font-weight: 500">Schedule</button>
+</div>
+<div style="padding: 12px; display: flex; flex-direction: column; gap: 12px">
+<div style="background: #FFF1D6; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 10px; align-items: flex-start"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6B4500" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v5M12 17.500v.500"/></svg><div style="display: flex; flex-direction: column; gap: 2px"><div style="font-size: 16px; font-weight: 700; color: #4A3000">Framing Plan A-201 changed today</div><div style="font-size: 14px; color: #4A3000">Do not frame the east wall from the old sheet.</div></div></div>
+<button style="height: 48px; border-radius: 12px; border: 0; background: #2457A6; color: #FFFFFF; font-size: 16px; font-weight: 600">Review and Confirm</button>
+</div>
+<div style="background: #FFFFFF; border-radius: 14px; padding: 0 14px; display: flex; flex-direction: column">
+<button style="min-height: 62px; border: 0; border-bottom: 1px solid #E6E8EC; background: none; display: flex; align-items: center; gap: 12px; text-align: left; padding: 0; color: #171C28"><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; font-weight: 600">Architectural Plans</span><span style="font-size: 13px; color: #3F4756">12 sheets · 1 changed today</span></span><span style="font-size: 12px; font-weight: 600; color: #6B4500; background: #FFF1D6; border-radius: 6px; padding: 3px 7px">New</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6373" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+<button style="min-height: 62px; border: 0; border-bottom: 1px solid #E6E8EC; background: none; display: flex; align-items: center; gap: 12px; text-align: left; padding: 0; color: #171C28"><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; font-weight: 600">LPC Plans</span><span style="font-size: 13px; color: #3F4756">4 sheets · approved set</span></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6373" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+<button style="min-height: 62px; border: 0; border-bottom: 1px solid #E6E8EC; background: none; display: flex; align-items: center; gap: 12px; text-align: left; padding: 0; color: #171C28"><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; font-weight: 600">Mechanical, Plumbing, Electrical</span><span style="font-size: 13px; color: #3F4756">9 sheets</span></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6373" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+<button style="min-height: 62px; border: 0; border-bottom: 1px solid #E6E8EC; background: none; display: flex; align-items: center; gap: 12px; text-align: left; padding: 0; color: #171C28"><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; font-weight: 600">Filing Sets</span><span style="font-size: 13px; color: #3F4756">DOB set as filed · permit on site</span></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6373" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+<button style="min-height: 62px; border: 0; border-bottom: 1px solid #E6E8EC; background: none; display: flex; align-items: center; gap: 12px; text-align: left; padding: 0; color: #171C28"><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; font-weight: 600">Spec Sheets</span><span style="font-size: 13px; color: #3F4756">23 items</span></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6373" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+<button style="min-height: 62px; border: 0; background: none; display: flex; align-items: center; gap: 12px; text-align: left; padding: 0; color: #171C28"><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; font-weight: 600">Approved Finishes</span><span style="font-size: 13px; color: #3F4756">31 items · 2 approved this week</span></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6373" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+</div>
+<div style="display: flex; gap: 8px; align-items: center; font-size: 13px; color: #3F4756; padding: 0 4px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#17613A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M8.500 12.500l2.500 2.500 4.500-5"/></svg>Only the current sheets are shown. They are saved on this phone for cellars.</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

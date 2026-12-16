@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The plus button</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #4A4F5A; font-family: Inter, system-ui, sans-serif; color: #171C28; display: flex; flex-direction: column; overflow: hidden">
+<div style="flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding: 16px; gap: 6px">
+<div style="font-size: 15px; font-weight: 700; color: #FFFFFF">603 Bergen St · Site</div>
+<div style="font-size: 13px; color: #FFFFFF">Everything added here is filed to this job.</div>
+</div>
+<div style="background: #FFFFFF; border-radius: 20px 20px 0 0; padding: 10px 16px 28px 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="width: 40px; height: 4px; border-radius: 2px; background: #C9CED6; align-self: center"></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<button style="height: 112px; border-radius: 16px; border: 0; background: #2457A6; color: #FFFFFF; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 14px; text-align: left"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/></svg><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 700">Camera</span><span style="font-size: 13px">Several photos, a note on each</span></span></button>
+<button style="height: 112px; border-radius: 16px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #171C28; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 14px; text-align: left"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1A4382" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0012 0M12 17v4"/></svg><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 700">Voice Note</span><span style="font-size: 13px; color: #3F4756">Talk; it is written and translated</span></span></button>
+<button style="height: 112px; border-radius: 16px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #171C28; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 14px; text-align: left"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1A4382" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3" fill="#1A4382"/></svg><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 700">Record Meeting</span><span style="font-size: 13px; color: #3F4756">Everyone sees it is recording</span></span></button>
+<button style="height: 112px; border-radius: 16px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #171C28; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 14px; text-align: left"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1A4382" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.800"/><circle cx="17" cy="18" r="1.800"/></svg><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 700">Delivery</span><span style="font-size: 13px; color: #3F4756">Photograph what arrived</span></span></button>
+<button style="height: 112px; border-radius: 16px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #171C28; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 14px; text-align: left"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#8A2A12" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h12l-2 4 2 4H5"/></svg><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 700">Flag</span><span style="font-size: 13px; color: #3F4756">Safety, material, damage, drawing, delay</span></span></button>
+<button style="height: 112px; border-radius: 16px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #171C28; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 14px; text-align: left"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1A4382" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/></svg><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 700">File</span><span style="font-size: 13px; color: #3F4756">A document or a saved photo</span></span></button>
+</div>
+<div style="font-size: 13px; color: #5B6373; text-align: center">Works with no signal. It sends when the phone is back in range.</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

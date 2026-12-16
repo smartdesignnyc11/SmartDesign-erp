@@ -111,6 +111,29 @@ This file records his answers in his words where it matters, then what is still 
 - **Sign-in:** the crew signs in by phone number and a text code. Yes.
 - **Job-cost fixes:** run them in parallel. Yes.
 
+## Seventh set of answers (Alan, 12-16, after the second plan)
+- **The existing code is a start, not the answer.** "We want to make sure the code is accurate and build off of it. Not use it as the be all, end all. If you think it's better to start a different way let's do that." Each reused piece is walked as the person, on a phone, before anything is built on it; a piece that fails the walk is rebuilt.
+- **Mock-ups before interface code.** "We should produce mock ups before you starting writing code for the interface and UX." Eleven screens are drawn (see below). No interface code until he approves them.
+- **From any message, more than a task.** Task, follow-up and assign were "only a couple of things it should do". It also creates a calendar event "and other useful options".
+- **The assistant offers the option that fits the message.** His example, with a screenshot of a phone offering Add to Reminders and Add to Notes under a message: someone writes "I can meet you there tomorrow at 10 AM" and the app offers to create the calendar event.
+- **Approved and not approved, both shown.** "It should show you both costs and hours on projects that are approved and not approved." This replaces my earlier position that only approved hours appear in job cost: both appear, side by side and labelled, and only approved hours post to the books and the pay run.
+
+## The mock-ups (12-16)
+Eleven phone screens, 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
+1. Home: chats and the clock.
+2. A project chat: translation, a voice note turned into text, suggested actions under a message, who read it.
+3. Options on a message: the suggested action first, then Make a Task, Follow Up, Assign to Someone, Add to Job Notes, Flag, Reply, Who Read It.
+4. Who read it, and when, with a nudge for those who have not.
+5. The plus button: Camera, Voice Note, Record Meeting, Delivery, Flag, File.
+6. The project behind a chat: documents, photos, people, schedule.
+7. A plan changed: what changed in the designer's words, the marked sheet, who verified it, the foreman's confirmation.
+8. My day on the clock: arrival, break, supply run, lunch, steps, the week.
+9. The end-of-day question: answered by voice and photos, becoming the daily report and a material request.
+10. Foreman approves hours: one exception held out, what the hours were for.
+11. Managers: a job's hours and labor cost, approved and not approved, and where the unapproved hours are waiting.
+
+Assumptions in the mock-ups that are mine, not Alan's: the crew member sees his own steps; a short break is unpaid; an unexplained absence is held out of the day until the foreman says what it was; the foreman confirms what the hours were for from his end-of-day answer; the labor screen is for managers only.
+
 ## Who it is for
 - SmartDesign only (Alan, 12-16). No other companies run on it.
 
@@ -120,4 +143,6 @@ This file records his answers in his words where it matters, then what is still 
 - The app's name.
 - From Alan before phones can install it: Apple and Google developer accounts in the firm's legal name; the new Anthropic key (translation, the assistant); a speech-to-text service for voice notes and recordings.
 - For the beta: the people on 603 Bergen and 140 Prospect Place with phone, language and permissions; site addresses and the supply houses; each job's end of day; the Drive folders holding the plans.
-- Next step before any code: the build plan (screens per role, the shared records, the release-one cut, time and usage) for Alan's approval.
+- Next step before any code: Alan's approval of the mock-ups and of the second plan.
+- Breaks: paid or unpaid (the mock-ups assume unpaid).
+- An unexplained absence from the site: held out until the foreman answers (assumed), or paid unless the foreman objects.

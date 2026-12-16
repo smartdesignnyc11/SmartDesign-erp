@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Options on a message</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #4A4F5A; font-family: Inter, system-ui, sans-serif; color: #171C28; display: flex; flex-direction: column; overflow: hidden">
+<div style="flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 16px">
+<div style="font-size: 13px; color: #FFFFFF; font-weight: 500">Press and hold any message</div>
+<div style="align-self: flex-start; max-width: 310px; background: #FFFFFF; border-radius: 4px 16px 16px 16px; padding: 9px 12px; display: flex; flex-direction: column; gap: 4px">
+<div style="font-size: 12px; font-weight: 700; color: #17613A">Chen</div>
+<div style="font-size: 15px; line-height: 1.35">I can meet the inspector there tomorrow at 10 AM.</div>
+<div style="font-size: 11px; color: #5B6373">10:42</div>
+</div>
+</div>
+<div style="background: #FFFFFF; border-radius: 20px 20px 0 0; padding: 10px 16px 24px 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="width: 40px; height: 4px; border-radius: 2px; background: #C9CED6; align-self: center"></div>
+<div style="font-size: 13px; font-weight: 600; color: #5B6373">Suggested for This Message</div>
+<div style="border: 1px solid #C9D3E3; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; gap: 12px; align-items: flex-start">
+<div style="width: 40px; height: 40px; border-radius: 10px; background: #E8EFFA; color: #1A4382; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></div>
+<div style="display: flex; flex-direction: column; gap: 3px">
+<div style="font-size: 16px; font-weight: 700">Meet the inspector</div>
+<div style="font-size: 14px; color: #3F4756">Tomorrow, 10:00 AM · 603 Bergen St</div>
+<div style="font-size: 14px; color: #3F4756">With Chen and Angel</div>
+</div>
+</div>
+<button style="height: 48px; border-radius: 12px; border: 0; background: #2457A6; color: #FFFFFF; font-size: 16px; font-weight: 600">Add to Calendar</button>
+</div>
+<div style="display: flex; flex-direction: column">
+<button style="height: 48px; border: 0; border-bottom: 1px solid #E6E8EC; background: none; color: #171C28; font-size: 16px; text-align: left; display: flex; align-items: center; gap: 14px; padding: 0 4px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3F4756" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>Make a Task</button>
+<button style="height: 48px; border: 0; border-bottom: 1px solid #E6E8EC; background: none; color: #171C28; font-size: 16px; text-align: left; display: flex; align-items: center; gap: 14px; padding: 0 4px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3F4756" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Follow Up<span style="margin-left: auto; font-size: 14px; color: #5B6373">Remind me later</span></button>
+<button style="height: 48px; border: 0; border-bottom: 1px solid #E6E8EC; background: none; color: #171C28; font-size: 16px; text-align: left; display: flex; align-items: center; gap: 14px; padding: 0 4px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3F4756" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 19c.6-3.2 3-5 6-5s5.400 1.800 6 5M18 8v6M15 11h6"/></svg>Assign to Someone</button>
+<button style="height: 48px; border: 0; border-bottom: 1px solid #E6E8EC; background: none; color: #171C28; font-size: 16px; text-align: left; display: flex; align-items: center; gap: 14px; padding: 0 4px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3F4756" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7"/></svg>Add to Job Notes</button>
+<button style="height: 48px; border: 0; border-bottom: 1px solid #E6E8EC; background: none; color: #171C28; font-size: 16px; text-align: left; display: flex; align-items: center; gap: 14px; padding: 0 4px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3F4756" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h12l-2 4 2 4H5"/></svg>Flag<span style="margin-left: auto; font-size: 14px; color: #5B6373">Safety, material, damage…</span></button>
+<button style="height: 48px; border: 0; border-bottom: 1px solid #E6E8EC; background: none; color: #171C28; font-size: 16px; text-align: left; display: flex; align-items: center; gap: 14px; padding: 0 4px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3F4756" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 016 6"/></svg>Reply</button>
+<button style="height: 48px; border: 0; background: none; color: #171C28; font-size: 16px; text-align: left; display: flex; align-items: center; gap: 14px; padding: 0 4px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3F4756" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 12s3.500-6.500 9.500-6.500S21.500 12 21.500 12s-3.500 6.500-9.500 6.500S2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></svg>Who Read It</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

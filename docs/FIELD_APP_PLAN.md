@@ -52,6 +52,27 @@ This is the test for every piece. A feature that does not make a number more acc
 
 Nobody in the field sees money. They produce the facts the money rests on.
 
+## Mock-ups first, and the existing code is checked before it is built on (Alan, 12-16)
+
+No interface code is written until Alan approves the mock-ups: eleven phone screens at https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH (source in `docs/field_app_mockups/`, listed in `docs/FIELD_APP.md`).
+
+The main platform's code is the starting point, not the answer. Stage 0 now includes walking each piece to be reused (messages, the clock, Spanish, tasks from a message, the daily log, notifications) as the person on a phone. A piece that passes is reused; a piece that fails is rebuilt, and I say which before stage 1 starts. If the walk shows most of it failing, I come back with a different way to start, with the dates.
+
+## From a message
+
+Holding a message opens its options. The assistant reads the message and puts the option that fits first:
+- a time and place ("I can meet you there tomorrow at 10 AM") offers **Add to Calendar**, filled in, with the job attached;
+- something missing or short offers **Request Material**, which becomes a request on the Buy Board;
+- something to do offers **Make a Task** or **Remind Me**.
+
+Always available: Make a Task, Follow Up, Assign to Someone, Add to Job Notes, Flag, Reply, Who Read It. The two likeliest also show as buttons under the message in the chat, as in Alan's example. The assistant fills in; the person taps. Nothing is created without a tap.
+
+## Hours and cost, approved and not approved
+
+Every project shows labor hours and labor cost in two columns, **Approved** and **Not Approved Yet**, in total and by kind of work, against the labor budget, with where the unapproved hours are waiting (the foreman, the PM) and for how long. Only approved hours post to job cost and the pay run. Unapproved hours are shown and labelled, never hidden and never counted as final. This is also the first job-cost fix on the main platform, where unapproved hours are counted in job cost today with no label.
+
+The field sees hours only. Cost is for the people whose permissions include money.
+
 ## The brain
 
 Messages, voice notes, photos, published documents and log answers all go to the brain. From them it updates projects, tasks, notes and people's records. It acts on its own only inside the rules set for each person. Anything that moves money, commits the firm or reaches a client waits for a person's approval, as everywhere else in the platform. The mark on an out-of-date reply and the private catch-up notes are part of this and come in stage 3 and after.
@@ -60,9 +81,10 @@ Messages, voice notes, photos, published documents and log answers all go to the
 
 | Stage | What the crew gets | Earliest | Likely |
 |---|---|---|---|
-| 0 | The proof on two real phones: the existing app inside the installed shell, signing in, notified, clocked in from a pocket | Dec 21 | Dec 23 |
-| 1 | **Chats.** The simple front; project, company and trade chats; read receipts; task, follow-up and assign from a message; voice notes with text; translation both ways; notifications; sign-in by text code | Dec 30 | Jan 4 to 6 |
-| 2 | **The clock.** Automatic in and out, breaks, supply runs, steps, foreman then PM approval into payroll, only approved hours in job cost | Jan 11 | Jan 15 |
+| Before 0 | Alan approves the mock-ups | | |
+| 0 | The proof on two real phones: the existing app inside the installed shell, signing in, notified, clocked in from a pocket. Each reused piece walked as the person | Dec 21 | Dec 23 |
+| 1 | **Chats.** The simple front; project, company and trade chats; read receipts; task, follow-up, assign, calendar event and the suggested action from a message; voice notes with text; translation both ways; notifications; sign-in by text code | Dec 30 | Jan 4 to 6 |
+| 2 | **The clock.** Automatic in and out, breaks, supply runs, steps, foreman then PM approval into payroll; hours and cost shown approved and not approved, only approved posted | Jan 11 | Jan 15 |
 | 3 | **Documents, end of day, reports, flags, delivery photo,** and the brain reading all of it | Jan 25 | Jan 29 |
 | Store | Submitted at stage 2; two to four weeks of review | | Mid-February |
 
@@ -99,11 +121,12 @@ The ten journeys from the first version stand, with two added: a message becomes
 Settled by Alan on 12-16: sign-in by phone and text code; the job-cost fixes run in parallel; read receipts on.
 
 Still needed:
-1. **Approve this version and its stages.**
+1. **Approve the mock-ups** (or mark what to change), then this version and its stages.
 2. **Steps:** who sees them. Until you say, nobody does.
 3. **Phone testers:** you on iPhone, Angel or Chen on Android.
 4. **Two rules carried over unless you say otherwise:** you can read every chat and each person's chat list says so; signing someone out everywhere wipes their phone's copy.
-5. **Accounts only you can open:** the new Anthropic key (needed for stage 1), the Apple and Google developer accounts (needed for stage 2), and the speech-to-text and text-message accounts I will name in stage 0.
+5. **Two rules I assumed in the mock-ups:** a short break is unpaid, and time away from the site with no break or supply run is held out until the foreman says what it was.
+6. **Accounts only you can open:** the new Anthropic key (needed for stage 1), the Apple and Google developer accounts (needed for stage 2), and the speech-to-text and text-message accounts I will name in stage 0.
 
 ## For a developer
 
