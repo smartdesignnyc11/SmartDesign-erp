@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tagging someone with @</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F4F5F7; font-family: Inter, system-ui, sans-serif; color: #171C28; display: flex; flex-direction: column; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 2px; padding: 8px 8px; background: #FFFFFF; border-bottom: 1px solid #E6E8EC">
+<button aria-label="Back" style="width: 44px; height: 44px; border: 0; background: none; color: #171C28; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<div style="display: flex; flex-direction: column; gap: 2px"><div style="font-size: 16px; font-weight: 700">603 Bergen St · Site</div><div style="font-size: 12px; color: #1A4382; font-weight: 500">8 people · tap for plans and files</div></div>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow: hidden">
+<div style="align-self: flex-start; max-width: 310px; background: #FFFFFF; border-radius: 4px 16px 16px 16px; padding: 9px 12px; display: flex; flex-direction: column; gap: 4px">
+<div style="font-size: 12px; font-weight: 700; color: #17613A">Chen</div>
+<div style="font-size: 15px; line-height: 1.35">I can meet the inspector there tomorrow at 10 AM.</div>
+<div style="font-size: 11px; color: #5B6373">10:42</div>
+</div>
+</div>
+<div style="background: #FFFFFF; border-top: 1px solid #E6E8EC; border-radius: 16px 16px 0 0; padding: 10px 14px 4px 14px">
+<div style="font-size: 13px; font-weight: 700; color: #3F4756; padding-bottom: 6px">Tag People in This Chat</div>
+<button style="width: 100%; min-height: 52px; border: 0; border-top: 1px solid #E6E8EC; background: none; display: flex; align-items: center; gap: 12px; padding: 0; text-align: left; color: #171C28"><span style="width: 36px; height: 36px; border-radius: 18px; background: #ECEEF2; display: flex; align-items: center; justify-content: center; flex: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3F4756" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="3"/><circle cx="16.500" cy="10" r="2.500"/><path d="M3 19a6 6 0 0112 0M14.500 19a4.500 4.500 0 016.500-3.500"/></svg></span><span style="flex: 1; font-size: 16px; font-weight: 600">Everyone<span style="font-weight: 400; color: #5B6373; font-size: 13px"> · all 8</span></span></button>
+<button style="width: 100%; min-height: 52px; border: 0; border-top: 1px solid #E6E8EC; background: none; display: flex; align-items: center; gap: 12px; padding: 0; text-align: left; color: #171C28"><span style="width: 36px; height: 36px; border-radius: 18px; background: #E8EFFA; color: #1A4382; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none">A</span><span style="flex: 1; font-size: 16px; font-weight: 600">Angel<span style="font-weight: 400; color: #5B6373; font-size: 13px"> · foreman</span></span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1A4382" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Selected"><path d="M5 12.500l4.500 4.500 9.500-10"/></svg></button>
+<button style="width: 100%; min-height: 52px; border: 0; border-top: 1px solid #E6E8EC; background: none; display: flex; align-items: center; gap: 12px; padding: 0; text-align: left; color: #171C28"><span style="width: 36px; height: 36px; border-radius: 18px; background: #FBE9D7; color: #7A3E00; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none">A</span><span style="flex: 1; font-size: 16px; font-weight: 600">Alberto<span style="font-weight: 400; color: #5B6373; font-size: 13px"> · carpenter</span></span></button>
+<button style="width: 100%; min-height: 52px; border: 0; border-top: 1px solid #E6E8EC; background: none; display: flex; align-items: center; gap: 12px; padding: 0; text-align: left; color: #171C28"><span style="width: 36px; height: 36px; border-radius: 18px; background: #E3F4EA; color: #17613A; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none">C</span><span style="flex: 1; font-size: 16px; font-weight: 600">Chen<span style="font-weight: 400; color: #5B6373; font-size: 13px"> · project manager</span></span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1A4382" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Selected"><path d="M5 12.500l4.500 4.500 9.500-10"/></svg></button>
+<button style="width: 100%; min-height: 52px; border: 0; border-top: 1px solid #E6E8EC; background: none; display: flex; align-items: center; gap: 12px; padding: 0; text-align: left; color: #171C28"><span style="width: 36px; height: 36px; border-radius: 18px; background: #ECEEF2; color: #3F4756; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none">L</span><span style="flex: 1; font-size: 16px; font-weight: 600">Luis<span style="font-weight: 400; color: #5B6373; font-size: 13px"> · carpenter</span></span></button>
+<button style="width: 100%; min-height: 52px; border: 0; border-top: 1px solid #E6E8EC; background: none; display: flex; align-items: center; gap: 12px; padding: 0; text-align: left; color: #171C28"><span style="width: 36px; height: 36px; border-radius: 18px; background: #ECEEF2; color: #3F4756; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none">T</span><span style="flex: 1; font-size: 16px; font-weight: 600">Tyler<span style="font-weight: 400; color: #5B6373; font-size: 13px"> · electrician</span></span></button>
+</div>
+<div style="display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px 12px 10px; background: #FFFFFF; border-top: 1px solid #E6E8EC">
+<button aria-label="Add photo, voice, delivery or flag" style="width: 44px; height: 44px; border-radius: 22px; border: 0; background: #ECEEF2; color: #171C28; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<div style="flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; border-radius: 22px; border: 1px solid #2457A6; padding: 9px 14px; font-size: 16px; line-height: 1.5; background: #FFFFFF"><span style="color: #1A4382; font-weight: 600; background: #E8EFFA; border-radius: 6px; padding: 1px 4px">@Angel</span> <span style="color: #1A4382; font-weight: 600; background: #E8EFFA; border-radius: 6px; padding: 1px 4px">@Chen</span> both be at the east wall at 10. @</div>
+<button aria-label="Send" style="width: 48px; height: 48px; border-radius: 24px; border: 0; background: #2457A6; color: #FFFFFF; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

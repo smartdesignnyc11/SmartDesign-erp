@@ -71,7 +71,15 @@ Always available: Make a Task, Follow Up, Assign to Someone, Add to Job Notes, F
 
 Every project shows labor hours and labor cost in two columns, **Approved** and **Not Approved Yet**, in total and by kind of work, against the labor budget, with where the unapproved hours are waiting (the foreman, the PM) and for how long. Only approved hours post to job cost and the pay run. Unapproved hours are shown and labelled, never hidden and never counted as final. This is also the first job-cost fix on the main platform, where unapproved hours are counted in job cost today with no label.
 
-The field sees hours only. Cost is for the people whose permissions include money.
+The field sees hours only. Labor cost, and other people's hours and stats, are off by default and shown only to a user Alan (or another admin) has given that rule.
+
+## Each person's own assistant, and what the hours were for (Alan, 12-16)
+
+Every person has a private chat with their own assistant. Five minutes before clock-out it asks what they worked on and for photos of the work. If they were at more than one site, it shows the time at each and the travel between them and asks about each site. From the answer it proposes what the hours were for (the kind of work and the estimate line), saves the photos to the job and raises anything missing as a material request.
+
+The chain is: the man says what he did; the assistant proposes the split; the foreman approves the hours; the PM verifies the work (Verify or Not to Plan, against the plan sheet) and can report on one person, everyone on the project, or a trade, by day, week, month or phase. A proposal never posts by itself.
+
+Short breaks are paid; lunch is 30 minutes, unpaid; time off site with no break or supply run is held out until the foreman says what it was.
 
 ## The brain
 
@@ -125,7 +133,7 @@ Still needed:
 2. **Steps:** who sees them. Until you say, nobody does.
 3. **Phone testers:** you on iPhone, Angel or Chen on Android.
 4. **Two rules carried over unless you say otherwise:** you can read every chat and each person's chat list says so; signing someone out everywhere wipes their phone's copy.
-5. **Two rules I assumed in the mock-ups:** a short break is unpaid, and time away from the site with no break or supply run is held out until the foreman says what it was.
+5. **Three rules that follow from your answers:** the longest paid break (I recommend 20 minutes); travel between two sites paid, on the job he is travelling to; the people who approve hours see the hours they approve without a separate grant.
 6. **Accounts only you can open:** the new Anthropic key (needed for stage 1), the Apple and Google developer accounts (needed for stage 2), and the speech-to-text and text-message accounts I will name in stage 0.
 
 ## For a developer

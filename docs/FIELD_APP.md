@@ -118,8 +118,23 @@ This file records his answers in his words where it matters, then what is still 
 - **The assistant offers the option that fits the message.** His example, with a screenshot of a phone offering Add to Reminders and Add to Notes under a message: someone writes "I can meet you there tomorrow at 10 AM" and the app offers to create the calendar event.
 - **Approved and not approved, both shown.** "It should show you both costs and hours on projects that are approved and not approved." This replaces my earlier position that only approved hours appear in job cost: both appear, side by side and labelled, and only approved hours post to the books and the pay run.
 
+## Eighth set of answers (Alan, 12-16, on the mock-ups)
+- **Short breaks are paid.** (Lunch stays 30 minutes, unpaid.) Open: how long a break may run before it stops being a paid short break.
+- **Time off site with no break or supply run** is held out of the day until the foreman says what it was. Yes.
+- **Steps:** each man sees his own. Yes.
+- **Who sees other people's hours and stats** is a rule set per user. Nobody sees another person's by default; an admin such as Alan assigns it.
+- **Each man says what he worked on.** "The guys that clock in and clock out set what they worked on for the day." This replaces my assumption that the foreman's end-of-day answer says what the crew's hours were for.
+- **More than one site in a day:** the app tracks how long it took to get from place to place and asks what he did at each site.
+- **Each person has their own AI chat** (his words: "look Claude Duet", read as "like Claude"). Five minutes before clock-out it asks what he did and for pictures of his work. It uses the answer to work out what he did that day and to help job-cost his hours, and it saves the photos.
+- **The PM verifies and reports.** He can verify what was completed, see whether anything was not done to plan, and create reports on one person's day, week, month or phase, on everyone on the project, or by trade such as plumbing.
+- **Labor cost** is a rule set per user. Off by default; shown only to people Alan authorizes.
+- **Tagging:** pressing @ offers the people in the chat; one or several can be picked and tagged in the message.
+- **Review:** Alan goes through the mock-ups page by page and gives feedback on each.
+
+Think past (mine, 12-16): a man's own account is the start of job costing, not the end, so the assistant's split of hours across work is a proposal that the foreman sees when approving hours and the PM confirms when verifying. Hours with no answer are still paid but show as not yet assigned to work, with one reminder and then the foreman (rule already set). The question comes five minutes before the job's end of day, or at the moment he clocks out if he leaves earlier. Photos are kept on the job next to the plan sheet they belong to, so "not to plan" can be judged against the drawing.
+
 ## The mock-ups (12-16)
-Eleven phone screens, 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
+Thirteen phone screens (two added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.
 2. A project chat: translation, a voice note turned into text, suggested actions under a message, who read it.
 3. Options on a message: the suggested action first, then Make a Task, Follow Up, Assign to Someone, Add to Job Notes, Flag, Reply, Who Read It.
@@ -132,7 +147,7 @@ Eleven phone screens, 390 px wide, invented data. Live canvas (private to Alan):
 10. Foreman approves hours: one exception held out, what the hours were for.
 11. Managers: a job's hours and labor cost, approved and not approved, and where the unapproved hours are waiting.
 
-Assumptions in the mock-ups that are mine, not Alan's: the crew member sees his own steps; a short break is unpaid; an unexplained absence is held out of the day until the foreman says what it was; the foreman confirms what the hours were for from his end-of-day answer; the labor screen is for managers only.
+Settled by the eighth set: breaks paid; unexplained time off site held out; own steps; each man says what he worked on; labor cost and other people's hours only by a per-user rule.
 
 ## Who it is for
 - SmartDesign only (Alan, 12-16). No other companies run on it.
@@ -144,5 +159,6 @@ Assumptions in the mock-ups that are mine, not Alan's: the crew member sees his 
 - From Alan before phones can install it: Apple and Google developer accounts in the firm's legal name; the new Anthropic key (translation, the assistant); a speech-to-text service for voice notes and recordings.
 - For the beta: the people on 603 Bergen and 140 Prospect Place with phone, language and permissions; site addresses and the supply houses; each job's end of day; the Drive folders holding the plans.
 - Next step before any code: Alan's approval of the mock-ups and of the second plan.
-- Breaks: paid or unpaid (the mock-ups assume unpaid).
-- An unexplained absence from the site: held out until the foreman answers (assumed), or paid unless the foreman objects.
+- Paid breaks: the longest a break may run and still be paid (my recommendation: 20 minutes, then the assistant asks what it was).
+- Travel between two job sites: paid like a supply run, and which job carries it (my recommendation: paid, on the job he is travelling to).
+- Whether the approval chain (foreman for his crew, Chen, Jeanette, Alan) sees the hours it approves without a separate grant (my recommendation: yes).
