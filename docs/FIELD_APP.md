@@ -91,11 +91,24 @@ This file records his answers in his words where it matters, then what is still 
 - **Delivery photo:** a "Delivery" choice on the plus button, filed to the job, in release one. Confirmed.
 - **Alan's update on hours:** one summary per pay period listing only the exceptions (edited punches, missed breaks, off-site clock-ins). Confirmed.
 
+## Fifth set of answers (Alan, 12-16)
+- **Lunch check at 2 PM:** parked ("let's not worry about the lunch part for now"). Until it is picked up again the earlier rule stands: lunch is 30 minutes, unpaid, punched by the man, and deducted automatically when not punched.
+- **Recording:** everyone present knows it is recording.
+- **Client reports:** only after approval.
+- **The brain's private updates:** a person is told only what their permissions allow.
+- **An unanswered end-of-day prompt:** one reminder, then the foreman is told.
+- **Inviting a client or vendor:** a permission set per user.
+- **The name:** not decided. A working name is used until it is.
+- **No signal:** it must work in cellars and send everything when the phone is back in range.
+- **Steps:** the app tracks a user's steps while clocked in. Purpose and who sees them: asked, not yet answered.
+
 ## Who it is for
 - SmartDesign only (Alan, 12-16). No other companies run on it.
 
 ## Still open
-- Lunch: how long he has to take it after saying no at 2 PM, and what happens if he still does not.
-- Recording notice, client-report approval, what the brain may tell each role, an unanswered prompt, who may invite guests (assumptions put to Alan; not yet confirmed).
-- The store accounts: Apple and Google developer accounts in the firm's legal name, opened by Alan.
-- The name, working with no signal.
+- Steps: what Alan wants to learn from them and who sees them.
+- The 2 PM lunch check (parked by Alan).
+- The app's name.
+- From Alan before phones can install it: Apple and Google developer accounts in the firm's legal name; the new Anthropic key (translation, the assistant); a speech-to-text service for voice notes and recordings.
+- For the beta: the people on 603 Bergen and 140 Prospect Place with phone, language and permissions; site addresses and the supply houses; each job's end of day; the Drive folders holding the plans.
+- Next step before any code: the build plan (screens per role, the shared records, the release-one cut, time and usage) for Alan's approval.
