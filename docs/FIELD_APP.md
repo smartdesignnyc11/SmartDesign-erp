@@ -83,6 +83,9 @@ This file records his answers in his words where it matters, then what is still 
 - Chats, the clock, documents with change alerts, daily logs, the reports (weekly, monthly, by project) and notifications.
 - The side-menu items (requests, receipts, change orders, punch list, the rest) follow later; they do not have to be there on day one.
 
+## Who it is for
+- SmartDesign only (Alan, 12-16). No other companies run on it.
+
 ## Still open
 - Whether the old field pages come out of the main platform (recommended: yes).
 - How the app is installed: automatic clock-in by location needs a real installed app, not a web link.
@@ -90,4 +93,4 @@ This file records his answers in his words where it matters, then what is still 
 - Whether a new sheet reaches the field on upload or only after the PM verifies; whether plans are picked from Drive or uploaded.
 - Who receives each flag.
 - Recording notice, who receives each report and client-report approval, what the brain may tell each role, an unanswered prompt, who may invite guests.
-- Other companies on it, the name, working with no signal.
+- The name, working with no signal.
