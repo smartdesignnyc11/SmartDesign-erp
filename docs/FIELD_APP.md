@@ -51,7 +51,7 @@ This file records his answers in his words where it matters, then what is still 
 
 ## How it connects
 - One system, one set of records; the app "needs to act and know the same information in parallel." Nothing is typed twice. Hours reach job cost and payroll only after approval.
-- It does not need to be in the App Store or Google Play.
+- First answer: it does not need to be in the App Store or Google Play. Changed later the same day: **Alan wants it in the App Store.** It is a real installed app either way, because automatic clock-in by location needs one. The store adds the developer accounts (in the firm's legal name), the listing and privacy disclosures, and Apple's and Google's reviews; the beta on the two jobs can run on test builds while the reviews happen.
 - Start as soon as it is ready for a beta, on 603 Bergen and 140 Prospect Place.
 
 ## The clock (Alan, 12-16, third set of answers)
@@ -88,7 +88,7 @@ This file records his answers in his words where it matters, then what is still 
 
 ## Still open
 - Whether the old field pages come out of the main platform (recommended: yes).
-- How the app is installed: automatic clock-in by location needs a real installed app, not a web link.
+- The store accounts: Apple and Google developer accounts in the firm's legal name, opened by Alan.
 - Lunch length and how an unpunched break is confirmed.
 - Whether a new sheet reaches the field on upload or only after the PM verifies; whether plans are picked from Drive or uploaded.
 - Who receives each flag.
