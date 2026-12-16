@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Camera: photo and video</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #111418; font-family: Inter, system-ui, sans-serif; color: #FFFFFF; display: flex; flex-direction: column; overflow: hidden">
+<div style="display: flex; align-items: center; padding: 8px 8px">
+<button aria-label="Close" style="width: 44px; height: 44px; border: 0; background: none; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<div style="flex: 1; text-align: center; font-size: 14px; font-weight: 600">603 Bergen St · Site</div>
+<div style="display: flex; align-items: center; gap: 6px; background: #B3261E; border-radius: 14px; padding: 5px 10px; font-size: 14px; font-weight: 700; margin-right: 6px"><span style="width: 8px; height: 8px; border-radius: 4px; background: #FFFFFF; display: inline-block"></span>0:42</div>
+</div>
+<div style="flex: 1; margin: 0 10px; border-radius: 18px; background: #2B2F36; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end">
+<svg viewBox="0 0 370 420" preserveAspectRatio="xMidYMid slice" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%" role="img" aria-label="The camera view: an open stud wall"><path d="M30 20v400M100 20v400M170 20v400M240 20v400M310 20v400" stroke="#5B6373" stroke-width="10" fill="none"/><path d="M0 40h370M0 400h370" stroke="#5B6373" stroke-width="12" fill="none"/><path d="M176 20l-14 400" stroke="#8A93A3" stroke-width="6" fill="none"/></svg>
+<div style="position: relative; margin: 10px; background: rgba(0,0,0,0.78); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px">
+<div style="font-size: 12px; font-weight: 600; color: #C9CED6">Writing down what you say</div>
+<div style="font-size: 16px; line-height: 1.4">This stud is out of plumb. It needs a sister stud on each side before we close the wall.</div>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; padding: 10px 14px 4px 14px">
+<svg width="44" height="44" viewBox="0 0 44 44" role="img" aria-label="Photo taken at 0:12"><rect width="44" height="44" rx="8" fill="#5B6373"/><path d="M10 34V10M22 34V10M34 34V10" stroke="#C9CED6" stroke-width="3"/></svg>
+<svg width="44" height="44" viewBox="0 0 44 44" role="img" aria-label="Photo taken at 0:31"><rect width="44" height="44" rx="8" fill="#5B6373"/><path d="M8 32l10-14 8 9 5-6 6 11z" stroke="#C9CED6" stroke-width="2.500" fill="none" stroke-linejoin="round"/></svg>
+<div style="flex: 1; font-size: 13px; color: #C9CED6">2 photos taken while filming</div>
+</div>
+<div style="display: flex; justify-content: center; padding: 6px 0 4px 0">
+<div style="display: flex; background: #2B2F36; border-radius: 22px; padding: 3px">
+<button style="width: 96px; height: 44px; border: 0; border-radius: 20px; background: none; color: #C9CED6; font-size: 15px; font-weight: 500">Photo</button>
+<button style="width: 96px; height: 44px; border: 0; border-radius: 20px; background: #FFFFFF; color: #111418; font-size: 15px; font-weight: 700">Video</button>
+</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 36px 22px 36px">
+<button aria-label="Take a photo while filming" style="width: 60px; height: 60px; border-radius: 30px; border: 0; background: #FFFFFF; color: #111418; display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/></svg></button>
+<button aria-label="Stop filming" style="width: 80px; height: 80px; border-radius: 40px; border: 4px solid #FFFFFF; background: none; display: flex; align-items: center; justify-content: center"><span style="width: 32px; height: 32px; border-radius: 8px; background: #E5483D; display: block"></span></button>
+<button aria-label="Switch camera" style="width: 60px; height: 60px; border-radius: 30px; border: 0; background: #2B2F36; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0114-5.300L20 9M20 12a8 8 0 01-14 5.300L4 15"/><path d="M20 4v5h-5M4 20v-5h5"/></svg></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

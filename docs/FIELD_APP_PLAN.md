@@ -93,6 +93,8 @@ One button starts it. You mark who is there. The transcript carries each speaker
 
 Said plainly: the main platform has a meeting module, which is walked before it is reused. Telling voices apart on a noisy site from one phone is not measured and will make mistakes; a tap renames a speaker everywhere. Knowing a person's voice needs a stored voice sample, which staff give once with consent and clients and vendors do not give. It records with the screen off and with no signal and transcribes when signal returns.
 
+**Video in the camera (Alan, 12-16).** The camera has Photo and Video. In Video the person can take photos while filming, and what they say is written down, so a report, change order, task or punch list item can be drafted from the clip. It runs on the same engine as the walkthrough recorder. The words and photos upload first; the video follows on Wi-Fi or good signal. A clip is capped (recommended 5 minutes; Record is for longer). Storage cost for video is not measured yet and is checked in stage 0.
+
 Where it lands: recording, who is here, photos and the transcript come in stage 3. Voices known automatically and the one-tap drafts follow in the two weeks after, once a real walkthrough has been tested in stage 0. This rests on the speech service chosen in stage 0 and is an estimate, not a measurement.
 
 ## The brain
