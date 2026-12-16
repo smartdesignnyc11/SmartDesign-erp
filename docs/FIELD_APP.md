@@ -154,6 +154,12 @@ Think past (mine, 12-16):
 - **The person's own assistant is pinned to the top** of the chat list, not the bottom.
 - Mine, not his: Start Break stays on the home strip and shows how many paid breaks are left, because the two-a-day limit makes the punch matter.
 
+## Eleventh set of answers (Alan, 12-16)
+- **Knowing a person's voice:** yes to staff recording a voice sample once with consent, and clients and vendors named by a tap, never voice-printed. Attorney to confirm, with location and steps.
+- **Where walkthrough recording lands:** yes. Recording, who is here, photos and the transcript in stage 3; voices known automatically and the one-tap drafts in the two weeks after.
+- **English to Spanish:** a message sent in English has the option to be put into Spanish (his word: "transcribed"). Built as: each person sets their language and messages arrive in it, with the original one tap away; and any message has Translate to Spanish (or to English) in its options, whatever the reader's setting.
+- **Review:** go through each page together, one at a time.
+
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.
@@ -180,6 +186,5 @@ Settled by the eighth set: breaks paid; unexplained time off site held out; own 
 - From Alan before phones can install it: Apple and Google developer accounts in the firm's legal name; the new Anthropic key (translation, the assistant); a speech-to-text service for voice notes and recordings.
 - For the beta: the people on 603 Bergen and 140 Prospect Place with phone, language and permissions; site addresses and the supply houses; each job's end of day; the Drive folders holding the plans.
 - Next step before any code: Alan's approval of the mock-ups and of the second plan.
-- Voices: staff record a voice sample once with consent, clients and vendors are named by a tap (my recommendation); attorney to confirm.
-- Where walkthrough recording lands in the stages (my recommendation: recording, who is here, photos and transcript in stage 3; voices known automatically and one-tap drafts in the two weeks after).
+- Attorney to confirm stored voice samples for staff, with location and steps.
 - A break that runs past 15 minutes, or a third break: my recommendation is that the extra minutes are unpaid and the foreman sees them when approving hours.
