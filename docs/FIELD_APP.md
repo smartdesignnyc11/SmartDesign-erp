@@ -35,5 +35,29 @@ This file records his answers in his words where it matters, then what is still 
 - The foreman gets a brief, updates, tasks and an assistant. The brain learns from the communications in both directions and helps the foreman and trades get ahead of delays that have happened before.
 - No money in the app. The field sees only their own hours. Pay reports and 1099s may come later; not now.
 
-## Still open (asked 12-16, round two)
-See DECISIONS for the list; answers get folded in above as they arrive.
+## Messaging (Alan, 12-16, second set of answers)
+- It replaces WhatsApp for the firm: a group per job, direct messages, photos, voice notes.
+- Vendors and clients are in it only when invited, and an invited person sees only the chat they were invited to. A fuller client portal may come later.
+- Photos: a plus button, camera, several photos in a row, a note on each.
+- Voice: tap record (a note or a meeting), it transcribes, photos taken during the recording line up with what was being said, and reports are made from it.
+- Reports go out on their own, daily, weekly and monthly, of different types, built from what was sent during the period.
+- Prompted updates: the system messages a person (foreman, PM, a carpenter) at the end of the day, "what did you do today?"; the photos and text they send become the report and update the records. Who gets which prompt and which notification is a setting per person.
+- About 70% of the crew will talk and 30% type, much of it in Spanish.
+
+## The assistant and the brain in the chats
+- The assistant reads messages and proposes records (a material request, a change order, a task); a person approves. Approval follows rules set per person.
+- When someone asks a question, the brain sends that person a private note bringing them up to date with what it knows (an update they missed, a changed instruction).
+- When a reply in the chat is out of date (the vendor said 10 AM, but an email an hour ago moved it to the afternoon), the message gets an information mark; tapping it shows the newer fact and its source.
+
+## How it connects
+- One system, one set of records; the app "needs to act and know the same information in parallel." Nothing is typed twice. Hours reach job cost and payroll only after approval.
+- It does not need to be in the App Store or Google Play.
+- Start as soon as it is ready for a beta, on 603 Bergen and 140 Prospect Place.
+
+## Still open
+- The clock: automatic or tapped, breaks and lunch, leaving site mid-day, who approves hours, location on personal phones.
+- Chats: company-wide and trade chats, who sees which project, who assigns men to jobs.
+- Documents: where plans live today, who marks the sheet to build from, whether the foreman must confirm a change.
+- Materials and flags: who may request, which flags go to whom, who writes the daily log.
+- Launch: what is in release one, other companies on it, the name, working with no signal.
+- From the second answers: recording consent, who receives each report and whether a client report needs approval, what the brain may tell each role, what happens when a prompt goes unanswered, who may invite a client or vendor.
