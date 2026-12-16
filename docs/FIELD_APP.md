@@ -83,14 +83,19 @@ This file records his answers in his words where it matters, then what is still 
 - Chats, the clock, documents with change alerts, daily logs, the reports (weekly, monthly, by project) and notifications.
 - The side-menu items (requests, receipts, change orders, punch list, the rest) follow later; they do not have to be there on day one.
 
+## Fourth set of answers (Alan, 12-16)
+- **The main platform:** "For now, don't remove anything from the main platform." The field pages stay there.
+- **Lunch:** 30 minutes, unpaid. If a man has not punched lunch, the app asks him at 2 PM whether he took it. If he says no, it tells him to take it within a set time. "Do it in a fun and elegant way."
+- **A new plan sheet:** the designer keeps saving to Drive and presses Publish on the sheets to build from; the field sees a sheet only after the PM verifies it; the PM is chased until it is done. Confirmed.
+- **Flags:** safety to the foreman, the PM and Alan at once; missing material to the PM and procurement; damage to the PM and Alan; a drawing question to the designer and the PM; a delay to the PM. Confirmed.
+- **Delivery photo:** a "Delivery" choice on the plus button, filed to the job, in release one. Confirmed.
+- **Alan's update on hours:** one summary per pay period listing only the exceptions (edited punches, missed breaks, off-site clock-ins). Confirmed.
+
 ## Who it is for
 - SmartDesign only (Alan, 12-16). No other companies run on it.
 
 ## Still open
-- Whether the old field pages come out of the main platform (recommended: yes).
+- Lunch: how long he has to take it after saying no at 2 PM, and what happens if he still does not.
+- Recording notice, client-report approval, what the brain may tell each role, an unanswered prompt, who may invite guests (assumptions put to Alan; not yet confirmed).
 - The store accounts: Apple and Google developer accounts in the firm's legal name, opened by Alan.
-- Lunch length and how an unpunched break is confirmed.
-- Whether a new sheet reaches the field on upload or only after the PM verifies; whether plans are picked from Drive or uploaded.
-- Who receives each flag.
-- Recording notice, who receives each report and client-report approval, what the brain may tell each role, an unanswered prompt, who may invite guests.
 - The name, working with no signal.
