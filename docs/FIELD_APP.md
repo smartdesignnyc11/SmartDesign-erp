@@ -102,6 +102,15 @@ This file records his answers in his words where it matters, then what is still 
 - **No signal:** it must work in cellars and send everything when the phone is back in range.
 - **Steps:** the app tracks a user's steps while clocked in. Purpose and who sees them: asked, not yet answered.
 
+## Sixth set of answers (Alan, 12-16, after the first plan)
+- **Too slow.** "We have a lot of the code already in the main ERP system... you said this will take months. We don't have months to create this." The plan is redone to build from the main platform's existing code.
+- **Read receipts:** "We should be able to see who read messages we sent and when they read them." This reverses the main platform's earlier rule that nobody sees when a colleague read a message.
+- **From a message:** turn it into a task or a follow-up (a follow-up is a task) and assign it to another user.
+- **The brain:** documents and updates go to the brain, and the brain updates projects, tasks, notes and users.
+- **Accurate financials are a main goal of both apps.** Everything built here is judged by how it feeds financial and project reporting and payroll, and how it keeps them accurate.
+- **Sign-in:** the crew signs in by phone number and a text code. Yes.
+- **Job-cost fixes:** run them in parallel. Yes.
+
 ## Who it is for
 - SmartDesign only (Alan, 12-16). No other companies run on it.
 

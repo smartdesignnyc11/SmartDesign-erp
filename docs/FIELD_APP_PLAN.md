@@ -1,148 +1,113 @@
-# The field and messaging app: build plan
+# The field and messaging app: build plan (second version)
 
-For Alan's approval. Written 2026-12-16. Nothing is built yet. What Alan asked for is in `docs/FIELD_APP.md`; this is how it gets built, in what order, and what it costs.
+For Alan's approval. Written 2026-12-16, redone the same day after his answer: "We have a lot of the code already in the main ERP system. We don't have months." Nothing is built yet. What Alan asked for is in `docs/FIELD_APP.md`.
 
 ## The answer
 
-1. It is one real app for iPhone and Android, built once for both. It opens on the chats with the clock across the top. Everything else is one tap behind a project or in the side menu.
-2. It shares one database with the main platform. A message, an hour or a plan exists once and both apps read it. Nothing is removed from the main platform.
-3. The crew can be on it in two waves. Wave A is chats and the clock, earliest January 18, more likely the week of January 25. Wave B adds documents, daily logs and reports, about three weeks later. The store listing follows in late February.
-4. Those dates rest on four things: the Apple account opened this week, someone at the firm testing each build on a real phone within a day, usage being available, and the first step below passing.
-5. The first step is a proof, not a feature: an empty app on one iPhone and one Android phone that signs in, receives a notification, clocks in by location with the phone in a pocket, and saves with no signal. If any of those fail, I find out in days and for about 2 points of usage.
-6. The biggest risk is not the code. It is the men going back to WhatsApp, and automatic clock-in misbehaving on some phones. Both are handled below.
+1. **Build it from the code we have.** The main platform already has the chats, the clock by location, Spanish for the field, tasks, the daily log, photos, notifications and saving with no signal. The app is that code behind a new, simple front, inside a real installed app.
+2. **The installed app adds only what a web page cannot do:** see location with the phone in a pocket, native notifications, the step count, and the store listing.
+3. **It is the same system, not a second one.** Same database, same records, same pay rules. There is nothing to keep in step, because there is only one of everything.
+4. **First use moves from late January to the first week of January.** Release one is complete by the end of January instead of mid-February.
+5. **The dates rest on:** the new Anthropic key (translation needs it), the Apple account, a person testing each build on a real phone within a day, and usage being available.
+6. **What comes with reusing the code:** its known weak spots. The test net for messages, the clock and tasks is partly stale and gets repaired first, so the app is not built on unchecked ground.
+
+## What is already built, and what is new
+
+| Piece | Already in the main platform | New work |
+|---|---|---|
+| Chats | Job, direct and group chats; photos; cards; a message into a task; guests by email; the field sees only its jobs | Several chats per project, linked to the project; company-wide and trade chats; read receipts; follow-up and assign from a message |
+| Language | Spanish screens for the field; a place in each message for its translation | Automatic translation both ways on send |
+| Voice | A recorder exists in the app | Voice notes in chats, turned into text and translated; recording a meeting with photos lined up to the words |
+| Notifications | Phone notifications for new messages, with rules on who is told | Native notifications in the installed app; settings per person |
+| Clock | Clock-in by location while the app is open; site hours; lunch; the 8 h 15 check; overtime per week; foreman approval | Location from a pocket; breaks punched; supply houses as places and paid trips; the PM's approval after the foreman's; steps |
+| Documents | Job files; Drive connection per person | Publish from Drive, PM verifies, the field confirms, the old sheet leaves the field's view; what changed |
+| Daily log | The log, the Friday update, the briefings | The end-of-day question per person or project; daily, weekly, monthly and project reports |
+| Tasks | One task list, hand-off, accept or decline | Nothing beyond the message actions above |
+| No signal | The phone saves locally and sends when it is back | The current plan set kept on the phone |
+| Sign-in | Email and Google | Phone number and a text code |
+| The front | The full ERP menu | The simple front: chats with the clock on top, the project behind the chat's name, a side menu |
 
 ## What each person sees
 
-**Everyone.** A list of chats. A strip at the top shows the clock: "On the clock at 603 Bergen, 3 h 12" with a Break button. Inside a chat, a plus button offers Camera, Voice Note, Record Meeting, Delivery, Flag and File. Tapping the chat's name opens the project: its plans, filing sets, spec sheets, approved finishes, people and photos.
+Unchanged from the first version. The app opens on the chats with the clock strip on top. The plus button in a chat offers Camera, Voice Note, Record Meeting, Delivery, Flag and File. Tapping the chat's name opens the project's plans, filing sets, spec sheets, approved finishes, people and photos. The side menu holds My Hours, Documents, Daily Log, Reports and Settings. What a person may do is a set of switches on the person, starting from a template for their trade.
 
-**Side menu.** My Hours, Documents, Daily Log, Reports, Settings. Later: requests, receipts, change orders, punch list, safety, tools.
+New from Alan's last answer:
+- **Read receipts.** Under a message you sent: who has read it and when.
+- **From any message:** Make a Task, Follow Up (a task with a date for you), or Assign to someone. The task keeps a link back to the message.
 
-| Person | Sees beyond the above |
-|---|---|
-| Laborer, carpenter, plumber, electrician, tiler | Only his chats, his jobs' documents, his own hours, his end-of-day question |
-| Driver | The same, plus supply houses and delivery photos |
-| Foreman | Who is on the clock today, hours to approve, plan changes to confirm, flags, the daily log |
-| Sub, vendor or client who was invited | Only the chat they were invited to |
-| Designer | Chats and the published sheets. Publishing is done in the main platform, where the Drive files are |
-| PM, assistant PM, procurement | Sheets to verify, hours to approve after the foreman, flags sent to them, reports waiting for approval |
-| Alan | Everything, and one hours summary per pay period listing only the exceptions |
+## Accurate financials: how each part feeds the books
 
-What a person may do is a set of switches on the person (create chats, invite guests, request materials, approve hours, verify plans, record meetings). Each trade starts from a template, and you change any switch per person.
+This is the test for every piece. A feature that does not make a number more accurate, or that could make one less accurate, is wrong.
 
-## How the two apps stay one system
-
-Today the main platform saves each job as one large record, with its whole chat inside it. That works for a small office. It will not hold 30 to 200 people sending messages, photos and clock events all day, some of them with no signal.
-
-So the things the field produces move into their own tables in the same database, one row each: a message, a clock event, a published sheet, a confirmation, a log answer. The app writes those rows. The main platform's Messages page, Time and Crew page and job Files read and write the same rows. The pay rules (overtime per week, the 8 h 15 check, lunch) stay in the main platform, in one place. The app records what happened; the platform decides what is paid.
-
-Existing chats and hours are moved across once, checked by count, before anyone uses the app.
-
-## Release one, exactly
-
-**In**
-- Chats: project chats (several per project), direct, company-wide and trade chats, each linkable to a project. Text, photos with a note on each, voice notes, files.
-- Spanish and English both ways. Each person reads in their language; the original is one tap away. Voice notes show as text too.
-- Notifications on the phone, with settings per person.
-- The clock: automatic in and out by location, breaks, paid trips to a supply house, tap as the fallback, foreman then PM approval, then into the main platform for payroll.
-- Steps while on the clock, stored with the hours. Shown to nobody until you say who.
-- Documents: the designer publishes sheets from Drive, the PM verifies, the field sees only verified sheets, the foreman and PM confirm each change, and the old sheet leaves the field's view. The current set is kept on the phone for cellars.
-- The end-of-day question, 10 minutes before each job's end of day, set per person or per project. One reminder, then the foreman is told.
-- Reports: daily, weekly, monthly and per project, written from the day's messages, photos, logs and hours. Internal ones go out on their own. A client report waits for approval.
-- Flags: Safety, Missing Material, Damage, Drawing Question, Delay, each to the people you confirmed.
-- Delivery photo, filed to the job.
-- Works with no signal and sends when back in range.
-
-**Not in release one**
-- Requests, receipts, change orders, punch list, safety talks, tools in the side menu.
-- The assistant proposing records from messages, the private catch-up notes, and the mark on an out-of-date reply. These are the second release; they need the chats to exist first.
-- Guests in the beta. Invited subs are in from the start; invited clients and vendors come right after Wave A, so a client's first impression is not a test build.
-- The 2 PM lunch check (parked by you), who works where tomorrow (left out by you).
-
-## How the hard parts work
-
-**The clock.** Each job and supply house is a circle on the map. The phone tells the app when it crosses one, even in a pocket. The man gets a notification each time: "Clocked in at 603 Bergen, 7:58." If it is wrong he says so with a reason, and every correction is logged. Leaving must hold for a few minutes before it counts, so a walk to the truck does not clock him out. "Every second" is honest to within a minute or two of arrival; a phone cannot do better than that from a pocket. If a phone has location turned off or its battery saver kills the app, the foreman sees that man as "not tracking" and the man taps in.
-
-**Documents.** When the designer presses Publish, the server takes its own copy of the PDF, so a later edit in Drive cannot change what the field is building from. Publishing requires a one-line note of what changed. The app shows the old and new sheet with the changed areas marked. An AI summary of the change is drafted for the designer to correct before it goes out; it is never sent unchecked.
-
-**Voice and language.** A voice note is sent as sound, turned into text by a speech service, then translated. Translation runs on the server with the small model, inside the AI spending caps the platform already has.
-
-**No signal.** The phone keeps its own copy of the man's chats, today's sheets and his clock. Anything he does is saved on the phone first and sent when it can be. Clock events carry the time they happened, not the time they arrived.
-
-**Flags and reports reuse what exists.** A Missing Material flag becomes a request on the Buy Board. A Drawing Question becomes a site question for the PM. Reports are filed on the job. No new queue is created in the main platform.
-
-## Order of work and dates
-
-| Step | What | Done by |
+| What the field does | Where it lands | What keeps it accurate |
 |---|---|---|
-| 0 | The proof on two real phones (Android first; iPhone as soon as Apple approves the account) | Dec 22 |
-| 1 | The shared tables, the security rules, moving existing chats and hours, the main platform reading them | Dec 30 |
-| 2 | Chats, voice, translation, notifications, offline | Jan 8 |
-| 3 | The clock, approvals, steps | Jan 18 |
-| A | **Wave A on 603 Bergen and 140 Prospect Place** | Jan 18 earliest; week of Jan 25 likely |
-| 4 | Documents | Jan 27 |
-| 5 | End-of-day questions, reports, flags, delivery photo | Feb 5 |
-| B | **Wave B on the same two jobs** | Feb 8 to 15 |
-| 6 | Store submission, with two to four weeks of review | Listed late February |
+| Clocks in and out | Labor cost on the job, and the pay run | Only approved hours count as job cost. Today unapproved hours are counted; that is the first job-cost fix and it goes in with the clock. |
+| Works on a task | The cost code and estimate line | The laborer never picks a code. The foreman's end-of-day answer says who did what; the system proposes the code and line; the foreman confirms it when he approves the hours. |
+| Makes a supply run | Paid time on the job the materials are for | The trip is recorded between two known places, with times. |
+| Photographs a delivery | Receiving against the purchase order | The photo is the evidence for the three-way match before the vendor's bill is paid. |
+| Flags missing material | A request on the Buy Board | Linked to the task and estimate line, so the purchase carries its line from the start. |
+| Reports extra work | A draft change order for the PM | Caught the day it happens, so work is not done unbilled. |
+| Answers the end-of-day question | Percent complete on the job's lines | It records who assessed it and when, which is what progress billing needs. |
+| Approves hours | Payroll, or the contractor's bill | Foreman, then PM, then the main platform. Every edit to a punch needs a reason and is logged. |
 
-After step 0 I replace these dates with ones based on what the proof measured.
+Nobody in the field sees money. They produce the facts the money rests on.
+
+## The brain
+
+Messages, voice notes, photos, published documents and log answers all go to the brain. From them it updates projects, tasks, notes and people's records. It acts on its own only inside the rules set for each person. Anything that moves money, commits the firm or reaches a client waits for a person's approval, as everywhere else in the platform. The mark on an out-of-date reply and the private catch-up notes are part of this and come in stage 3 and after.
+
+## Stages and dates
+
+| Stage | What the crew gets | Earliest | Likely |
+|---|---|---|---|
+| 0 | The proof on two real phones: the existing app inside the installed shell, signing in, notified, clocked in from a pocket | Dec 21 | Dec 23 |
+| 1 | **Chats.** The simple front; project, company and trade chats; read receipts; task, follow-up and assign from a message; voice notes with text; translation both ways; notifications; sign-in by text code | Dec 30 | Jan 4 to 6 |
+| 2 | **The clock.** Automatic in and out, breaks, supply runs, steps, foreman then PM approval into payroll, only approved hours in job cost | Jan 11 | Jan 15 |
+| 3 | **Documents, end of day, reports, flags, delivery photo,** and the brain reading all of it | Jan 25 | Jan 29 |
+| Store | Submitted at stage 2; two to four weeks of review | | Mid-February |
+
+**How stage 1 reaches the phones before Apple approves the account:** Android phones install the app directly. iPhones open it from a link and add it to the Home Screen, which is how the main platform already works on a phone. When Apple approves the account, iPhones move to the installed app with the same screens and the same chats. Nobody starts over.
+
+603 Bergen and 140 Prospect Place start at stage 1 and get each later stage as it lands.
 
 ## What it costs
 
-**Usage.** Heavy. My estimate is 10 to 20 points of the weekly allowance each week for six to seven weeks, with the lanes on Opus. This is not measured. Step 0 costs about 2 points and gives the first real number; I report it before going on.
+**Usage.** Less than the first version, because less is written from nothing. My estimate is 8 to 15 points of the weekly allowance each week for about five weeks, plus about a third more while the job-cost fixes run in parallel. Not measured. Stage 0 gives the first real number and I report it before going on.
 
-**Money each month, at 30 people (estimates, not quotes).**
+**Money each month at 30 people (estimates, not quotes).** Unchanged: about $60 to $230 for text-message codes, speech to text, translation and reports, and the build service. Apple is $99 a year, Google $25 once.
 
-| Item | About |
-|---|---|
-| Apple developer account | $99 a year |
-| Google developer account | $25 once |
-| Text-message sign-in codes | $10 a month |
-| Speech to text | $15 to $40 a month |
-| Translation and reports (AI) | $30 to $80 a month, inside the caps; the firm cap of $150 may need raising |
-| App build service | $0 to $99 a month |
-| Database and photo storage | Already paid; photos add about 5 GB a month |
+## What I am unsure of, said plainly
+
+- **The storage holds the first 30 people, not 200.** Project chats move into their own records, the way direct and group chats are already stored, which is enough for the beta and the first 30. Before the firm passes about 50 people, each message becomes its own record. That work happens behind the same screens; nobody using the app sees it.
+- **Automatic clock-in on every phone.** Stage 0 tests it on two phones. Older Android phones are the usual trouble. The fallback is a tap, and the foreman sees who is not tracking.
+- **The main platform has not carried a real job yet.** The field app will be its first real use. That is good for finding problems early, and it means the first weeks will find some.
+- **The dates.** They are estimates from the size of the work, not from a measured rate. They are replaced after stage 0.
 
 ## How it is tested
 
-Ten journeys are written first and must fail before the work that fixes them starts:
+The ten journeys from the first version stand, with two added: a message becomes a task assigned to someone else and both people see it; a sender sees who read his message and when. Each is written first and must fail before the work starts. The suites for messages, the clock and tasks are repaired in stage 1. Every build comes with a 15-minute checklist for a person with a real phone, because I cannot hold one.
 
-1. A laborer arrives, is clocked in, takes lunch, leaves. His hours go foreman, PM, payroll.
-2. A supply run is recorded and paid.
-3. The foreman sends a voice note in Spanish. Chen reads it in English in the main platform and replies. The reply arrives in Spanish with a notification.
-4. Photos taken in a cellar with no signal arrive on the job when the phone is back in range.
-5. The designer publishes a revised framing plan. The PM verifies. The foreman confirms. The old sheet is gone, on the phone too.
-6. The 4:20 question is answered by voice and photos and becomes the daily report. Unanswered, it reminds once, then tells the foreman.
-7. A Safety flag reaches the foreman, the PM and Alan at once.
-8. A sub invited to one chat sees that chat and nothing else.
-9. The weekly report goes out; the client report waits for approval.
-10. A lost phone is signed out everywhere and its copy is wiped.
+## Risks
 
-**What my checks cannot check.** I cannot hold a phone. Location in a pocket, notifications, the camera and the recorder can only be proven on real devices. Every build comes with a 15-minute checklist for a person at the firm, and nothing is called done on my screen tests alone. I recommend you on an iPhone and Angel or Chen on an Android phone.
+- **The men stay on WhatsApp.** A cutover day per job; the WhatsApp group locked with a last message pointing to the app; a photo or voice note must take fewer taps than WhatsApp.
+- **A wrong automatic punch.** Every one notifies the man; he can dispute it with a reason; all edits are logged.
+- **Location and steps for men paid as contractors.** A plain notice in Spanish and English at first sign-in; tracking only on the clock. Your attorney should confirm it before stage 2.
+- **Apple's review.** The listing is by link only; the notice above is what reviewers look for; the crew does not wait on the review.
 
-## Risks and what I do about them
+## Decisions
 
-- **The men stay on WhatsApp.** Each job gets a cutover day. The WhatsApp group is locked to admins with one last message pointing to the app. Sending a photo or a voice note must take fewer taps than WhatsApp, and I count them.
-- **Automatic clock-in is wrong on some phones.** Every automatic punch tells the man. He can dispute it. The foreman sees who is not tracking. Step 0 tests this before anything is built on it.
-- **Location and steps on personal phones of men paid as contractors.** The app shows a plain notice in Spanish and English at first sign-in and tracks only while on the clock. Your attorney should confirm this before Wave A.
-- **Apple rejects a tracking app.** The listing is unlisted (link only), the notice above is what reviewers look for, and the beta does not depend on the review.
-- **Two apps drift apart.** One database, one set of pay rules, and the ten journeys cross both apps.
-- **This pauses the job-cost fixes** from the 12-13 report. The app lives in its own files, so one lane can fix job cost while another builds the app. That raises weekly usage by about a third.
+Settled by Alan on 12-16: sign-in by phone and text code; the job-cost fixes run in parallel; read receipts on.
 
-## Decisions I need from you
-
-1. **Approve this plan and the two waves.**
-2. **Sign-in by phone number and a text code** for the crew (no email needed). It needs a small text-message account, which I will name in step 0. Recommended.
-3. **Steps:** who sees them. Until you say, nobody does.
-4. **Speech-to-text service:** I recommend one outside service that handles Spanish, English and several speakers, with a no-retention setting. I confirm the provider, price and data terms in step 0 before you open the account.
-5. **Job-cost fixes in parallel:** recommended, yes.
-6. **Phone testers:** you on iPhone, Angel or Chen on Android.
-7. **Carried over from the main platform unless you say otherwise:** you can read every chat and each person's chat list says so; nobody sees when a colleague read a message; signing someone out everywhere wipes their phone's copy.
-8. **Accounts only you can open:** Apple and Google developer accounts in the firm's legal name, and the new Anthropic key.
+Still needed:
+1. **Approve this version and its stages.**
+2. **Steps:** who sees them. Until you say, nobody does.
+3. **Phone testers:** you on iPhone, Angel or Chen on Android.
+4. **Two rules carried over unless you say otherwise:** you can read every chat and each person's chat list says so; signing someone out everywhere wipes their phone's copy.
+5. **Accounts only you can open:** the new Anthropic key (needed for stage 1), the Apple and Google developer accounts (needed for stage 2), and the speech-to-text and text-message accounts I will name in stage 0.
 
 ## For a developer
 
-- One codebase in React Native (Expo) under `fieldapp/`; built in the cloud for iOS and Android; small fixes delivered over the air between store versions.
-- Supabase stays the backend: new tables (`chats`, `chat_members`, `messages`, `clock_events`, `places`, `sheets`, `sheet_acks`, `log_answers`, `flags`, `reports`) with row-level security by membership and permission; storage for photos, audio and sheet copies; realtime for chats; native push through Apple and Google alongside the existing web push.
-- `platform/public/cloud.js` gains an adapter that fills `DB.threads`, each job's chat and `DB.time` from the tables and sends writes to them, so the 200,000 lines above it keep reading the same shapes.
-- Tests: the database rules on local Postgres (the pattern of `platform/test/schema_pg_test.py`), sync and outbox unit tests, screens through the web build in Playwright, live checks in the QA workspace, and the device checklist.
-- If step 0 fails for a reason in the build tooling, the fallback is the same screens in a web shell with native location, push and camera plug-ins.
+- The field front is a mode of the existing single-file app for field roles and for office users on a phone: a new shell over the existing `msg*`, `tkg*`, `tk*` and Spanish code, with the heavy office modules left out of the field build to keep it small.
+- The installed app is that build inside a native shell (Capacitor) with plug-ins for background location and geofences, native push, the pedometer, the camera and the recorder. The geofence events call the existing punch functions.
+- Supabase stays as it is. Project chats become `thread:<id>` records linked to a job. Read times move from each person's private record to the thread. A server function fills each message's translation. Phone sign-in uses Supabase's text-code sign-in.
+- Later, before 50 people: one row per message and per clock event, behind `cloud.js`.
