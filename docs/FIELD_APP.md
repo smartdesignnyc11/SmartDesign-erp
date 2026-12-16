@@ -133,8 +133,22 @@ This file records his answers in his words where it matters, then what is still 
 
 Think past (mine, 12-16): a man's own account is the start of job costing, not the end, so the assistant's split of hours across work is a proposal that the foreman sees when approving hours and the PM confirms when verifying. Hours with no answer are still paid but show as not yet assigned to work, with one reminder and then the foreman (rule already set). The question comes five minutes before the job's end of day, or at the moment he clocks out if he leaves earlier. Photos are kept on the job next to the plan sheet they belong to, so "not to plan" can be judged against the drawing.
 
+## Ninth set of answers (Alan, 12-16)
+- **End-of-day questions differ by role.** A foreman or PM gets different questions from a laborer: whether the tasks agreed for the day were done, whether milestones were hit. A foreman, the procurement manager and an admin each get their own. "Think of it as a daily update that keeps everyone on the same page as to what's been done, what still needs to be done, what changes were made."
+- **Recording walkthroughs is an important feature.** One quick button. You assign who is there. The AI tells the voices apart, ideally knows each person's voice, and writes the transcript with the speaker's name. While it records you take pictures of what is being discussed, and the AI lines the pictures up with the transcript by time and by what is in the picture. The PM or Alan then creates reports, tasks, change orders and punch lists from the recording.
+
+Think past (mine, 12-16):
+- *Where the questions come from.* The assistant can only ask "was it done" about things the system knows were agreed: tasks due that day, schedule milestones due that week, yesterday's "tomorrow we will", open flags, material requests and unconfirmed plan changes. Answers are one tap (Done, Partly, Not Done); a Not Done asks why and when, moves the task and tells the PM.
+- *Money.* A milestone marked hit is a claim until the PM verifies it. Once verified it starts the invoice clock (invoice within 2 business days of a milestone) and goes on Jeanette's end-of-day list. Extra work named in an answer or a walkthrough becomes a draft change order (CO within 48 hours).
+- *Fatigue.* At most five questions a day per person, most answered by a tap. Safety is always one of the foreman's.
+- *The daily update.* One per job, built from everyone's answers: done, still open, changed, on site. Each reader sees only what their rules allow; a client version goes only after approval.
+- *Knowing a voice is a voice print.* Staff record a short sample once and agree to it; clients and vendors are never voice-printed, they are named by a tap from the people marked as present. Attorney to confirm, with location and steps.
+- *Accuracy, not measured.* One phone on a site with saws running will mix voices up sometimes. Any speaker can be renamed with a tap and the fix applies to the whole transcript. Tested on a real walkthrough in stage 0 before it is promised.
+- *The phone.* Recording continues with the screen off, while taking photos (the camera is inside the app) and with no signal; it uploads and transcribes when signal returns. A phone call pauses it and it resumes.
+- *Evidence.* Every task, punch item and change order made from a walkthrough keeps a link to the words and the photo, so who asked for what is on record.
+
 ## The mock-ups (12-16)
-Thirteen phone screens (two added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
+Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.
 2. A project chat: translation, a voice note turned into text, suggested actions under a message, who read it.
 3. Options on a message: the suggested action first, then Make a Task, Follow Up, Assign to Someone, Add to Job Notes, Flag, Reply, Who Read It.
@@ -159,6 +173,8 @@ Settled by the eighth set: breaks paid; unexplained time off site held out; own 
 - From Alan before phones can install it: Apple and Google developer accounts in the firm's legal name; the new Anthropic key (translation, the assistant); a speech-to-text service for voice notes and recordings.
 - For the beta: the people on 603 Bergen and 140 Prospect Place with phone, language and permissions; site addresses and the supply houses; each job's end of day; the Drive folders holding the plans.
 - Next step before any code: Alan's approval of the mock-ups and of the second plan.
+- Voices: staff record a voice sample once with consent, clients and vendors are named by a tap (my recommendation); attorney to confirm.
+- Where walkthrough recording lands in the stages (my recommendation: recording, who is here, photos and transcript in stage 3; voices known automatically and one-tap drafts in the two weeks after).
 - Paid breaks: the longest a break may run and still be paid (my recommendation: 20 minutes, then the assistant asks what it was).
 - Travel between two job sites: paid like a supply run, and which job carries it (my recommendation: paid, on the job he is travelling to).
 - Whether the approval chain (foreman for his crew, Chen, Jeanette, Alan) sees the hours it approves without a separate grant (my recommendation: yes).

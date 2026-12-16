@@ -81,6 +81,20 @@ The chain is: the man says what he did; the assistant proposes the split; the fo
 
 Short breaks are paid; lunch is 30 minutes, unpaid; time off site with no break or supply run is held out until the foreman says what it was.
 
+## The daily update, by role (Alan, 12-16)
+
+The end-of-day questions depend on the person. A laborer is asked what he worked on. A foreman is asked whether each task agreed for the day was done, whether the week's milestones were hit, whether anyone was hurt and whether anything was built different from the plan. The PM, the procurement manager and an admin get their own (the PM: verifications and decisions waiting; procurement: orders and deliveries due; admin: hours to pay and invoices owed on milestones hit). Questions come only from what the system knows was agreed: tasks due, milestones, yesterday's promises, open flags, material requests, unconfirmed plan changes. At most five a day, most answered with a tap.
+
+The answers become one daily update per job: done, still open, changed, on site. It goes to the people on the job, each seeing what their rules allow; a client version goes only after approval. A milestone marked hit is verified by the PM before it starts the invoice clock.
+
+## Recording a walkthrough (Alan, 12-16)
+
+One button starts it. You mark who is there. The transcript carries each speaker's name; photos taken during the recording are placed at the words they belong to, by time first and by what is in the picture second. Afterward the assistant drafts punch list items, tasks, change orders and a report, each linked to the words and the photo. The PM or Alan reviews and approves; nothing is created or sent before that.
+
+Said plainly: the main platform has a meeting module, which is walked before it is reused. Telling voices apart on a noisy site from one phone is not measured and will make mistakes; a tap renames a speaker everywhere. Knowing a person's voice needs a stored voice sample, which staff give once with consent and clients and vendors do not give. It records with the screen off and with no signal and transcribes when signal returns.
+
+Where it lands: recording, who is here, photos and the transcript come in stage 3. Voices known automatically and the one-tap drafts follow in the two weeks after, once a real walkthrough has been tested in stage 0. This rests on the speech service chosen in stage 0 and is an estimate, not a measurement.
+
 ## The brain
 
 Messages, voice notes, photos, published documents and log answers all go to the brain. From them it updates projects, tasks, notes and people's records. It acts on its own only inside the rules set for each person. Anything that moves money, commits the firm or reaches a client waits for a person's approval, as everywhere else in the platform. The mark on an out-of-date reply and the private catch-up notes are part of this and come in stage 3 and after.
