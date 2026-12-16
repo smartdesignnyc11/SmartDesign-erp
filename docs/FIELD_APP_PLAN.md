@@ -32,7 +32,7 @@ For Alan's approval. Written 2026-12-16, redone the same day after his answer: "
 Unchanged from the first version. The app opens on the chats with the clock strip on top. The plus button in a chat offers Camera, Voice Note, Record Meeting, Delivery, Flag and File. Tapping the chat's name opens the project's plans, filing sets, spec sheets, approved finishes, people and photos. The side menu holds My Hours, Documents, Daily Log, Reports and Settings. What a person may do is a set of switches on the person, starting from a template for their trade.
 
 New from Alan's last answer:
-- **Read receipts.** Under a message you sent: who has read it and when.
+- **Read receipts.** Under a message you sent: who has read it and when. The Who Read It page opens for the sender, and on any message for PMs, designers, Jeanette or higher (Alan, 12-16). A Nudge button pushes only the people who have not read it: one nudge per message, held for anyone with no signal until they are back.
 - **From any message:** Make a Task, Follow Up (a task with a date for you), or Assign to someone. The task keeps a link back to the message.
 
 ## Accurate financials: how each part feeds the books
