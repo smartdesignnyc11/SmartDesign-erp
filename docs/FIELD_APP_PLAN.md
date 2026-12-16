@@ -20,7 +20,7 @@ For Alan's approval. Written 2026-12-16, redone the same day after his answer: "
 | Voice | A recorder exists in the app | Voice notes in chats, turned into text and translated; recording a meeting with photos lined up to the words |
 | Notifications | Phone notifications for new messages, with rules on who is told | Native notifications in the installed app; settings per person |
 | Clock | Clock-in by location while the app is open; site hours; lunch; the 8 h 15 check; overtime per week; foreman approval | Location from a pocket; breaks punched; supply houses as places and paid trips; the PM's approval after the foreman's; steps |
-| Documents | Job files; Drive connection per person | Publish from Drive, PM verifies, the field confirms, the old sheet leaves the field's view; what changed |
+| Documents | Job files; Drive connection per person | Publish from Drive puts the old sheet on hold in the field at once; the PM verifies against a clock (proposed 30 minutes, then the next PM, then Alan; waiting on Alan); the field confirms; what changed. Folders: Architectural, LPC, Interior Design, Millwork, CD Set, MEP, Sprinklers, Structural, Spec Sheets |
 | Daily log | The log, the Friday update, the briefings | The end-of-day question per person or project; daily, weekly, monthly and project reports |
 | Tasks | One task list, hand-off, accept or decline | Nothing beyond the message actions above |
 | No signal | The phone saves locally and sends when it is back | The current plan set kept on the phone |

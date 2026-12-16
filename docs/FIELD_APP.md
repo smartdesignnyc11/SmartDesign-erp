@@ -166,7 +166,13 @@ Think past (mine, 12-16):
 - **Page 3, options on a message:** Alan 12-16: "Improve those two and we can move on" (Add to Job Notes and the Create row). Now "Save to Job Notes" names the job it goes to, and "Create From This Message" shows RFI, RFQ, Change Order, Report and Punch List as one-tap buttons. Settled.
 - **Page 3, follow-up (Alan 12-16):** "It only needs to say 'create' and have the options below." The row label is now "Create" with the five buttons under it.
 - **Page 4, who read it (Alan 12-16):** he likes the nudge ("That was a good idea"). It stays, one nudge per message, held for anyone with no signal until they are back. **Who can open Who Read It: the sender, plus PMs, designers, Jeanette, or higher.** Everyone else sees it only on their own messages. Settled.
-- **Page 6, the project behind a chat:** shown to Alan 12-16. The Plans or Projects call for the bottom bar is decided here. Waiting on his feedback.
+- **Page 6, the project behind a chat (Alan 12-16):**
+  - Bottom bar: Plans becomes **Projects**. It opens a list of the jobs a person is on (mock-up 6a); each job opens this page. Settled.
+  - Tabs: Documents, Photos, People, Schedule and **Tasks**. No money tab for the field. Settled.
+  - Folders, in Alan's words and order: **Architectural, LPC, Interior Design, Millwork, CD Set, MEP, Sprinklers, Structural, Spec Sheets.**
+  - **Alan's concern:** "The problem on waiting for the PM to approve updated plans is that if they don't do it in a timelier manner, it can create mistakes and redos that cost the company money."
+  - **Proposed fix, put to Alan (mock-up 7a), not yet confirmed:** hold first, verify second. The moment the designer presses Publish, the field is told to stop work on the affected area and the old sheet goes on hold, so nobody builds from it while the PM is deciding. The new sheet is visible, marked not verified. The PM has 30 minutes in working hours; then it goes to the next PM; then to Alan at 45 minutes. Any of them can verify. The foreman confirms he has stopped work there and can call the PM from the same screen. Every hold records how long the crew waited, so the cost of a slow verify shows on the job.
+- **Page 7, a plan changed:** shown to Alan 12-16 in two states (7a before the PM verifies, 7 after). Waiting on his feedback.
 
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
