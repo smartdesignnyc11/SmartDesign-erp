@@ -54,10 +54,40 @@ This file records his answers in his words where it matters, then what is still 
 - It does not need to be in the App Store or Google Play.
 - Start as soon as it is ready for a beta, on 603 Bergen and 140 Prospect Place.
 
+## The clock (Alan, 12-16, third set of answers)
+- Automatic clock-in and clock-out by location on arriving at and leaving the site. This is what he wants.
+- Lunch is unpaid. Breaks should be punched; when they are not, they are deducted automatically.
+- Leaving site mid-day (a supply run, the driver between jobs): the supply houses are added as places, so the app records when the man left, when he arrived and when he came back, and he is paid for that time.
+- Hours are approved by the foreman, then Chen, then go into the ERP for Jeanette to pay. Alan gets an update.
+- Location is tracked on personal phones only while clocked in.
+
+## Chats
+- Like WhatsApp: anyone with the right can create a chat for anything, and there can be several per project. A chat can be linked to a project so what is said in it is filed to the right job.
+- Direct messages, a company-wide chat and trade chats: yes to all.
+- Only the people invited to a chat see it. When people are assigned to a job the app may suggest adding them, but a person decides. Subs, vendors and clients see only the chats they are invited to.
+- The men will mostly use voice notes, and also type.
+- Assigning men to jobs and telling each man where to be tomorrow: not in this app for now.
+
+## Documents
+- Plans live in Google Drive today and are passed around on WhatsApp.
+- The designer decides which sheets to build from; the project manager verifies as well.
+- When a plan changes, the foreman and the project manager must each confirm they have seen the change.
+
+## Permissions, flags and the daily log
+- What a person may do (request materials, and so on) is set per user when the user is created, not fixed by role.
+- Flags that matter: safety first; then missing material, damage, a question on a drawing, a delay.
+- Deliveries: tracking materials through delivery is left out for now ("this is going to complicate everything"). A simple photo of what arrived on site is wanted if it can be done simply; it must not hold up the start.
+- The daily log: who is asked, and what they are asked, is set per user or per project. The prompt goes out 10 to 15 minutes before that project's end of day (a job that ends 4:30 prompts at 4:20).
+
+## Release one (agreed 12-16)
+- Chats, the clock, documents with change alerts, daily logs, the reports (weekly, monthly, by project) and notifications.
+- The side-menu items (requests, receipts, change orders, punch list, the rest) follow later; they do not have to be there on day one.
+
 ## Still open
-- The clock: automatic or tapped, breaks and lunch, leaving site mid-day, who approves hours, location on personal phones.
-- Chats: company-wide and trade chats, who sees which project, who assigns men to jobs.
-- Documents: where plans live today, who marks the sheet to build from, whether the foreman must confirm a change.
-- Materials and flags: who may request, which flags go to whom, who writes the daily log.
-- Launch: what is in release one, other companies on it, the name, working with no signal.
-- From the second answers: recording consent, who receives each report and whether a client report needs approval, what the brain may tell each role, what happens when a prompt goes unanswered, who may invite a client or vendor.
+- Whether the old field pages come out of the main platform (recommended: yes).
+- How the app is installed: automatic clock-in by location needs a real installed app, not a web link.
+- Lunch length and how an unpunched break is confirmed.
+- Whether a new sheet reaches the field on upload or only after the PM verifies; whether plans are picked from Drive or uploaded.
+- Who receives each flag.
+- Recording notice, who receives each report and client-report approval, what the brain may tell each role, an unanswered prompt, who may invite guests.
+- Other companies on it, the name, working with no signal.
