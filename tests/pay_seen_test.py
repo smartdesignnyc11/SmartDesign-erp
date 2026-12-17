@@ -176,7 +176,8 @@ W_FN = re.compile(r'^\s*(?:async\s+)?function\s+([\w$]+)|^\s*([\w$]+)\s*=\s*(?:a
 # a close records the app's sight of the end in the same statement: timeSeen, or a hold (timeHold's e.hold is the seen end)
 CLOSE = {('app.js', 'clockEvent', 'e'): "his own Clock Out (tap)", ('app.js', 'fmCrewClock', 't'): "the foreman's Clock the Crew",
          ('fieldclock.js', 'tkgPunchOut', 'e'): 'the automatic clock-out by location', ('app.js', 'timeCloseGiven', 'e'): "Still Working's Clock Out and a shift past 16 h",
-         ('app.js', 'timeHold', 'e'): 'the app closes and holds it (sweep, Still Working unanswered, boot, location)'}
+         ('app.js', 'timeHold', 'e'): 'the app closes and holds it (sweep, Still Working unanswered, boot, location)',
+         ('fieldclock.js', 'tkLateAnswer', 't'): "past closing: an earlier end the person gives when thanked and asked (Alan, 12-17)"}
 # an edit moves the end of a punch the app already saw end: timeWordOf compares it with that seen end
 EDIT = {('app.js', 'timeHoldConfirm', 'e'): 'the answer to a hold', ('app.js', 'fixOpen', 't'): "the foreman's Fix",
         ('app.js', 'igClampPunches', 't'): 'a clock-out read before the clock-in, set to the clock-in to confirm',
