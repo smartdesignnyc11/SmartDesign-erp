@@ -8,6 +8,22 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = 'file://' + (os.environ.get('SD_DIST') or os.path.join(ROOT, 'dist', 'smartdesigns_projects.html'))
 # The demo owner is a person (DEMO_OWNER in src/app.js, CoS 11-05): a stamp, a log line or an audit row the owner writes
 # names her. 'Owner' alone is the role's word (a task for the owner's seat, "the Owner approves").
+# A suite that reloads the page opens the build over a local web server (http_url()), as the hosted app is opened. Over
+# file:// headless Chromium hands a reloaded page another storage area every other reload (lane FA4, 12-17: a key set
+# before the reload was gone after it and back on the next, a write made in between went to the other area), which
+# made the looks, the switch and the frame after a reload fail at random in the field walks.
+_HTTP = None
+def http_url():
+    global _HTTP
+    if _HTTP is None:
+        import http.server, threading, functools
+        class _Quiet(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *a): pass
+        d = os.path.dirname(URL[len('file://'):])
+        srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(_Quiet, directory=d))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        _HTTP = 'http://127.0.0.1:%d/%s' % (srv.server_address[1], os.path.basename(URL))
+    return _HTTP
 OWNER = 'Maren Holloway'
 USERS = ['u_owner', 'u_alan', 'u_chen', 'u_angel', 'u_alberto', 'u_alex', 'u_klein', 'u_sarah', 'u_billing', 'u_controller']
 DESKTOP = {'width': 1440, 'height': 900}
@@ -56,18 +72,26 @@ async def sign_in(pg, uid, first_day=True):
 # (the feature pages), Allow Notifications on the last. No hidden switch in the app: this is the person's own way through.
 FF_PAGE = "() => { const w = document.querySelector('#ff-first [data-ff-page]'); return w ? w.dataset.ffPage + '|' + (w.dataset.ffN || '') : ''; }"
 async def finish_first_day(pg):
+    did = False
     for _ in range(30):
         at = await pg.evaluate(FF_PAGE)
         if not at:
-            return True
+            break
+        did = True
         skip = await pg.evaluate("() => !!document.querySelector('#ff-first [data-ff-skip]')")
         sel = '#ff-first [data-ff-skip]' if skip else '#ff-first [data-ff-next]'
         try:
             await pg.locator(sel).first.tap(timeout=3000)
         except Exception:
-            await pg.evaluate("s => { const b = document.querySelector(s); b && b.click(); }", sel)
+            pass  # a button the person cannot tap is not pressed some other way: the page stays, and the loop reports it
         try:
             await pg.wait_for_function("(was) => ((() => { const w = document.querySelector('#ff-first [data-ff-page]'); return w ? w.dataset.ffPage + '|' + (w.dataset.ffN || '') : ''; })()) !== was", arg=at, timeout=5000)
+        except Exception:
+            pass
+    if did:
+        # the closing toast ("You are set up ...") is read and goes, as it does for the person, before the suite reads Home
+        try:
+            await pg.wait_for_function("() => !document.getElementById('toast').classList.contains('on')", timeout=9000)
         except Exception:
             pass
     return not await pg.evaluate(FF_PAGE)

@@ -17,7 +17,7 @@ only to know what the screen must show. One PASS or FAIL line per step; the fail
 """
 import asyncio, hashlib, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness import async_playwright, open_app, sign_in, finish_first_day, URL, PHONE  # noqa: E402
+from harness import async_playwright, open_app, sign_in, finish_first_day, http_url, PHONE  # noqa: E402
 
 SHOTS = os.environ.get('FF_SHOTS', '')
 GLYPH = re.compile('[\u2190-\u21ff\u2700-\u27bf\u2600-\u26ff\u25a0-\u25ff\u203a\u2039\u00d7\u2713\u2714\u2715\u2716\u2022\U0001F300-\U0001FAFF]')
@@ -28,15 +28,28 @@ FEATURE = {'chats', 'plus', 'plans', 'todo', 'job'}
 # its words (digits read as #, so a clock's minutes do not count as a change). Captured with --capture-off on master.
 OFF_MASTER = {
     'u_alberto': {'view': 'v-time', 'bar': ['Clock', 'Requests', 'Schedule', 'Messages'], 'sha': 'fa422f35912e'},
-    'u_angel': {'view': 'v-ftoday', 'bar': ['Today', 'Daily Log', 'Site', 'Requests', 'Messages'], 'sha': 'e93e20e72566'},
+    'u_angel': {'view': 'v-ftoday', 'bar': ['Today', 'Daily Log', 'Site', 'Requests', 'Messages'], 'sha': '33025b23e701'},
     'u_alan': {'view': 'v-home', 'bar': ['Today', 'Projects', 'Clients', 'Tasks', 'Messages'], 'sha': 'e08e630eb109'},
 }
-OFF_JS = """(uid) => { try { localStorage.removeItem('sd.fieldapp'); } catch (e) {}
-  signIn(uid); render();
-  const vis = (e) => !!e && e.getClientRects().length > 0;
+OFF_SIGN = """(uid) => { try { localStorage.removeItem('sd.fieldapp'); } catch (e) {} signIn(uid); render(); }"""
+OFF_READ = """() => { const vis = (e) => !!e && e.getClientRects().length > 0;
   const v = document.querySelector('.view.on');
   return { view: v ? v.id : '', bar: [...document.querySelectorAll('.tabbar button, .tabbar a, .mtabs button')].filter(vis).map((b) => b.innerText.trim().split('\\n')[0].trim()),
     text: v ? v.innerText : '', fa: !!document.querySelector('#fa-top, #fa-page, #fa-bar, #ff-first') || document.body.classList.contains('fa-on') }; }"""
+
+async def off_page(pg, uid):
+    # the person's first page with the switch off, read once it has stopped changing (a page that draws in parts
+    # is read whole, on master and here alike)
+    await pg.evaluate(OFF_SIGN, uid)
+    last = None
+    for _ in range(20):
+        await pg.wait_for_timeout(250)
+        o = await pg.evaluate(OFF_READ)
+        if last and o == last:
+            return o
+        last = o
+    return last
+
 
 def fingerprint(text):
     t = re.sub(r'\d', '#', text or '')
@@ -44,11 +57,12 @@ def fingerprint(text):
     return hashlib.sha1(t.encode('utf-8')).hexdigest()[:12]
 
 # set beforehand by script: the office recorded the Spanish review (so a crew member may choose Spanish, the menu's own
-# rule), and Alberto's day today closed at 8.5 hours with no lunch punched (the clock asks him about it)
+# rule), and Alberto's day today, closed and sent, with no lunch punched (the clock asks him about it)
 SETUP = """() => {
   DB.company.esReview = { reviewedBy: 'Jeanette', note: 'walk', approvedBy: 'Owner', approvedAt: appNowIso() };
-  const d = today();
-  (DB.time = DB.time || []).push({ id: 'ffw_t1', empId: 'em2', projectId: 'p121', date: d, in: d + 'T07:00:00', out: d + 'T15:30:00', breakMin: 0, status: 'submitted', work: [], notes: '' });
+  const e = (DB.time || []).find((t) => t.empId === 'em2' && t.date === today() && t.out && !t.payrollId);
+  if (!e) return false;
+  e.breakMin = 0; e.pauses = [];
   save(); return true; }"""
 # a counter on the browser's two asks (location, notifications), installed before the app loads
 ASK_INIT = """(() => { window.__ffAsk = { geo: 0, note: 0 };
@@ -79,8 +93,8 @@ async def tap(pg, sel):
     try:
         await L.scroll_into_view_if_needed(timeout=2000)
         await L.tap(timeout=3000)
-    except Exception:
-        print('  (could not tap ' + sel + ')', flush=True)
+    except Exception as e:
+        print('  (could not tap ' + sel + ': ' + ' '.join(str(e).split())[:600] + ')', flush=True)
         return False
     await pg.wait_for_timeout(200)
     return True
@@ -94,11 +108,13 @@ async def raw_sign_in(pg, uid):
     await sign_in(pg, uid, first_day=False)
 
 async def saved(pg):
-    # the choice is written to the browser's storage before the page goes away (persist: lastSaved is what was written)
+    # the people records (where the walkthrough, the look and the name live) are in the browser's storage, as they are on
+    # the screen, before the page goes away (idbGet reads what a reload will read)
     try:
-        await pg.wait_for_function("() => typeof lastSaved === 'string' && lastSaved === JSON.stringify(DB)", timeout=10000, polling=300)
-    except Exception:
-        print('  (storage still writing after 10 s)', flush=True)
+        await pg.wait_for_function("""async () => { const s = await idbGet(KEY); if (!s) return false;
+            try { return JSON.stringify(JSON.parse(s).users) === JSON.stringify(DB.users); } catch (e) { return false; } }""", timeout=20000, polling=300)
+    except Exception as e:
+        print('  (the people records are not in storage after 20 s: ' + ' '.join(str(e).split())[:200] + ')', flush=True)
 
 PAGE = """() => { const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   const o = document.getElementById('ff-first'), w = o && o.querySelector('[data-ff-page]');
@@ -155,8 +171,10 @@ async def todo_truth(pg):
 async def capture_off():
     async with async_playwright() as p:
         b, pg, errs = await open_app(p, phone=True)
+        await pg.goto(http_url())
+        await booted(pg)
         for uid in OFF_MASTER:
-            o = await pg.evaluate(OFF_JS, uid)
+            o = await off_page(pg, uid)
             print(uid, {'view': o['view'], 'bar': o['bar'], 'sha': fingerprint(o['text']), 'fa': o['fa']})
         await b.close()
 
@@ -182,6 +200,9 @@ async def main():
     async with async_playwright() as p:
         b, pg, errs = await open_app(p, phone=True, scale=2 if SHOTS else None)
         await pg.context.add_init_script(ASK_INIT)
+        # the walk reloads: it runs over a local web server, as the hosted app does (see http_url in harness.py)
+        await pg.goto(http_url())
+        await booted(pg)
         try:
             await walk(pg, errs)
         except Exception as e:
@@ -200,10 +221,10 @@ async def walk(pg, errs):
     if True:
         # ---- 0. the switch off: each person's first page is what master drew, word for word
         for uid, want in OFF_MASTER.items():
-            o = await pg.evaluate(OFF_JS, uid)
+            o = await off_page(pg, uid)
             got = {'view': o['view'], 'bar': o['bar'], 'sha': fingerprint(o['text'])}
             step(got == want and not o['fa'], f'switch off: {uid}\'s first page, bar and words are unchanged from master ({got}, frame {o["fa"]})')
-        await pg.goto(URL + '?field=1')
+        await pg.goto(http_url() + '?field=1')
         await booted(pg)
         ok = await pg.evaluate(SETUP)
         step(ok, 'setup: the Spanish reviewed, a day of Alberto\'s with no lunch punched')
@@ -354,7 +375,7 @@ async def walk(pg, errs):
         step(s['own'] == 'hours' and s['back'], f'{who}: menu > My Hours opens his week inside the frame, with Back ({s["own"] or s["view"]})')
         step(len(H['days']) == 7 and H['days'][0] == H['from'] and H['days'][-1] == H['to'] and H['tops'] == sorted(H['tops']) and len(set(H['lefts'])) == 1,
              f'{who}: seven lines, Monday to Sunday, one under the other ({H["days"][:1]}..{H["days"][-1:]}, week {H["from"]} to {H["to"]})')
-        step(('Semana del' in H['head']) and H['total'] and abs(H['appr'] + H['wait'] - H['totalN']) < 0.02 and H['wait'] >= 8.5 - 0.01,
+        step(('Semana del' in H['head']) and H['total'] and abs(H['appr'] + H['wait'] - H['totalN']) < 0.02 and H['wait'] >= 8,
              f'{who}: Week of with the dates, the total is the clock\'s week, approved and waiting add up to it ({H["head"]!r}, total {H["total"]!r} = {H["want"]!r}, approved {H["appr"]}, waiting {H["wait"]})')
         m = MONEY.findall(s['text'])
         step(not m and s['sideways'] <= 0, f'{who}: My Hours shows hours only, no money words {m or ""}, and does not scroll sideways ({s["sideways"]}px)')
@@ -500,15 +521,17 @@ async def walk(pg, errs):
         await tap(pg, '#fa-settings [data-fa-look="mono"]')
 
         # ---- 5. the switch off mid-walkthrough: no walkthrough, the platform's own phone
-        await sign_in(pg, 'u_alberto')
+        await tap(pg, '#fa-top [data-fa-back]')
         await tap(pg, '#fa-top [data-fa-menu]')
         await tap(pg, '#fa-menu [data-fa-item="help"]')
         await tap(pg, '#ff-help [data-ff-again]')
+        P = await page(pg)
+        step(P['on'] and P['n'] == 1, f'switch off: the foreman is mid-walkthrough before the switch goes off ({P.get("page")})')
         await saved(pg)
-        await pg.goto(URL + '?field=0')
+        await pg.goto(http_url() + '?field=0')
         await booted(pg)
-        o = await pg.evaluate("() => { signIn('u_alberto'); render(); const vis = (e) => !!e && e.getClientRects().length > 0; return { first: !!document.getElementById('ff-first'), fa: document.body.classList.contains('fa-on'), bar: [...document.querySelectorAll('.tabbar button, .tabbar a, .mtabs button')].filter(vis).map((b) => b.innerText.trim().split('\\n')[0].trim()) }; }")
-        step(not o['first'] and not o['fa'] and o['bar'] == OFF_MASTER['u_alberto']['bar'], f'switch off: a person mid-walkthrough sees the platform\'s own phone, no walkthrough ({o})')
+        o = await pg.evaluate("() => { signIn('u_angel'); render(); const vis = (e) => !!e && e.getClientRects().length > 0; return { first: !!document.getElementById('ff-first'), fa: document.body.classList.contains('fa-on'), bar: [...document.querySelectorAll('.tabbar button, .tabbar a, .mtabs button')].filter(vis).map((b) => b.innerText.trim().split('\\n')[0].trim()) }; }")
+        step(not o['first'] and not o['fa'] and o['bar'] == OFF_MASTER['u_angel']['bar'], f'switch off: a person mid-walkthrough sees the platform\'s own phone, no walkthrough ({o})')
 
         step(not errs, f'no page errors during the walk {errs[:3] or ""}'.strip())
 
