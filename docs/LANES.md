@@ -3,7 +3,7 @@
 The chief of staff keeps this board current. A lane is one build agent in its own git worktree (`.claude/worktrees/<name>`, branch `lane-<name>`). Lanes never push or merge. The main session merges them one at a time and runs the full net after each.
 
 ## 2026-12-17 evening: the two-hour window (Alan: "max out everything we can in the next 2 hours")
-Nine agents on the top model, for this window only. Build lanes each in their own worktree from `claude/max-window-1217`; they never push or merge. Every browser run goes through `tests/slot.sh` (four cores, four slots). The main session merges one at a time.
+Eleven agents on the top model, for this window only. Build lanes each in their own worktree from `claude/max-window-1217`; they never push or merge. Every browser run goes through `tests/slot.sh` (four cores, four slots). The main session merges one at a time.
 
 | Lane | Owns | Scope | Status |
 |---|---|---|---|
@@ -13,6 +13,8 @@ Nine agents on the top model, for this window only. Build lanes each in their ow
 | **FA-Plans** | `src/fieldproject.js`, `tests/field_plans_walk.py` | Plan changes as Alan set them: everyone told, the foreman confirms, the PM verifies within the hour, then Alan; who saw it and when; the tap to the changed page; lead plumber, lead electrician and assistant foreman marked so they see the schedule. | Running |
 | **RED-1** | `tests/ops_test.py`, `subs_test.py`, `plans_test.py`, `pilot_fixes_test.py`, and the app code they prove | Repair by the rule: the app where it is wrong, a stale check re-based with its reason, nothing loosened. | Running |
 | **RED-2** | `tests/findable2_test.py`, `truthpct_test.py`, `messages2_test.py`, `field_stage0_walk.py`, and the app code they prove | The same rule. | Running |
+| **RED-3** | `tests/cycle_walk.py`, `docs/JOURNEYS.md`, the app code a journey proves | The ten-journey walk, not green for weeks and not run on today's code. The same rule. | Running |
+| **LEDGER** | one marked block in `src/app.js`, new `tests/amend_invoice_test.py` | Amend a sent invoice from its own page: a typed reason, the effect shown first, one linked reversal and re-post through `truthEdit`. The engine existed; no screen offered it. | Running |
 | **Walks** | findings only, no repo files | The foreman, a crew member (Spanish) and the PM each work a day in the field app at 390 px on a frozen copy of the build. | Running |
 
 ## 2026-12-17: the field app (Alan: "Let's start building what we can")
