@@ -366,6 +366,10 @@ function fpTopHtml(u) {
 // ---- the page ---------------------------------------------------------------------------------------------------------
 function fpDrawPage(pg, u) {
   const p = fpJob();
+  // the PM's hour is checked as the page draws, so a person who stays on the job sees it pass to the owner
+  try {
+    "function" == typeof fTick && fTick();
+  } catch (e) {}
   let html;
   if (!p) html = `<section data-fa-screen="project" data-fp-root><div class="fa-empty">That project is no longer here.</div></section>`;
   else if ("folder" === fpSub) html = `<section data-fa-screen="folder" id="fp-folder" data-fp-root>${fpFolderHtml(p, u)}</section>`;

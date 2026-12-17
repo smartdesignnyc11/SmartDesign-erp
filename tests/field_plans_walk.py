@@ -71,7 +71,18 @@ async def rules(pg, who, where, own):
     step(D['own'] == own and D['sideways'] <= 0 and len(D['prim']) <= 1 and not m and not g and not D['small'],
          f'{who}: {where} does not scroll sideways ({D["sideways"]}px), has one filled primary at most ({D["prim"]}), no dollar signs {m or ""}, no glyph icons {g or ""}, every tap target 44 px {D["small"][:3] or ""} (screen {D["own"]!r})')
 
+async def clear_toast(pg):
+    # a toast with Open stays about six seconds and a long one lies over the header: the person taps it away
+    if await pg.locator('#toast.on').count():
+        await pg.evaluate("() => { const t = document.getElementById('toast'); t && t.classList.contains('on') && (t.querySelector('.toast-msg') || t).click(); }")
+        await pg.wait_for_timeout(150)
+
 async def open_project(pg):
+    # from inside a job the bar is hidden: Back, as the person would, until it shows
+    await clear_toast(pg)
+    for _ in range(4):
+        if await pg.locator('#fa-bar [data-fa-tab="projects"]').is_visible(): break
+        await tap(pg, '#fa-top [data-fa-back]')
     await tap(pg, '#fa-bar [data-fa-tab="projects"]')
     await tap(pg, f'#fa-projects [data-fa-job="{PID}"]')
 
@@ -262,7 +273,10 @@ async def main():
         Fl = await pg.evaluate(FLAGS)
         step('planverify' not in ow and not [f for f in Fl if f['type'] == 'planverify'][0]['esc'], f'owner, 40 minutes after the post: the verify is still the PM\'s ({ow})')
         await at(pg, '10:02')
-        await sign_in(pg, 'u_owner')
+        await pg.evaluate("() => render()")
+        await pg.wait_for_timeout(300)
+        ow0 = await pg.evaluate("() => [...document.querySelectorAll('#fa-page [data-fp-planflag]')].map((x) => x.dataset.fpPlanflag)")
+        step('planverify' in ow0, f'owner, still on the job 61 minutes after the post: the item comes to him as the page draws ({ow0})')
         await open_project(pg)
         ow = await pg.evaluate("() => [...document.querySelectorAll('#fa-page [data-fp-planflag]')].map((x) => x.dataset.fpPlanflag)")
         Fl = await pg.evaluate(FLAGS)
@@ -304,6 +318,10 @@ async def main():
         await tap(pg, '#fa-page [data-fp-planopen]')
         P = await pg.evaluate(PLAN)
         step(bool(P) and P['verified'] >= 2 and P['co'] >= 2 and 'Start Change Order' not in P['buttons'] and not MONEY.findall(P['text']), f'foreman: reads verified by the PM and a possible change order, with no amount and no way to start one ({P and P["buttons"]})')
+        await open_project(pg)
+        await tab(pg, 'docs')
+        F = await pg.evaluate("() => [...document.querySelectorAll('#fa-page [data-fp-folder]')].map((r) => (r.querySelector('.fp-rt') || {}).innerText || '')")
+        step(F[:9] == ['Architectural', 'LPC', 'Interior Design', 'Millwork', 'CD Set', 'MEP', 'Sprinklers', 'Structural', 'Spec Sheets'], f'foreman: Documents shows the nine folders in Alan\'s order ({F})')
         await pg.evaluate("() => { DB.users.find((u) => u.id === 'u_alberto').lang = 'es'; save(); }")
         await sign_in(pg, 'u_alberto')
         await open_project(pg)
@@ -319,12 +337,12 @@ async def main():
         await rules(pg, 'crew in Spanish', 'A Plan Changed', 'plan')
         await shot(pg, '06_plan_spanish')
 
-        # ---- 10. Documents: Alan's nine folders in his order
-        await tab(pg, 'docs') if await pg.locator('#fa-page [data-fp-tab="docs"]').count() else (await tap(pg, '#fa-top [data-fa-back]'), await tab(pg, 'docs'))
+        why = await pg.evaluate("() => { const b = document.querySelector('#fa-top [data-fa-back]'); if (!b) return 'no Back button'; const q = b.getBoundingClientRect(), e = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return e && (e === b || b.contains(e)) ? '' : 'covered by ' + (e ? (e.id || e.className || e.tagName) : 'nothing'); }")
+        await clear_toast(pg)
+        ok = await tap(pg, '#fa-top [data-fa-back]')
+        back = await pg.evaluate("() => (document.querySelector('#fa-page > [data-fa-screen]') || {}).dataset.faScreen")
+        step(ok and back == 'project', f'crew in Spanish: Back returns from the changed plan to the job ({back!r}{"; before the toast was tapped away Back was " + why if why else ""})')
         await pg.evaluate("() => { DB.users.find((u) => u.id === 'u_alberto').lang = 'en'; save(); render(); }")
-        await pg.wait_for_timeout(300)
-        F = await pg.evaluate("() => [...document.querySelectorAll('#fa-page [data-fp-folder]')].map((r) => (r.querySelector('.fp-rt') || {}).innerText || '')")
-        step(F[:9] == ['Architectural', 'LPC', 'Interior Design', 'Millwork', 'CD Set', 'MEP', 'Sprinklers', 'Structural', 'Spec Sheets'], f'Documents shows the nine folders in Alan\'s order ({F})')
 
         real = [e for e in errs if 'ResizeObserver' not in e]
         step(not real, f'no page errors ({real[:3]})')
