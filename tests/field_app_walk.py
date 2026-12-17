@@ -10,7 +10,7 @@ One PASS or FAIL line per step.
 """
 import asyncio, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness import async_playwright, open_app, sign_in, URL  # noqa: E402
+from harness import async_playwright, open_app, sign_in, http_url  # noqa: E402
 
 SHOTS = os.environ.get('FA_SHOTS', '')  # a folder outside the repo for the screenshots, or nothing
 # The platform's phone for the crew as master drew it before the field app (2026-12-17, d0a464c): the bar and the heading
@@ -52,8 +52,22 @@ def rgb_hex(s):
     return '#%02x%02x%02x' % tuple(int(x) for x in m.groups()) if m else (s or '').strip().lower()
 
 async def booted(pg):
+    # booted, and the frame drawn when the switch is on (the read after a reload waits for the screen it reads)
     await pg.wait_for_function("document.body.dataset.booted==='1'", timeout=60000)
+    try:
+        await pg.wait_for_function("() => !(typeof faOn === 'function' && faOn()) || !!document.querySelector('#fa-top')", timeout=8000)
+    except Exception:
+        pass
     await pg.wait_for_timeout(200)
+
+async def saved(pg):
+    # the people records (the look lives on the person) are in the browser's storage, as the screen has them, before
+    # the page goes away: save() writes 1.5 s after the change, and a reload before that reads the old look
+    try:
+        await pg.wait_for_function("""async () => { const s = await idbGet(KEY); if (!s) return false;
+            try { return JSON.stringify(JSON.parse(s).users) === JSON.stringify(DB.users); } catch (e) { return false; } }""", timeout=20000, polling=300)
+    except Exception:
+        print('  (the people records were not in storage after 20 s)', flush=True)
 
 async def tap(pg, sel):
     # a control that is not on the screen is a failed step, not a crash: the step after it reads the screen
@@ -119,6 +133,9 @@ async def check_home(pg, uid, who, crew=False):
 async def main():
     async with async_playwright() as p:
         b, pg, errs = await open_app(p, phone=True)
+        # the walk reloads: it runs over a local web server, as the hosted app does (see http_url in harness.py)
+        await pg.goto(http_url())
+        await booted(pg)
         # ---- 1. the switch off: the platform's phone is what it was
         await pg.evaluate("() => { try { localStorage.removeItem('sd.fieldapp'); } catch (e) {} }")
         for uid, who in (('u_alberto', 'crew'), ('u_angel', 'foreman'), ('u_alan', 'PM')):
@@ -126,7 +143,7 @@ async def main():
             off = await pg.evaluate(OFF_JS)
             step((off['bar'], off['head']) == OFF[uid] and not off['fa'], f'switch off: the {who} phone is unchanged (bar {off["bar"]}, heading {off["head"]!r}, frame {off["fa"]})')
         # ---- 2. the switch on (the person's setting), then a reload
-        await pg.goto(URL + '?field=1')
+        await pg.goto(http_url() + '?field=1')
         await booted(pg)
         on = await pg.evaluate("() => { try { return localStorage.getItem('sd.fieldapp'); } catch (e) { return 'x'; } }")
         step(on == '1', f'switch: field=1 in the link turns the field app on and keeps it ({on!r})')
@@ -250,7 +267,10 @@ async def main():
                     await tap(pg, '#fa-top [data-fa-menu]')
                 await tap(pg, f'#fa-menu [data-fa-item="{it["k"]}"]')
                 s = await pg.evaluate(SCREEN)
-                ok = (s['own'] in ('settings', 'language')) if it['k'] in ('settings', 'language') else (s['host'] and bool(s['view']))
+                # Settings, Language, My Hours and Help are the frame's own screens (My Hours and Help since lane FA4: the
+                # person's own week and the walkthrough's pages again); every other item hosts a platform page
+                OWN = ('settings', 'language', 'hours', 'help')
+                ok = (s['own'] == it['k']) if it['k'] in OWN else (s['host'] and bool(s['view']))
                 step(ok and s['back'] and s['sideways'] <= 0, f'{who}: menu > {it["t"]} opens a page with Back ({s["own"] or s["view"]})')
                 await tap(pg, '#fa-top [data-fa-back]')
         crew_n, fore_n = len(menus['crew']['items']), len(menus['foreman']['items'])
@@ -272,6 +292,7 @@ async def main():
             step(rgb_hex(got['g']) == ground and rgb_hex(got['p']) == primary, f'look {name}: the ground and the primary are {ground} and {primary} ({rgb_hex(got["g"])}, {rgb_hex(got["p"])})')
             if name != 'mono':
                 await shot(pg, 'home_look_' + name)
+        await saved(pg)
         await pg.reload()
         await booted(pg)
         got = await pg.evaluate("() => { const g = document.getElementById('fa-page'); return g ? getComputedStyle(g).backgroundColor : ''; }")
@@ -325,6 +346,10 @@ async def main():
         D = await pg.evaluate(DRAWN)
         step(len(D['prim']) <= 1 and 'Use the Full Platform' not in D['prim'], f'Settings: Use the Full Platform is not a primary button ({D["prim"]})')
         await tap(pg, '#fa-settings [data-fa-leave]')
+        try:
+            await pg.wait_for_function("() => !document.body.classList.contains('fa-on') && !document.querySelector('#fa-top')", timeout=5000)
+        except Exception:
+            pass
         off = await pg.evaluate(OFF_JS)
         t = await pg.evaluate("() => document.getElementById('toast').innerText")
         step(off['bar'] == OFF['u_alan'][0] and not off['fa'] and 'full platform' in t, f'Use the Full Platform: the frame is gone and the platform\'s bar is back, with a toast ({off}, {t!r})')
@@ -332,11 +357,11 @@ async def main():
         await booted(pg)
         off = await pg.evaluate(OFF_JS)
         step(off['bar'] == OFF['u_alan'][0] and not off['fa'], f'Use the Full Platform: still off after a reload ({off})')
-        await pg.goto(URL + '?field=1')
+        await pg.goto(http_url() + '?field=1')
         await booted(pg)
         on = await pg.evaluate("() => ({ fa: document.body.classList.contains('fa-on'), own: !!document.querySelector('#fa-home'), url: location.search })")
         step(on['fa'] and on['own'] and 'field' not in on['url'], f'field=1 turns it on again, and the link\'s word leaves the address ({on})')
-        await pg.goto(URL + '?field=0')
+        await pg.goto(http_url() + '?field=0')
         await booted(pg)
         off = await pg.evaluate(OFF_JS)
         k = await pg.evaluate("() => { try { return localStorage.getItem('sd.fieldapp'); } catch (e) { return 'x'; } }")
@@ -345,6 +370,10 @@ async def main():
         step(not errs, f'no page errors during the walk {errs[:3] or ""}'.strip())
         await b.close()
     bad = [m for ok, m in results if not ok]
+    if bad:
+        print('\nFAILED STEPS:')
+        for m in bad:
+            print('FAIL ' + m)
     print('ALL PASS' if not bad else f'{len(bad)} FAILED', f'({len(results)} steps)')
     return 1 if bad else 0
 

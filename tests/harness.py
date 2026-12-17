@@ -8,14 +8,30 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = 'file://' + (os.environ.get('SD_DIST') or os.path.join(ROOT, 'dist', 'smartdesigns_projects.html'))
 # The demo owner is a person (DEMO_OWNER in src/app.js, CoS 11-05): a stamp, a log line or an audit row the owner writes
 # names her. 'Owner' alone is the role's word (a task for the owner's seat, "the Owner approves").
+# A suite that reloads the page opens the build over a local web server (http_url()), as the hosted app is opened. Over
+# file:// headless Chromium hands a reloaded page another storage area every other reload (lane FA4, 12-17: a key set
+# before the reload was gone after it and back on the next, a write made in between went to the other area), which
+# made the looks, the switch and the frame after a reload fail at random in the field walks.
+_HTTP = None
+def http_url():
+    global _HTTP
+    if _HTTP is None:
+        import http.server, threading, functools
+        class _Quiet(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *a): pass
+        d = os.path.dirname(URL[len('file://'):])
+        srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(_Quiet, directory=d))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        _HTTP = 'http://127.0.0.1:%d/%s' % (srv.server_address[1], os.path.basename(URL))
+    return _HTTP
 OWNER = 'Maren Holloway'
 USERS = ['u_owner', 'u_alan', 'u_chen', 'u_angel', 'u_alberto', 'u_alex', 'u_klein', 'u_sarah', 'u_billing', 'u_controller']
 DESKTOP = {'width': 1440, 'height': 900}
 PHONE = {'width': 390, 'height': 844}
 
-async def open_app(p, phone=False):
+async def open_app(p, phone=False, scale=None):
     b = await p.chromium.launch()
-    ctx = await b.new_context(viewport=PHONE if phone else DESKTOP, is_mobile=phone, has_touch=phone)
+    ctx = await b.new_context(viewport=PHONE if phone else DESKTOP, is_mobile=phone, has_touch=phone, **({'device_scale_factor': scale} if scale else {}))
     # The Buy Board opens on its Table on the desktop (src/puschedule.js, CoS 11-06). Suites written for the Needs board
     # pin Needs, the person's remembered choice; SD_PU_VIEW=default leaves the default (tests/pu_table_test.py clears
     # the choice itself, and the screen and counts lints run once with the default to see the Table).
@@ -39,9 +55,47 @@ async def open_app(p, phone=False):
     if got != want: raise SystemExit(f'layout width {got}, expected {want}: is the viewport meta missing?')
     return b, pg, errs
 
-async def sign_in(pg, uid):
+async def sign_in(pg, uid, first_day=True):
     await pg.evaluate("u => { signIn(u); render(); }", uid)
     await pg.wait_for_timeout(150)
+    # the field app, when it is on, draws its frame (and the first-day walkthrough) on that render: wait for it rather
+    # than reading the screen too early, then finish the walkthrough the way the person would (lane FA4)
+    try:
+        await pg.wait_for_function("() => !(typeof faOn === 'function' && faOn()) || !!document.querySelector('#fa-top')", timeout=5000)
+    except Exception:
+        pass
+    if first_day and not await finish_first_day(pg):
+        # a walkthrough that will not finish covers every screen behind it: no suite may read on underneath it
+        raise SystemExit('FAIL sign_in(%s): the first-day walkthrough did not finish, stuck on page %r' % (uid, await pg.evaluate(FF_PAGE)))
+
+# The field app's first-day walkthrough (src/fieldfirst.js) shows the first time a person opens the field app. A suite
+# that is not about it finishes it as the person would: Continue on each page, Skip Tour where the page offers it
+# (the feature pages), Allow Notifications on the last. No hidden switch in the app: this is the person's own way through.
+FF_PAGE = "() => { const w = document.querySelector('#ff-first [data-ff-page]'); return w ? w.dataset.ffPage + '|' + (w.dataset.ffN || '') : ''; }"
+async def finish_first_day(pg):
+    did = False
+    for _ in range(30):
+        at = await pg.evaluate(FF_PAGE)
+        if not at:
+            break
+        did = True
+        skip = await pg.evaluate("() => !!document.querySelector('#ff-first [data-ff-skip]')")
+        sel = '#ff-first [data-ff-skip]' if skip else '#ff-first [data-ff-next]'
+        try:
+            await pg.locator(sel).first.tap(timeout=3000)
+        except Exception:
+            pass  # a button the person cannot tap is not pressed some other way: the page stays, and the loop reports it
+        try:
+            await pg.wait_for_function("(was) => ((() => { const w = document.querySelector('#ff-first [data-ff-page]'); return w ? w.dataset.ffPage + '|' + (w.dataset.ffN || '') : ''; })()) !== was", arg=at, timeout=5000)
+        except Exception:
+            pass
+    if did:
+        # the closing toast ("You are set up ...") is read and goes, as it does for the person, before the suite reads Home
+        try:
+            await pg.wait_for_function("() => !document.getElementById('toast').classList.contains('on')", timeout=9000)
+        except Exception:
+            pass
+    return not await pg.evaluate(FF_PAGE)
 
 async def go(pg, view):
     await pg.evaluate("v => { view = v; render(); }", view)

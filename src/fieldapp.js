@@ -83,7 +83,7 @@ const FA_LOOKS = [
   ["blue", "Blue"],
 ];
 const faLookOf = (u) => (FA_LOOKS.some((x) => x[0] === (u && u.faLook)) ? u.faLook : "mono");
-function faSetLook(name) {
+function faSetLook(name, open) {
   const u = faMe();
   if (!u || !FA_LOOKS.some((x) => x[0] === name)) return !1;
   const was = faLookOf(u);
@@ -95,7 +95,7 @@ function faSetLook(name) {
   save();
   faApplyLook();
   render();
-  toast(`Look: ${FA_LOOKS.find((x) => x[0] === name)[1]}`);
+  toast(`Look: ${FA_LOOKS.find((x) => x[0] === name)[1]}`, open || (() => faGoOwn("settings")));
   return !0;
 }
 function faApplyLook() {
@@ -162,7 +162,8 @@ const FA_BAR = [
 ];
 // the menu (mock-ups 19, 19a): each entry names the page it opens and, where the page holds several things, the part
 const FA_MENU = [
-  { k: "hours", t: "My Hours", ic: "hours", to: () => (faMay("time") && ["crew", "driver"].includes(role()) ? { v: "time", at: "#time-kpis" } : faMay("fcrew") ? { v: "fcrew", at: "h:This Week" } : null) },
+  // the person's own week, drawn by the frame (lane FA4, src/fieldfirst.js): field roles with an employee record
+  { k: "hours", t: "My Hours", ic: "hours", to: () => ("function" == typeof ffHoursMay && ffHoursMay(faMe()) ? { own: "hours" } : null) },
   { k: "req", t: "Material Requests", ic: "material", to: () => (faMay("req") ? { v: "req" } : null) },
   { k: "recv", t: "Deliveries", ic: "delivery", to: () => (faMay("recv") ? { v: "recv" } : faMay("fsite") ? { v: "fsite", at: "h:Deliveries" } : null) },
   // the driver's Documents page is his Receipts (MENU.driver); nobody else has a receipts page
@@ -308,11 +309,12 @@ function faTab(k) {
 }
 function faMenuGo(k) {
   faMenuOn = !1;
-  if ("settings" === k || "language" === k) return faGoOwn(k);
+  if ("settings" === k || "language" === k || "help" === k) return faGoOwn(k);
   if ("signout" === k) return faSignOut();
   const it = FA_MENU.find((x) => x.k === k),
     to = it && it.to();
   if (!to) return faDraw();
+  if (to.own) return faGoOwn(to.own);
   faOpenView(to.v, it.t, to.at, null, to.tab);
 }
 function faSignOut() {
@@ -338,6 +340,7 @@ function faScrollTo(at) {
 }
 
 // ---- Home: the assistant first, then the person's chats -------------------------------------------------------------
+const faAsstName = (u) => ("function" == typeof ffAsstName && ffAsstName(u)) || "My Assistant";
 const faEsc = (s) => ("function" == typeof esc ? esc(s) : String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]));
 function faWhen(w) {
   try {
@@ -386,7 +389,9 @@ function faHomeHtml(u) {
   } catch (e) {
     console.warn("field app chats", e);
   }
-  const asst = `<button type="button" class="fa-row fa-asst" data-fa-row="asst" aria-label="My Assistant"><span class="fa-av round ink" aria-hidden="true">${faSvg("spark", 22)}</span><span class="fa-mid"><span class="fa-l1"><span class="fa-rt">My Assistant</span>${a.when ? `<span class="fa-tm">${faEsc(a.when)}</span>` : ""}</span>${
+  // the person's name for their assistant (lane FA4: u.faAsst, given on the first day or in Settings)
+  const an = faAsstName(u),
+    asst = `<button type="button" class="fa-row fa-asst" data-fa-row="asst" aria-label="${faEsc(an)}"><span class="fa-av round ink" aria-hidden="true">${faSvg("spark", 22)}</span><span class="fa-mid"><span class="fa-l1"><span class="fa-rt"${an !== "My Assistant" ? " data-nocase" : ""}>${faEsc(an)}</span>${a.when ? `<span class="fa-tm">${faEsc(a.when)}</span>` : ""}</span>${
     a.text ? `<span class="fa-l2">${a.mine ? "<span>You</span>: " : ""}<span data-verbatim>${faEsc(a.text.slice(0, 140))}</span></span>` : a.coming ? "" : `<span class="fa-l2">Ask me anything about your work.</span>`
   }${a.coming ? `<span class="fa-l3">${faSvg("clock", 14, 2.2)}<span><span>Coming up:</span> <span data-nocase>${faEsc(a.coming.title)}</span>${a.coming.due ? `<span>, ${faEsc(a.coming.due)}</span>` : ""}</span></span>` : ""}</span></button>`;
   const chats = rows
@@ -435,7 +440,7 @@ function faSettingsHtml(u) {
   return `<div class="fa-sec">Look</div>${FA_LOOKS.map(
     ([k, l]) =>
       `<button type="button" class="fa-row fa-opt" data-fa-look="${k}" role="radio" aria-checked="${k === cur}"><span class="fa-sw fa-sw-${k}" aria-hidden="true"><i></i><b></b></span><span class="fa-mid"><span class="fa-rt">${l}</span></span>${k === cur ? `<span class="fa-tick">${faSvg("check", 20, 2.2)}</span>` : ""}</button>`,
-  ).join("")}<div class="fa-sec">Platform</div><button type="button" class="fa-row fa-opt" data-fa-leave><span class="fa-mid"><span class="fa-rt">Use the Full Platform</span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
+  ).join("")}${"function" == typeof ffSettingsMore ? ffSettingsMore(u) : ""}<div class="fa-sec">Platform</div><button type="button" class="fa-row fa-opt" data-fa-leave><span class="fa-mid"><span class="fa-rt">Use the Full Platform</span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
 }
 // the frame's own To Do for the field: what is put on the person, each row the platform's own (it opens the sheet, Done)
 function faTodoHtml(u) {
@@ -454,10 +459,12 @@ function faTodoHtml(u) {
     G = ("function" == typeof tkAssignedBy ? tkAssignedBy(u.id) : []).slice().sort(byDue),
     given = G.length
       ? `<div class="fa-sec fa-todo-h" data-fa-given><span>Assigned by You</span> <span class="fa-cnt">${G.length}</span></div><div class="fa-todo">${G.map((t) => tkRowOpenHtml(t, { meta: `Assigned by you to ${tkFirst(t.owner || t.assignee || "")}`, noDone: !0 })).join("")}</div>`
-      : "";
-  if (!L.length && !O.length) return `<div class="fa-empty" data-fa-empty>Nothing needs you right now.</div>${given}`;
+      : "",
+    // what the clock asks of the person (lane FA4, src/fieldfirst.js): hours to approve, their own day's question
+    clock = "function" == typeof ffTodoMore ? ffTodoMore(u) : "";
+  if (!L.length && !O.length && !clock) return `<div class="fa-empty" data-fa-empty>Nothing needs you right now.</div>${given}`;
   // own tasks carry Done; an offer carries Accept and Decline, never Done (it is not theirs until they accept)
-  return `${offers}${L.length ? `<div class="fa-sec fa-todo-h"><span>Put on You</span> <span class="fa-cnt" data-fa-count>${L.length}</span></div><div class="fa-todo">${L.map((t) => tkRowOpenHtml(t)).join("")}</div>` : ""}${given}`;
+  return `${offers}${clock}${L.length ? `<div class="fa-sec fa-todo-h"><span>Put on You</span> <span class="fa-cnt" data-fa-count>${L.length}</span></div><div class="fa-todo">${L.map((t) => tkRowOpenHtml(t)).join("")}</div>` : ""}${given}`;
 }
 const faEsOpen = (u) => "function" == typeof esSetLang && ["foreman", "crew", "driver"].includes(u.role) && ("es" === u.lang || ("function" == typeof esReviewed && esReviewed()));
 function faLanguageHtml(u) {
@@ -480,7 +487,7 @@ function faMenuHtml(u) {
     pages = L.filter((x) => "hours" !== x.it.k);
   return `<div class="fa-scrim" data-fa-close></div><nav class="fa-drawer" aria-label="Menu"><div class="fa-who"><span class="fa-av round big" aria-hidden="true" data-nocase>${faEsc(String(u.name || "?").charAt(0).toUpperCase())}</span><span class="fa-mid"><b data-nocase>${faEsc(u.name || "")}</b><span class="fa-l2"><span>${faEsc(String(rn).toLowerCase())}</span>${job ? ` · <span data-nocase>${faEsc(job)}</span>` : ""}</span></span></div>${
     hours.length ? `<div class="fa-hr"></div>${hours.map((x) => row(x.it.k, x.it.ic, x.it.t, x.to.v)).join("")}` : ""
-  }${pages.length ? `<div class="fa-hr"></div>${pages.map((x) => row(x.it.k, x.it.ic, x.it.t, x.to.v)).join("")}` : ""}<div class="fa-hr"></div>${faEsOpen(u) ? row("language", "language", "Language", "", `<span data-es-skip>${"es" === u.lang ? "Espa\u00f1ol" : "English"}</span>`) : ""}${row("settings", "settings", "Settings", "")}${row(
+  }${pages.length ? `<div class="fa-hr"></div>${pages.map((x) => row(x.it.k, x.it.ic, x.it.t, x.to.v)).join("")}` : ""}<div class="fa-hr"></div>${faEsOpen(u) ? row("language", "language", "Language", "", `<span data-es-skip>${"es" === u.lang ? "Espa\u00f1ol" : "English"}</span>`) : ""}${row("settings", "settings", "Settings", "")}${row("help", "help", "Help", "")}${row(
     "signout",
     "signout",
     "Sign Out",
@@ -504,7 +511,9 @@ function faEl(id, tag) {
   }
   return e;
 }
+const faFfOwn = () => "function" == typeof ffOwns && ffOwns(faScr); // Help, My Hours, the assistant's name (src/fieldfirst.js)
 function faTitleNow() {
+  if (faFfOwn()) return ffTitle(faScr);
   if ("host" !== faScr) return FA_OWN_TITLE[faScr] || "";
   if (faHostTitle) return faHostTitle;
   const h = document.querySelector(".view.on .ph h2, .view.on h1, .view.on h2");
@@ -515,8 +524,8 @@ function faDraw() {
     b = document.body;
   if (!on) {
     if (faWasOn || b.classList.contains("fa-on")) {
-      b.classList.remove("fa-on", "fa-own", "fa-host", "fa-over", ...FA_LOOKS.map(([k]) => "fa-look-" + k));
-      ["fa-top", "fa-page", "fa-bar", "fa-menu", "fa-sheet"].forEach((id) => document.getElementById(id)?.remove());
+      b.classList.remove("fa-on", "fa-own", "fa-host", "fa-over", "ff-on", ...FA_LOOKS.map(([k]) => "fa-look-" + k));
+      ["fa-top", "fa-page", "fa-bar", "fa-menu", "fa-sheet", "ff-first"].forEach((id) => document.getElementById(id)?.remove());
       faWasOn = !1;
     }
     return;
@@ -537,7 +546,7 @@ function faDraw() {
   proj && fpCss();
   // the header: the menu on a top screen, Back on anything else
   const top = faEl("fa-top", "header"),
-    back = "host" === faScr || "settings" === faScr || "language" === faScr || chat || proj,
+    back = "host" === faScr || "settings" === faScr || "language" === faScr || chat || proj || faFfOwn(),
     title = faTitleNow(),
     tools =
       "home" === faScr
@@ -553,7 +562,7 @@ function faDraw() {
   else if (proj) (pg.dataset.fcLast = ""), fpDrawPage(pg, u);
   else if (own) {
     pg.dataset.fcLast = "";
-    const html = "home" === faScr ? `<section data-fa-screen="home" id="fa-home">${faHomeHtml(u)}</section>` : "projects" === faScr ? `<section data-fa-screen="projects" id="fa-projects">${faProjectsHtml(u)}</section>` : "settings" === faScr ? `<section data-fa-screen="settings" id="fa-settings">${faSettingsHtml(u)}</section>` : "todo" === faScr ? `<section data-fa-screen="todo" id="fa-todo">${faTodoHtml(u)}</section>` : `<section data-fa-screen="language" id="fa-language">${faLanguageHtml(u)}</section>`;
+    const html = faFfOwn() ? ffOwnHtml(faScr, u) : "home" === faScr ? `<section data-fa-screen="home" id="fa-home">${faHomeHtml(u)}</section>` : "projects" === faScr ? `<section data-fa-screen="projects" id="fa-projects">${faProjectsHtml(u)}</section>` : "settings" === faScr ? `<section data-fa-screen="settings" id="fa-settings">${faSettingsHtml(u)}</section>` : "todo" === faScr ? `<section data-fa-screen="todo" id="fa-todo">${faTodoHtml(u)}</section>` : `<section data-fa-screen="language" id="fa-language">${faLanguageHtml(u)}</section>`;
     pg.innerHTML !== html && (pg.innerHTML = html);
     pg.hidden = !1;
   } else (pg.hidden = !0), pg.innerHTML && (pg.innerHTML = "");
@@ -577,6 +586,8 @@ function faDraw() {
   const sh = faEl("fa-sheet");
   sh.classList.toggle("on", faSheetOn);
   faSheetOn ? (sh.innerHTML = faSheetHtml(u)) : sh.innerHTML && (sh.innerHTML = "");
+  // the first-day walkthrough over the frame, until the person has finished it (lane FA4, src/fieldfirst.js)
+  "function" == typeof ffDraw && ffDraw(u);
 }
 // after every draw of the platform: follow the person, the page the platform moved to, and redraw the frame
 function faAfterRender() {
@@ -663,7 +674,7 @@ document.addEventListener("click", (e) => {
   }
   if ((b = t.closest("[data-fa-row]"))) {
     e.preventDefault();
-    if ("asst" === b.dataset.faRow) return faOpenView("pa", "My Assistant");
+    if ("asst" === b.dataset.faRow) return faOpenView("pa", faAsstName(faMe()));
     const key = b.dataset.faThread,
       tt = b.querySelector(".fa-rt");
     return faOpenChat(key, tt ? tt.textContent.trim() : "");
