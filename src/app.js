@@ -2992,7 +2992,13 @@ function recordMove(t, was, source, reason) {
       source: source,
       reason: reason || "",
       by: S.project.userName || "",
-    }));
+    }),
+    // a Running Late report on this line is closed by the move (the field helpers load after this function)
+    (() => {
+      try {
+        fPhaseReportsSettle();
+      } catch (e) {}
+    })());
 }
 function baselineVar(t) {
   const b = S.baseline?.tasks?.[t.id];
@@ -50412,6 +50418,30 @@ const fRaises = (pid) => DB.field.raises.filter((r) => r.projectId === (pid || S
         : `${Math.round(h / 24)} d`;
   },
   fNow = () => appNowIso();
+// A phase report from the field app (Running Late, Report Done) names a schedule line. It is not a question: the PM
+// acts on the line (Mark Done, Move Dates), and the report closes when the line changes.
+const fIsPhaseReport = (r) => !!r && ("late" === r.type || "done" === r.type) && !!r.taskId,
+  fRaiseVerb = (r) => (fIsPhaseReport(r) ? ("done" === r.type ? "Mark Done" : "Move Dates") : "Answer"),
+  fPhaseLine = (r) => (((DB.projects || []).find((x) => x.id === r.projectId) || {}).tasks || []).find((t) => t.id === r.taskId) || null;
+function fPhaseReportClose(r, answer, by) {
+  (r.status = "answered"), (r.answer = answer), (r.decision = ""), (r.answeredBy = by || ""), (r.answeredAt = fNow());
+}
+// A report still open whose line has since changed (marked done on the progress sheet, dates moved on the schedule)
+// is closed with what happened, so it does not wait in the PM's queue for a change already made.
+function fPhaseReportsSettle() {
+  let n = 0;
+  for (const r of (DB.field || {}).raises || []) {
+    if (!fIsPhaseReport(r) || !["sent", "seen"].includes(r.status)) continue;
+    const t = fPhaseLine(r);
+    if (!t) continue;
+    const h = (t.history || [])[(t.history || []).length - 1],
+      g = (t.pctLog || [])[(t.pctLog || []).length - 1];
+    "done" === t.status
+      ? (fPhaseReportClose(r, "Marked done on the schedule", (g && g.by) || ""), n++)
+      : "late" === r.type && null != r.endWas && t.end !== r.endWas && (fPhaseReportClose(r, `End moved to ${fmt(t.end)}`, (h && h.by) || ""), n++);
+  }
+  return n;
+}
 // Hours a question from the site has waited, counted on working days only: a raise sent Friday afternoon has
 // not waited the weekend (flow: the damaged laundry boxes escalated past the coordinator before she opened Monday).
 // The hours are site hours (07:30 to 17:30 on working days): a raise at 4:30 on a Friday has waited one hour by
@@ -50431,7 +50461,7 @@ function fWorkHours(at, nowMs) {
 }
 const fAllowHours = (hrs) => (hrs >= 24 ? (hrs / 24) * 10 : hrs);
 function fTick() {
-  let changed = !1;
+  let changed = fPhaseReportsSettle() > 0;
   for (const r of DB.field.raises) {
     if (!["sent", "seen"].includes(r.status) || r.escalated) continue;
     const hrs = F_TYPES[r.type]?.hrs || 24;
@@ -50471,6 +50501,7 @@ function fSend(o) {
     const d = new Date(appNowMs() + 36e5 * (t.hrs || 24));
     r.dueBy = isWork(iso(d)) ? iso(d) : nextWork(iso(d));
   }
+  fIsPhaseReport(r) && (r.endWas = (fPhaseLine(r) || {}).end || "");
   DB.field.raises.push(r);
   const p = fPerson(r.to);
   return (
@@ -50516,6 +50547,7 @@ function fTaskNeeds(t) {
       r.taskId === t.id &&
       fOpen(r) &&
       "answered" !== r.status &&
+      !fIsPhaseReport(r) &&
       need.push({
         k: "raise",
         id: r.id,
@@ -51573,7 +51605,7 @@ function fOfficeCard(opts = {}) {
         mine = r.to === k;
       return `<div class="f-row col ${r.escalated || late ? "bad" : "answered" === r.status ? "ok" : ""}"><div class="row" style="gap:6px;align-items:flex-start"><div class="grow"><span class="small muted">${esc(t.n)} · ${esc(shortName ? shortName(p) : p?.project.name || "")} · ${esc(r.by)} · ${fAgo(r.at)} ago · ${r.needBy ? `needs it by <b>${fmt(r.needBy)}</b> · answer by ${fmt(r.dueBy)}` : `needs an answer by <b>${fmt(r.dueBy)}</b>`}${r.taskId ? ` · holds ${esc(p?.tasks.find((x) => x.id === r.taskId)?.name || "")}` : ""}${mine ? "" : ` · to ${esc(fPerson(r.to)?.name || r.to)}`}</span><b>${esc(r.title)}</b>${"function" == typeof plSheetChip ? plSheetChip(r) : r.sheet ? `<span class="small">Sheet ${esc(r.sheet)}</span>` : ""}${r.guess ? `<span class="small">Foreman's take: ${esc(r.guess)}</span>` : ""}${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}${r.photos?.length ? `<div class="f-thumbs">${r.photos.map((s) => `<img src="${s}">`).join("")}</div>` : ""}${r.answer ? `<div class="f-answer">${esc(r.answer)} <span class="small muted">— ${esc(r.answeredBy)}</span></div>` : ""}</div><span class="pill ${"answered" === r.status ? "ok" : r.escalated || late ? "bad" : "warn"}">${"answered" === r.status ? "answered" : r.escalated ? `no answer in ${t.hrs} h` : late ? "past due" : r.status}</span></div>\n      ${
         "answered" !== r.status
-          ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${"extra" === r.type ? `<button class="btn sm primary" data-fans="${r.id}" data-dec="extra">Proceed as extra</button><button class="btn sm" data-fans="${r.id}" data-dec="nocharge">Do it, no charge</button><button class="btn sm" data-fans="${r.id}" data-dec="hold">Hold</button>` : `<button class="btn sm primary" data-fans="${r.id}">Answer</button>`}${"rfi" === r.type && "designer" !== k ? `<button class="btn sm" data-fhand="${r.id}" data-to="designer">Hand to designer</button>` : ""}${"blocker" === r.type && "coord" !== k ? `<button class="btn sm" data-fhand="${r.id}" data-to="coord">Hand to coordinator</button>` : ""}${(() => {
+          ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${"extra" === r.type ? `<button class="btn sm primary" data-fans="${r.id}" data-dec="extra">Proceed as extra</button><button class="btn sm" data-fans="${r.id}" data-dec="nocharge">Do it, no charge</button><button class="btn sm" data-fans="${r.id}" data-dec="hold">Hold</button>` : `<button class="btn sm primary" data-fans="${r.id}">${fRaiseVerb(r)}</button>`}${"rfi" === r.type && "designer" !== k ? `<button class="btn sm" data-fhand="${r.id}" data-to="designer">Hand to designer</button>` : ""}${"blocker" === r.type && "coord" !== k ? `<button class="btn sm" data-fhand="${r.id}" data-to="coord">Hand to coordinator</button>` : ""}${(() => {
               const u = DB.users.find((x) => x.name === r.by);
               return u?.phone
                 ? `<a class="btn sm" href="tel:${u.phone.replace(/[^\d+]/g, "")}">Call ${esc(r.by)}</a>`
@@ -51586,10 +51618,70 @@ function fOfficeCard(opts = {}) {
       "",
     )}\n    ${logs.length ? `<div class="small muted" style="margin-top:8px"><b>Daily logs:</b> ${logs.map((l) => `${fmt(l.date)} — ${l.crew.length} crew${l.subs.length ? `, ${l.subs.length} sub${l.subs.length > 1 ? "s" : ""}` : ""}${l.notes ? `: ${esc(l.notes.slice(0, 90))}${l.notes.length > 90 ? "…" : ""}` : ""}`).join(" · ")}</div>` : ""}</div>`;
 }
+// A phase report's dialog, opened by every Answer button through fAnswerRaise. Mark Done marks the line done through
+// the progress sheet's own door (prgSet); Move Dates moves the line's end and what follows it, with the foreman's
+// words as the reason in the schedule history (as a no-show slip does). The second button answers the foreman and
+// leaves the schedule alone, and needs a reason.
+function fPhaseReportDialog(r) {
+  const p = DB.projects.find((x) => x.id === r.projectId),
+    t = fPhaseLine(r);
+  if (!p || !t) return;
+  const done = "done" === r.type,
+    me = currentUser()?.name || DB.me || "",
+    nOpen = (r.openTasks || []).length,
+    goLine = () => {
+      setCurrent(p.id), (view = flowCan("sched") ? "sched" : roleHome(role())), render(), flowTop();
+    },
+    finish = (answer, said) => {
+      fPhaseReportClose(r, answer, me),
+        withProject(p, () => log(`${F_TYPES[r.type].n} from ${r.by}, ${t.name}: ${said}`, "field", me)),
+        save(),
+        render(),
+        toast(`${t.name}: ${said}`, goLine);
+    },
+    body = `<p class="small muted" style="margin:0 0 6px"><span data-nocase>${esc(r.by || "")}</span> · <span data-nocase>${esc(stampText(r.at))}</span> · scheduled <span data-nocase>${esc(fmt(t.start))}</span> to <span data-nocase>${esc(fmt(t.end))}</span></p>${r.note ? `<p style="margin:0 0 8px" data-verbatim>${esc(r.note)}</p>` : ""}${done && nOpen ? `<p class="small" style="margin:0 0 8px">${nOpen} task${1 === nOpen ? "" : "s"} still open on this phase</p>` : ""}${
+      done
+        ? ""
+        : `<div class="grid2">${mbF("New End Date", `<input type="date" data-f="end" value="${esc(t.end || "")}" min="${esc(t.start || "")}">`)}${mbF("Why It Moved", `<select data-f="rk">${OPS_REASONS.map(([k, n]) => `<option value="${k}" ${"other" === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`)}</div>`
+    }<div class="f"><label>Note to the Field</label><textarea data-f="a" rows="2" placeholder="${done ? "e.g. Good. Rough plumbing starts Monday." : "e.g. Moved. The inspection moves with it."}"></textarea></div>`;
+  mbModal(`${esc(F_TYPES[r.type].n)}: <span data-nocase>${esc(t.name)}</span>`, body, {
+    submit: fRaiseVerb(r),
+    alt: {
+      label: done ? "Not Done Yet" : "Keep the Dates",
+      keep: !0,
+      run: () => {
+        const tx = document.querySelector('#mbm [data-f="a"]'),
+          why = tx ? tx.value.trim() : "";
+        if (!why) return toast(done ? "Say what is left, so the foreman knows" : "Say why the dates stay, so the foreman knows"), void (tx && tx.focus());
+        mbCloseModal(), finish(why, done ? "not done yet" : "the dates stay");
+      },
+    },
+    onSubmit: (f) => {
+      if (done) {
+        if ("done" !== t.status) prgSet(p, t, { pct: 100, src: "report", note: `Reported done by ${r.by}` });
+        return void finish(`Marked done on the schedule${f.a ? ". " + f.a : ""}`, "marked done");
+      }
+      const end = f.end ? nextWork(f.end, t.weekendOk) : "";
+      if (!end || end === t.end) return toast("Pick a new end date"), !1;
+      if (parse(end) < parse(t.start)) return toast("The end cannot be before the start"), !1;
+      const moved = [];
+      withProject(p, () => {
+        const was = { start: t.start, end: t.end };
+        (t.end = end),
+          (t._moveReason = `Running late (${r.by}): ${r.note || ""}`.trim()),
+          (t._moveReasonKey = f.rk || "other"),
+          pushDependents(t.id, moved),
+          recordMove(t, was, "report");
+      });
+      finish(`End moved to ${fmt(end)}${moved.length ? `, and ${moved.length} after it` : ""}${f.a ? ". " + f.a : ""}`, `end moved to ${fmt(end)}`);
+    },
+  });
+}
 // Answer a question from the field: the one flow every Answer button runs (the From the Field card,
 // Home's Do Now). dec is the extra-work choice ("extra", "nocharge", "hold") or empty for a plain answer.
 function fAnswerRaise(r, dec) {
   if (!r) return;
+  if (fIsPhaseReport(r)) return fPhaseReportDialog(r);
   const lbl = {
               extra: "Proceed as an extra",
               nocharge: "Do it, no charge",
@@ -90514,7 +90606,7 @@ function mApprovals() {
           n: x.needBy || x.dueBy ? `by ${fmt(x.needBy || x.dueBy)}` : "site",
           title: x.title || x.type,
           detail: [p ? p.project.name : "", x.by || "", x.note || ""].filter(Boolean).join(" · "),
-          yes: "Answer",
+          yes: fRaiseVerb(x),
           open: { view: "field", project: x.projectId },
         });
       });
@@ -90960,7 +91052,11 @@ function renderMApprove() {
       const yes = el.querySelector("[data-myes]"),
         no = el.querySelector("[data-mno]"),
         op = el.querySelector("[data-mopen]");
-      if ((op && (op.onclick = () => mGo(it.open)), "bill" === it.kind)) {
+      if ("raise" === it.kind && op) {
+        const fr = ((DB.field || {}).raises || []).find((x) => x.id === it.id);
+        fIsPhaseReport(fr) ? (op.onclick = () => fAnswerRaise(fr)) : (op.onclick = () => mGo(it.open));
+      } else op && (op.onclick = () => mGo(it.open));
+      if ("bill" === it.kind) {
         const b = DB.bills.find((x) => x.id === it.id),
           keep = S,
           p = DB.projects.find((x) => x.id === b.projectId);
@@ -167430,6 +167526,10 @@ function prgSet(p, t, o) {
   try {
     audit("task", t.id, "progress", null == was_pct ? "" : `${was_pct}%`, `${pct}%`, e.note || "");
   } catch (err) {}
+  // a Report Done on this line is closed by marking it done here
+  try {
+    "done" === t.status && fPhaseReportsSettle();
+  } catch (err) {}
   return e;
 }
 function prgHistHtml(t, n) {
@@ -178400,7 +178500,7 @@ function tdCard(it) {
       c.line1 = `<a href="#" data-tdrec>${esc(tdWords(r.title, 12))}</a>`;
       c.go = flowGo.raise(r);
       c.why = `${esc(r.by || "The foreman")} waiting${r.needBy ? " · needs it " + fmt(r.needBy) + " · answer by " + fmt(r.dueBy) : r.dueBy ? " · answer by " + fmt(r.dueBy) : ""}${p && tdRaiseJobs() > 1 ? " · " + esc(tdJob(p)) : ""}`;
-      c.verb = "Answer";
+      c.verb = fRaiseVerb(r);
       c.run = () => fAnswerRaise(r, "extra" === r.type ? "extra" : "");
     }
   } else if ("clientq" === it.kind) {
@@ -201779,7 +201879,7 @@ window.addEventListener(
     try {
       const m = document.getElementById("mbm"),
         p = r && (DB.projects || []).find((x) => x.id === r.projectId);
-      if (m && p && !m.querySelector("[data-jobnew]")) {
+      if (m && p && !fIsPhaseReport(r) && !m.querySelector("[data-jobnew]")) {
         const bd = m.querySelector(".mbm-bd");
         bd &&
           bd.insertAdjacentHTML(
@@ -202722,7 +202822,7 @@ function coSanity(d) {
         if (!row || row.querySelector("[data-jobnew]")) return;
         const x = ((DB.field || {}).raises || []).find((q) => q.id === b.dataset.fans),
           p = x && (DB.projects || []).find((q) => q.id === x.projectId);
-        p && row.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm" data-jobnew="co" data-cid="${esc(p.clientId || "")}" data-pid="${esc(p.id)}" data-title="${esc(clipWords(x.title || "", 60))}">Write the Change Order</button>`);
+        p && !fIsPhaseReport(x) && row.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm" data-jobnew="co" data-cid="${esc(p.clientId || "")}" data-pid="${esc(p.id)}" data-title="${esc(clipWords(x.title || "", 60))}">Write the Change Order</button>`);
       });
     } catch (e) {}
     return r;
