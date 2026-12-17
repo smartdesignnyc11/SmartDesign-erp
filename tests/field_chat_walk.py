@@ -302,7 +302,9 @@ async def main():
         await tap(pg, '#fc-sheet [data-fc-sheetx]')
         await sign_in(pg, 'u_angel')
 
-        # ---- 5. Follow Up: a dated task for the person who presses it
+        # ---- 5. Follow Up: a dated task for the person who presses it, to follow up with someone outside the chat
+        # (Alan 12-17: "a task to follow up with a vendor, sub, inspector"; who first, then the day. The full walk of
+        # Follow Up, Remind Me and Calendar Event is field_hold_walk.py)
         await open_chat(pg, JOB)
         f_line = 'Inspector comes Friday at 10, keep the east wall open'
         await send(pg, f_line)
@@ -310,9 +312,11 @@ async def main():
         await tap(pg, f'[data-fc-more="{fmid}"]')
         await tap(pg, '#fc-sheet [data-fc-act="follow"]')
         due = await pg.evaluate("() => fmt(iso(addDays(parse(today()), 1)))")
+        with_who = await pg.evaluate("() => (document.querySelector('#fc-sheet [data-fc-fwho]') || {dataset: {}}).dataset.fcFwho || ''")
+        await tap(pg, '#fc-sheet [data-fc-fwho]')
         await tap(pg, '#fc-sheet [data-fc-follow]')
         td = await todo_text(pg)
-        step('Inspector comes Friday' in td and due in td, f'foreman: Follow Up made a task for him due tomorrow ({due}) on his To Do')
+        step(bool(with_who) and f'Follow up with {with_who}' in td and 'Inspector comes Friday' in td and due in td, f'foreman: Follow Up made a task for him due tomorrow ({due}) on his To Do, naming who it is with ({with_who})')
 
         # ---- 6. Who Read It: the sender sees who read and when; a crew member does not on someone else's line
         await open_chat(pg, JOB)

@@ -4013,7 +4013,8 @@ function toastClear(t) {
 }
 function toastPlace(t) {
   t.classList.remove("toast-up"), (t.style.top = ""), (t.style.bottom = ""), (t.className = t.className.replace(/\btoast-at-\S+/g, "").trim());
-  const box = document.querySelector("#mbm .mbm-box, .modal.on .modal-box, .drawer.on");
+  // the field app's message sheet is a box a toast must not cover either (its Save and Back sit at the bottom)
+  const box = document.querySelector("#mbm .mbm-box, .modal.on .modal-box, .drawer.on, #fc-sheet .fc-sheet");
   if (!box || !box.getClientRects().length) {
     for (const f of TOAST_PLACES)
       try {
@@ -118279,7 +118280,12 @@ async function gsCal(first) {
   return (
     (data.items || []).forEach((ev) => {
       const id = "g_" + ev.id,
-        i = DB.calendar.external.findIndex((x) => x.id === id);
+        i = DB.calendar.external.findIndex((x) => x.id === id),
+        // an event made in the app and sent to Google (a chat message's Calendar Event keeps the Google id it was
+        // given) is already on the calendar: the pull does not add it a second time. Cancelled in Google, it is
+        // cancelled here.
+        own = DB.calendar.external.find((x) => x.gcalId && x.gcalId === ev.id);
+      if (own) return void ("cancelled" === ev.status && "cancelled" !== own.status && ((own.status = "cancelled"), (own.cancelledAt = appNowIso()), (own.cancelledBy = "Google Calendar")));
       if ("cancelled" === ev.status) return void (i >= 0 && DB.calendar.external.splice(i, 1));
       const rec = gsEventRec(ev, me, gcIsDemo() ? "demo" : "google");
       i >= 0 ? (DB.calendar.external[i] = rec) : (DB.calendar.external.push(rec), fresh.push(rec));
@@ -206465,7 +206471,7 @@ function msgLineHtml(m, T, u, g) {
     many = !T.t || "group" === T.kind || !msgIn(T, u),
     text = msgTextFor(m, u),
     when = msgClock(m),
-    taskChip = m.taskId ? `<button type="button" class="msg-mk on" data-msgtaskopen="${key}">${MSG_IC.task}<span>Open Task</span></button>` : "",
+    taskChip = (m.taskId ? `<button type="button" class="msg-mk on" data-msgtaskopen="${key}">${MSG_IC.task}<span>Open Task</span></button>` : "") + (m.eventId && "function" == typeof fcEventChip ? fcEventChip(m) : ""),
     tools = sys
       ? ""
       : `<div class="msg-tools" role="toolbar" aria-label="Message actions"><button type="button" class="msg-tool" data-msgreply="${key}" title="Reply" aria-label="Reply">${MSG_IC.reply}</button><button type="button" class="msg-tool" data-msgreact="${key}" title="React" aria-label="React" aria-expanded="${msgReactOpen === m.id}">${MSG_IC.react}</button>${cl || m.taskId ? "" : `<button type="button" class="msg-tool" data-msgtask="${key}" title="Make a Task" aria-label="Make a task">${MSG_IC.task}</button>`}<button type="button" class="msg-tool" data-msgcopy="${key}" title="Copy" aria-label="Copy">${MSG_IC.copy}</button></div>`,
@@ -207113,6 +207119,10 @@ function msgFileReplies() {
 //   o.offer  true: it goes to o.toUid as the platform's hand-off offer (Accept or Decline) and stays the giver's until
 //            accepted. The caller decides by the one rule (tkGivesAtOnce, src/taskfield.js: at once only down the chain)
 //   o.due    its date (Follow Up: a dated task for the person pressing it); today when not given
+//   o.followWith  (Alan 12-17: "Follow ups are essentially a task to follow up with a vendor, sub, inspector") the
+//            person outside the chat to follow up with: the title says so and the task keeps the name (followWith)
+//   o.open   (Alan 12-17: "When you click to create a task it should take you directly to the task page") the task's
+//            page opens at once, in place of a toast with Open
 function msgMakeTask(key, mid, o) {
   o = o || {};
   const u = msgMe(),
@@ -207125,7 +207135,9 @@ function msgMakeTask(key, mid, o) {
   const other = !!(to && to.id !== u.id),
     due = o.due || today(),
     text = String(m.text || "").replace(/^To [^:]{1,40}:\s*/, "").replace(MSG_ASK_RX, " ").trim(),
-    title = ("function" == typeof clipWords ? clipWords(text, 90) : text.slice(0, 90)) || `Follow up on ${m.by || "a"} message`,
+    fw = String(o.followWith || "").replace(/\s+/g, " ").trim().slice(0, 60),
+    clip = (n) => ("function" == typeof clipWords ? clipWords(text, n) : text.slice(0, n)),
+    title = fw ? `Follow up with ${fw}${clip(70) ? ": " + clip(70) : ""}` : clip(90) || `Follow up on ${m.by || "a"} message`,
     made = crCreateTask({
       title: title,
       for: T.pid ? "p:" + T.pid : "me",
@@ -207141,6 +207153,7 @@ function msgMakeTask(key, mid, o) {
   if (!made) return;
   const offered = !!(other && o.offer && made.offeredTo);
   other && !offered && made.rec && ((made.rec.assignedBy = u.name || ""), (made.rec.assignedByUid = u.id || ""));
+  fw && made.rec && (made.rec.followWith = fw);
   (m.taskId = made.id), (m.taskKind = made.kind), (m.taskPid = made.projectId || "");
   try {
     audit("chat", m.id, "message-to-task", "", made.id, other ? `${title} (${offered ? "offered to" : "for"} ${to.name}, from ${u.name || "someone"})` : title);
@@ -207152,7 +207165,11 @@ function msgMakeTask(key, mid, o) {
       ? `Offered to ${to.name}, ${when}. It stays yours until ${msgFirst(to.name)} accepts`
       : other
         ? `Task for ${to.name}, ${when}. It is on ${msgFirst(to.name)}'s To Do`
-        : `Task for ${made.assignee || "you"}, ${when} — it is on ${made.where}`;
+        : fw
+          ? `Follow up with ${fw}, ${when}. It is on your To Do`
+          : `Task for ${made.assignee || "you"}, ${when} — it is on ${made.where}`;
+  // the page itself is the answer when it opens at once: the toast says what was made and needs no Open
+  if (o.open) return toast(say), go(), made;
   "function" == typeof crToast ? crToast(say, { label: "Open", run: go }) : toast(say, go);
   return made;
 }
