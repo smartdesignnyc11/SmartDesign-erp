@@ -54,6 +54,13 @@ async def text(pg, sel='.view.on'):
     return await pg.evaluate("s => { const e = document.querySelector(s); return e ? e.innerText : '' }", sel)
 
 
+async def quiet_open(pg):
+    # Re-based 12-17: the Pulse numbers sit behind Today's quiet line since Today 2 (src/today2.js td2QuietHtml, the
+    # 11-03 Your Day pages; tests/today_test.py quiet_open). The person presses the line to read them.
+    if await pg.evaluate("() => { const q = document.querySelector('.view.on [data-td2quiet]'); return !!q && q.getAttribute('aria-expanded') !== 'true' }"):
+        await pg.click('.view.on [data-td2quiet]'); await pg.wait_for_timeout(250)
+
+
 async def modal(pg):
     return await pg.evaluate("() => { const m = document.getElementById('mbm'); return m && getComputedStyle(m).display !== 'none' && m.innerText.trim() ? m.innerText : '' }")
 
@@ -171,11 +178,20 @@ async def sec_co(p, c):
     btns = await pg.evaluate("() => [...document.querySelectorAll('#th-dec button')].map(b => b.innerText)")
     c.ok(any(x.startswith('Raise Change Order') for x in btns), f'the decided decision keeps Raise Change Order: {btns}')
     # the task's Raise Change Order opens the CO editor prefilled with the option line and amount
+    # Re-based 12-17: the row no longer carries the button. Tasks became one list and one sheet (Alan, 10-21:
+    # src/tasks.js; the desktop opens on its Table, src/taskviews.js): a task opens its sheet, and the sheet's blue
+    # button is the task's own next step (tkNextStep reads the same clSrc verb the row's button did). The PM opens
+    # the task from his list and presses that.
     await go(pg, 'tkall'); await pg.wait_for_timeout(400)
-    n = await pg.locator(f'.view.on [data-clraise="{r["task"][0]}"]').count()
-    c.ok(n >= 1, 'the task row carries Raise Change Order')
+    row = f'.view.on [data-tvrow^="action:{r["task"][0]}:"]'
+    n = await pg.locator(row).count()
+    step = ''
     if n:
-        await pg.click(f'.view.on [data-clraise="{r["task"][0]}"]'); await pg.wait_for_timeout(500)
+        await pg.click(row + ' [data-tved="title"]'); await pg.wait_for_timeout(400)
+        step = await pg.evaluate("() => { const b = document.querySelector('#mbm #mbm-ok'); return b && b.getClientRects().length ? b.innerText.trim() : '' }")
+    c.ok(n >= 1 and step.startswith('Raise Change Order'), f'the task on his list carries Raise Change Order as its step: rows {n}, step {step!r}')
+    if step:
+        await pg.click('#mbm #mbm-ok'); await pg.wait_for_timeout(600)
     co = await pg.evaluate(f"() => {{ const p = {J121}, d = p.decisions.find(x => x.id === 'd8'); const x = d.coId && clCoOf(d.coId); return x ? {{ number: x.d.number, status: x.d.status, lines: x.d.lines.map(l => [l.item, l.rate]), open: docOpen && docOpen.id === x.d.id, view: view, title: x.d.title }} : null }}")
     c.ok(co and co['open'] and co['view'] in ('clients', 'billing'), f'Raise Change Order opens the CO editor: {co}')
     c.ok(co and co['lines'] and re.search(r'Zellige', co['lines'][0][0]) and co['lines'][0][1] == 1850, f'the CO line is the chosen option at +$1,850: {co and co["lines"]}')
@@ -362,6 +378,7 @@ async def sec_lenox(p, c):
 async def sec_labels(p, c):
     b, pg, errs = await fresh(p)
     await go(pg, 'home'); await pg.wait_for_timeout(300)
+    await quiet_open(pg)
     tiles = await pg.evaluate("() => [...document.querySelectorAll('.view.on [data-tdpulse]')].map(a => ({ k: a.dataset.tdpulse, n: +a.dataset.n, label: a.querySelector('span').innerText }))")
     late = next((t for t in tiles if t['k'] == 'late'), None)
     site = next((t for t in tiles if t['k'] == 'site'), None)
@@ -372,11 +389,15 @@ async def sec_labels(p, c):
     rule = await pg.evaluate("() => { const x = [...document.querySelectorAll('.view.on .kpi, .view.on .gl, .view.on [data-tl]')].find(x => /Finish Dates Late/.test(x.innerText)); return x ? (x.title || x.innerText) : '' }")
     c.ok(re.search(r'target', rule, re.I), f'the Finish Dates Late tile states its rule: {rule!r}')
     # Site Questions: Home = Approvals chip
+    # Re-based 12-17: Approvals is Today's Approvals chip since Your Day (Alan, 11-03: src/yourday.js ydForward), and
+    # that chip has no chip per kind. The number the tile must equal is the site questions it lists: its rows.
     await go(pg, 'mapprove'); await pg.wait_for_timeout(300)
-    chip = await pg.evaluate("() => { const b = document.querySelector('#mappr-tabs [data-mak=\"raise\"] .n'); return b ? +b.innerText : 0 }")
-    c.ok(site and site['n'] == chip, f'Home Site Questions {site and site["n"]} = Approvals Site Questions {chip}')
+    chip = await pg.evaluate("() => (document.querySelector('.view.on [data-tdytabbtn].on') || {}).dataset.tdytabbtn === 'appr' ? [...document.querySelectorAll('.view.on .td-card[data-kind=\"raise\"]')].filter(e => e.getClientRects().length).length : -1")
+    c.ok(site and site['n'] == chip, f'Home Site Questions {site and site["n"]} = the site questions on Approvals {chip}')
     # the Pulse tiles open their list, by a real click on the number
     await go(pg, 'home'); await pg.wait_for_timeout(300)
+    await quiet_open(pg)
+    c.ok(len(tiles) == 3, f'the PM reads three Pulse numbers behind the quiet line: {[t["label"] for t in tiles]}')
     for t in tiles:
         await pg.click(f'.view.on [data-tdpulse="{t["k"]}"] b'); await pg.wait_for_timeout(250)
         n = await pg.evaluate("k => { const s = document.querySelector('#mbm [data-tdsheet=\"' + k + '\"]'); return s ? +s.dataset.n : null }", t['k'])
@@ -385,7 +406,14 @@ async def sec_labels(p, c):
     # one person, one name
     await pg.evaluate("() => { const p = DB.projects[0]; p.actions.push({ id: uid('a'), title: 'Ops test: a task for Chen', assignee: 'Chen', due: today(), priority: 'med', status: 'todo' }, { id: uid('a'), title: 'Ops test: a task for the crew', assignee: 'Alberto / Satish', due: today(), priority: 'med', status: 'todo' }); if (typeof crCanonTasks === 'function') crCanonTasks() }")
     await pg.evaluate("() => { tkWho = 'all'; view = 'tkall'; render() }"); await pg.wait_for_timeout(400)
-    opts = await pg.evaluate("() => [...document.querySelectorAll('.view.on select option')].map(o => o.innerText.trim())")
+    # Re-based 12-17: the person filter is no longer a select. The filter rows became one row of chips (polish lane,
+    # 10-24: src/taskviews.js tvFilterPick): Filter, Owner, A Person lists the people. The names are read there.
+    await pg.click('.view.on [data-tvfadd]'); await pg.wait_for_timeout(200)
+    await pg.click('#tv-pop [data-tvfk="owner"]'); await pg.wait_for_timeout(200)
+    if await pg.evaluate("() => !!document.querySelector('#tv-pop [data-tvfwp]')"):
+        await pg.click('#tv-pop [data-tvfwp]'); await pg.wait_for_timeout(200)
+    opts = await pg.evaluate("() => [...document.querySelectorAll('#tv-pop [data-tvp]')].filter(b => b.getClientRects().length).map(b => b.dataset.tvp.trim())")
+    await pg.evaluate("() => { try { tvPopClose() } catch (e) {} }")
     c.ok('Chen Biron' in opts and 'Chen' not in opts, f'one Chen in the person filter: {[o for o in opts if "Chen" in o]}')
     c.ok('Alberto / Satish' not in opts and 'Alberto' in opts and 'Satish' in opts, f'Alberto and Satish are two people, not one: {[o for o in opts if "Alberto" in o or "Satish" in o]}')
     names = await pg.evaluate("() => [...new Set(DB.projects.flatMap(p => p.actions || []).map(a => a.assignee))].filter(n => /^Chen$|Alberto \\/ Satish/.test(n))")
