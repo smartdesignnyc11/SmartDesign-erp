@@ -1,0 +1,988 @@
+/*<<fieldproject.js>>*/
+/* ==== the field app's project page (lane FA3, Alan 12-16/17: docs/FIELD_APP.md page 6 and "Overnight 12-17"; mock-ups
+   Projects 6a, Project 6, ProjectToday 6e, SheetList 6b, Schedule 6f, ScheduleTimeline 6g, Phase 6h, NewTask 6i) =========
+   A row on Projects, and Current Plans in a chat's Info, open this page instead of the platform's job page. It is drawn
+   in the frame's #fa-page while the switch is on (faOn, src/fieldapp.js); with it off nothing here draws and the platform
+   is unchanged.
+
+   What it is. One header (Back, the job's name, its work day), six tabs: Today (Alan: "The project should open on the
+   today page"), Documents, Photos, People, Schedule, Tasks. Inside it three more screens with Back: a folder's sheets,
+   a phase of the schedule, and New Task.
+     Today: a sheet revised today first, with Review (Alan: "plan changes should show up on the today page"); what is put
+     on the person on this job; today on the job (the work running, inspections, deliveries, subs, milestones); who is
+     clocked in on it; for those who see the schedule, what is coming in the next week.
+     Documents: Alan's nine folders in his order (Architectural, LPC, Interior Design, Millwork, CD Set, MEP, Sprinklers,
+     Structural, Spec Sheets), each with its count; the drawing register's current revisions (plSheets) sorted into
+     them by their set and words, and the job's other files under Other only when there are any. A sheet opens in the
+     platform's viewer (plOpen), a file in its file viewer (openFile).
+     Photos: the job's photo stream (DB.photos, the platform's viewer pstLightbox). People: the job's crew (p.team), its
+     PM and foreman; a tap opens a direct chat.
+     Schedule (foremen, PMs, the owner, and a person given u.faSchedule; never crew or drivers): List (today, tomorrow,
+     later this week, next week) and Timeline (a bar per phase over four weeks, a line for today). Read only: the field
+     cannot change the schedule (Alan 12-17). A row or a bar opens the phase: its dates and progress, who is on it, its
+     tasks, its photos, what the field reported, Running Late and Report Done (Alan: "keep both").
+     Running Late and Report Done change nothing on the schedule: each is a field flag to the PM (fSend into
+     DB.field.raises, the platform's one channel for a question from the site, with its due time and escalation),
+     naming the phase (taskId), who and when (appNowIso). Report Done on a phase with open tasks lists them and asks.
+     Tasks: the person's own on this job (tkMineOpen), offers waiting on them, what they gave others, and for those who
+     see the schedule everyone else's. New Task (and Add Task on a phase) makes the task through the one creator
+     (crCreateTask): to whom follows tkGivesAtOnce (down the chain at once, else the hand-off offer); the task carries
+     its phase on the link a task already has to a schedule line, rec.link = { kind: "sched", id } (the one tkBlock
+     writes, src/taskfield.js; read with rec.links[] through tkLinks, src/meeting.js), so a task blocked on a phase and
+     a task made on it are the same list. The phase whose dates hold the
+     due date is Suggested and chosen; crew take it without seeing the list. Putting a task on a phase never moves the
+     schedule's dates.
+
+   The field sees no money here: no record drawn on these screens carries an amount (sheets, photos, people, schedule
+   lines, task titles; a purchase order is drawn by its vendor only), and files with prices (FILE_MONEY_CATS, receipts)
+   are left out of Documents.
+
+   Design gate (BACKLOG §1.16): extends the job (DB.projects), its schedule lines (p.tasks), the drawing register
+   (plSheets), the photo stream (DB.photos), the one task list (tkAll, crCreateTask) and the field flag (DB.field.raises,
+   F_TYPES gains two kinds, late and done, kept out of the Raise page's own grid). No new store, list or queue.
+   Suite: tests/field_project_walk.py.
+--------------------------------------------------------------------------------------------------------------------- */
+let fpPid = "", // the job
+  fpTab = "today", // today | docs | photos | people | sched | tasks
+  fpSub = "", // "" the tabs | folder | phase | newtask
+  fpFolder = "",
+  fpPhase = "", // a schedule line's id
+  fpMode = "list", // the schedule's list or timeline
+  fpWeek = 0, // the timeline's page, four weeks a page
+  fpNt = null, // New Task as it is being filled in
+  fpLastHtml = "",
+  fpSheetKind = "";
+const FP_TABS = [
+  ["today", "Today"],
+  ["docs", "Documents"],
+  ["photos", "Photos"],
+  ["people", "People"],
+  ["sched", "Schedule"],
+  ["tasks", "Tasks"],
+];
+// Alan's folders, in his order (12-16)
+const FP_FOLDERS = [
+  ["arch", "Architectural"],
+  ["lpc", "LPC"],
+  ["interior", "Interior Design"],
+  ["millwork", "Millwork"],
+  ["cd", "CD Set"],
+  ["mep", "MEP"],
+  ["sprink", "Sprinklers"],
+  ["struct", "Structural"],
+  ["spec", "Spec Sheets"],
+];
+const FP_IC = {
+  warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  prev: '<path d="M15 5l-7 7 7 7"/>',
+  next: '<path d="M9 5l7 7-7 7"/>',
+  sheet: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
+  chat: '<path d="M4 6a2 2 0 012-2h12a2 2 0 012 2v9a2 2 0 01-2 2h-7l-4.5 3.5V17H6a2 2 0 01-2-2z"/>',
+};
+const fpSvg = (k, n, w) => `<svg viewBox="0 0 24 24" width="${n || 20}" height="${n || 20}" fill="none" stroke="currentColor" stroke-width="${w || 1.9}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FP_IC[k] || FA_IC[k] || ""}</svg>`;
+const fpE = (s) => faEsc(s);
+const fpJob = () => (DB.projects || []).find((p) => p.id === fpPid) || null;
+const fpOnScreen = () => {
+  try {
+    return faOn() && "project" === faScr;
+  } catch (e) {
+    return !1;
+  }
+};
+// who sees the schedule (Alan 12-17: foremen, assistant foremen, lead plumbers and electricians, PMs and himself; not
+// crew). The platform marks no lead or assistant foreman on a person, so the role decides, and u.faSchedule === true is
+// the per-person rule an admin sets for a lead or an assistant foreman.
+const FP_SCHED_ROLES = ["foreman", "pm", "owner"];
+const fpMaySched = (u) => !!u && (FP_SCHED_ROLES.includes(u.role) || !0 === u.faSchedule);
+const fpTabsFor = (u) => FP_TABS.filter(([k]) => "sched" !== k || fpMaySched(u));
+
+// ---- the two new kinds of field flag: to the PM, never on the Raise page's own grid (not enumerable) -------------------
+try {
+  "undefined" != typeof F_TYPES &&
+    (F_TYPES.late ||
+      Object.defineProperty(F_TYPES, "late", { value: { n: "Running Late", d: "A phase is running late: the PM moves the dates", to: "pm", hrs: 24, ico: "clock" }, enumerable: !1, configurable: !0 }),
+    F_TYPES.done ||
+      Object.defineProperty(F_TYPES, "done", { value: { n: "Report Done", d: "A phase is done: the PM marks it on the schedule", to: "pm", hrs: 24, ico: "check" }, enumerable: !1, configurable: !0 }));
+} catch (e) {}
+
+// ---- dates and words ---------------------------------------------------------------------------------------------------
+const fpDay = (d, n) => iso(addDays(d, n));
+function fpMonday(d) {
+  const x = parse(d),
+    w = (x.getDay() + 6) % 7;
+  return fpDay(d, -w);
+}
+const fpShort = (d) => {
+  const x = parse(d);
+  return x ? x.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
+};
+function fpClock(hm) {
+  const [h, m] = String(hm || "0:0").split(":").map(Number);
+  return `${h % 12 || 12}:${String(m || 0).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+}
+const fpFirst = (n) => String(n || "").trim().split(/\s+/)[0] || "";
+
+// ---- the job's records --------------------------------------------------------------------------------------------------
+// the schedule's phases the field works from: the build lines (the platform's own field filter, fActive)
+const fpIsBuild = (t) => !!t && "build" === (t.track || "build");
+const fpPhases = (p) => ((p && p.tasks) || []).filter((t) => fpIsBuild(t) && "milestone" !== t.type);
+// a schedule line's name in plain words: an arrow typed into a name reads "to" on the phone (no glyphs on the field app)
+const fpName = (t) => String((t && t.name) || "").replace(/\s*[\u2190-\u21ff]\s*/g, " to ");
+const fpLine = (p, id) => ((p && p.tasks) || []).find((t) => t.id === id) || null;
+function fpPct(t) {
+  if (!t) return 0;
+  if ("done" === t.status) return 100;
+  return Math.max(0, Math.min(100, Math.round(+t.pct || 0)));
+}
+const fpHold = (t) => !!t && (/^(hold|on-hold|blocked)$/.test(String(t.status || "")) || !!t.blocked);
+function fpState(t, td) {
+  if (!t) return "";
+  if ("done" === t.status) return "done";
+  if (fpHold(t)) return "hold";
+  if ("in-progress" === t.status || (t.start <= td && fpPct(t) > 0)) return "doing";
+  return t.start > td ? "later" : "doing";
+}
+// people on a line: who it names (a person on the firm, or the sub or trade as written), the subs booked on it, and the
+// people its open tasks are on
+function fpWhoOn(p, t) {
+  const out = [],
+    add = (n) => n && !out.includes(n) && out.push(n);
+  const o = String(t.owner || "").trim();
+  o && !/^(crew|all|tbd|vendor|sub|subs)$/i.test(o) && add(o);
+  (((DB.field || {}).subs) || []).filter((s) => s.projectId === p.id && s.taskId === t.id).forEach((s) => add(s.lead ? `${s.vendor}` : s.vendor));
+  fpPhaseTasks(p, t).forEach((x) => add(tkFirst(x.owner || x.assignee || "")));
+  return out.filter(Boolean);
+}
+// the schedule lines a task is linked to: rec.link and rec.links[] of kind "sched" (tkBlock and New Task write them),
+// and the older kind "task" an action used for a schedule line (actionDue reads it that way)
+function fpSchedIds(x) {
+  const r = tdyRec(x) || {},
+    L = "function" == typeof tkLinks ? tkLinks(r) : [r.link].concat(r.links || []);
+  return L.filter((l) => l && ("sched" === l.kind || "task" === l.kind) && l.id).map((l) => l.id);
+}
+// the one task list, read for a phase: open tasks on the job linked to this phase
+function fpPhaseTasks(p, t) {
+  try {
+    return tkAll({ open: !0 }).filter((x) => x.projectId === p.id && !x.approval && "sched" !== x.kind && fpSchedIds(x).includes(t.id));
+  } catch (e) {
+    return [];
+  }
+}
+const fpPhotoOk = (x) => !!x && "receipt" !== x.source && !/^receipt/i.test(String(x.caption || ""));
+const fpPhotos = (p, taskId) =>
+  ((typeof pstAll === "function" ? pstAll() : DB.photos) || [])
+    .filter((x) => x && x.projectId === p.id && fpPhotoOk(x) && (!taskId || x.taskId === taskId))
+    .slice()
+    .sort((a, b) => String(b.at || b.date || "").localeCompare(String(a.at || a.date || "")));
+// the field reports on a phase: the two new kinds of field flag
+const fpReports = (p, taskId) => (((DB.field || {}).raises) || []).filter((r) => r.projectId === p.id && (!taskId || r.taskId === taskId) && ("late" === r.type || "done" === r.type));
+// the job's people: its crew list, its PM and its foreman; the firm's staff only
+function fpPeople(p) {
+  const ids = [],
+    add = (x) => x && x.id && !ids.includes(x.id) && ids.push(x.id);
+  (p.team || []).forEach((id) => add((DB.users || []).find((u) => u.id === id)));
+  try {
+    add(tkJobPm(p));
+  } catch (e) {}
+  try {
+    add(tkJobForeman(p));
+  } catch (e) {}
+  return ids.map((id) => (DB.users || []).find((u) => u.id === id)).filter((u) => u && !msgIsClient(u) && "function" == typeof tkRankOf && tkRankOf(u) > 0);
+}
+const fpRoleName = (u) => String(("undefined" != typeof ROLE_NAMES && ROLE_NAMES[u.role]) || u.role || "").toLowerCase();
+
+// what happens on the job on a day: work running (today only), lines starting, inspections, deliveries, subs, milestones
+function fpEvents(p, day, running) {
+  const out = [],
+    td = today();
+  if (running)
+    fpPhases(p)
+      .filter((t) => "done" !== t.status && t.start <= day && t.end >= day)
+      .forEach((t) => {
+        const st = fpState(t, td),
+          who = fpWhoOn(p, t).slice(0, 2).join(", "),
+          pc = fpPct(t);
+        out.push({ k: "work", taskId: t.id, title: fpName(t), sub: [who, "hold" === st ? "On hold" : pc ? `${pc}% done` : t.end > day ? `through ${fmt(t.end)}` : "ends today"].filter(Boolean).join(" · "), bad: "hold" === st || t.end < td });
+      });
+  else
+    fpPhases(p)
+      .filter((t) => "done" !== t.status && t.start === day)
+      .forEach((t) => out.push({ k: "work", taskId: t.id, title: fpName(t), sub: [`Starts`, fpWhoOn(p, t).slice(0, 2).join(", ")].filter(Boolean).join(" · ") }));
+  ((p && p.tasks) || []).filter((t) => fpIsBuild(t) && "milestone" === t.type && "done" !== t.status && (t.start === day || t.end === day)).forEach((t) => out.push({ k: "ms", tag: "Milestone", title: fpName(t), sub: "", taskId: "" }));
+  (p.inspections || [])
+    .filter((i) => i.date === day && !["passed", "failed", "cancelled"].includes(i.status))
+    .forEach((i) => out.push({ k: "insp", tag: "Inspection", title: i.name, sub: String(i.status || "").replace(/-/g, " "), taskId: fpLine(p, i.gates) && fpIsBuild(fpLine(p, i.gates)) ? i.gates : "" }));
+  (DB.pos || [])
+    .filter((po) => po.projectId === p.id && ["issued", "partial"].includes(po.status) && po.expected === day)
+    .forEach((po) => out.push({ k: "del", tag: "Delivery", title: po.vendor || "A delivery", sub: po.number || "", taskId: "" }));
+  (p.materials || [])
+    .filter((m) => m.eta === day && "on-site" !== m.status)
+    .forEach((m) => out.push({ k: "del", tag: "Delivery", title: m.name, sub: day === td ? "Due today, not received" : "", bad: day === td, taskId: fpLine(p, m.taskId) && fpIsBuild(fpLine(p, m.taskId)) ? m.taskId : "" }));
+  (((DB.field || {}).subs) || [])
+    .filter((s) => s.projectId === p.id && s.date === day)
+    .forEach((s) => out.push({ k: "sub", tag: "Sub", title: s.vendor, sub: [s.trade, { noshow: "No-show", unconfirmed: "Not confirmed", confirmed: "Confirmed", onsite: "On site" }[s.status] || ""].filter(Boolean).join(" · "), bad: "noshow" === s.status, taskId: fpLine(p, s.taskId) && fpIsBuild(fpLine(p, s.taskId)) ? s.taskId : "" }));
+  return out;
+}
+// who is clocked in on the job now: today's time rows clocked in by now and not clocked out by now (on the app's
+// clock), by name (other people's hours are not the field's to see)
+function fpOnSite(p) {
+  const td = today(),
+    now = appNowIso(),
+    E = DB.employees || [],
+    names = [];
+  (DB.time || []).filter((t) => t.date === td && t.projectId === p.id && (!t.in || t.in <= now) && (!t.out || t.out > now)).forEach((t) => {
+    const e = E.find((x) => x.id === t.empId);
+    e && e.name && !names.includes(e.name) && names.push(e.name);
+  });
+  return names;
+}
+// sheets revised today on the job: the register's current revisions issued today
+const fpPlanToday = (p) => ("function" == typeof plSheets ? plSheets(p.id, { current: !0 }).filter((s) => s.issuedOn === today()) : []);
+
+// ---- Documents: the register's current sheets and the job's other files, in Alan's folders ------------------------------
+const FP_WORDS = [
+  ["sprink", /sprinkler|\bfp-\d|fire protection/i],
+  ["millwork", /millwork|cabinet|casework|vanity/i],
+  ["struct", /struct|flitch|beam|joist|steel|\bs-\d|\bcalc/i],
+  ["mep", /\bmep\b|plumb|electric|mechanical|hvac|\b[mep]-\d/i],
+  ["lpc", /\blpc\b|landmark|\bl-\d/i],
+  ["spec", /spec|cut sheet|data sheet|submittal/i],
+  ["interior", /finish|interior|ff&?e|design presentation|deck|rendering/i],
+];
+function fpFolderOfSheet(s) {
+  const words = `${s.number || ""} ${s.title || ""}`,
+    set = s.set;
+  if ("lpc" === set) return "lpc";
+  if ("struct" === set) return "struct";
+  if ("spec" === set) return "spec";
+  if ("ffe" === set || "deck" === set) return "interior";
+  if ("mep" === set) return /sprinkler|\bfp-\d/i.test(words) ? "sprink" : "mep";
+  if ("cd" === set) return "cd";
+  if ("shop" === set) return /millwork|cabinet|casework/i.test(words) ? "millwork" : (FP_WORDS.find(([, rx]) => rx.test(words)) || ["arch"])[0];
+  return "arch"; // sd, dob and anything else drawn by the architect
+}
+function fpFolderOfFile(f) {
+  const w = `${f.name || ""} ${f.notes || ""}`,
+    hit = FP_WORDS.find(([, rx]) => rx.test(w));
+  return hit ? hit[0] : "drawing" === f.cat ? "arch" : "other";
+}
+function fpDocs(p) {
+  const sheets = "function" == typeof plSheets ? plSheets(p.id, { current: !0 }) : [],
+    fids = new Set(("function" == typeof plDB ? plDB().sheets : []).map((s) => s.fileId).filter(Boolean)),
+    files = (p.files || []).filter((f) => f && !fids.has(f.id) && "photo" !== f.cat && "receipt" !== f.cat && !("function" == typeof fileIsMoney && fileIsMoney(f))),
+    by = {};
+  sheets.forEach((s) => (by[fpFolderOfSheet(s)] = by[fpFolderOfSheet(s)] || []).push({ kind: "sheet", s: s }));
+  files.forEach((f) => (by[fpFolderOfFile(f)] = by[fpFolderOfFile(f)] || []).push({ kind: "file", f: f }));
+  Object.values(by).forEach((L) => L.sort((a, b) => String(a.s ? a.s.number : a.f.name).localeCompare(String(b.s ? b.s.number : b.f.name), void 0, { numeric: !0 })));
+  return by;
+}
+
+// ---- open, and the frame's hand-over --------------------------------------------------------------------------------------
+function fpOpen(pid, tab) {
+  const p = (DB.projects || []).find((x) => x.id === pid);
+  if (!p) return void toast("That project is no longer here");
+  ("project" !== faScr || fpPid !== pid || fpSub) && faPush();
+  (faScr = "project"), (faHostView = ""), (faHostTitle = ""), (faMenuOn = !1), (faSheetOn = !1);
+  (fpPid = pid), (fpTab = tab && fpTabsFor(faMe()).some(([k]) => k === tab) ? tab : "today"), (fpSub = ""), (fpFolder = ""), (fpPhase = ""), (fpMode = "list"), (fpWeek = 0), (fpNt = null);
+  "function" == typeof setCurrent && (!S || S.id !== pid) && setCurrent(pid);
+  fpSheetClose();
+  faPark();
+  render();
+  fpTop();
+}
+// a screen inside the project: Back returns to the one before
+function fpGo(sub, o) {
+  faPush();
+  fpSub = sub;
+  o && "folder" in o && (fpFolder = o.folder);
+  o && "phase" in o && (fpPhase = o.phase);
+  fpSheetClose();
+  render();
+  fpTop();
+}
+function fpTop() {
+  try {
+    document.getElementById("fa-page").scrollTop = 0;
+  } catch (e) {}
+}
+const fpSave = () => ({ pid: fpPid, tab: fpTab, sub: fpSub, folder: fpFolder, phase: fpPhase, mode: fpMode, week: fpWeek, nt: fpNt });
+function fpRestore(x) {
+  x = x || {};
+  (fpPid = x.pid || fpPid), (fpTab = x.tab || "today"), (fpSub = x.sub || ""), (fpFolder = x.folder || ""), (fpPhase = x.phase || ""), (fpMode = x.mode || "list"), (fpWeek = x.week || 0), (fpNt = x.nt || null);
+  fpSheetClose();
+  const p = fpJob();
+  p && "function" == typeof setCurrent && (!S || S.id !== p.id) && setCurrent(p.id);
+}
+
+// ---- the header -------------------------------------------------------------------------------------------------------
+function fpTopHtml(u) {
+  const p = fpJob();
+  if (!p) return `<div class="fa-title"></div>`;
+  const job = msgJobName(p),
+    two = (a, b, nocaseA) => `<div class="fp-head"><span class="fp-ht"${nocaseA ? " data-nocase" : ""}>${a}</span><span class="fp-hs">${b}</span></div>`;
+  if ("folder" === fpSub) {
+    const L = (fpDocs(p)[fpFolder] || []).length,
+      name = (FP_FOLDERS.find(([k]) => k === fpFolder) || ["", "Other"])[1];
+    return two(fpE(name), `<span data-nocase>${fpE(job)}</span> · <span>${L}</span> <span>${1 === L ? "item" : "items"}</span>`);
+  }
+  if ("phase" === fpSub) {
+    const t = fpLine(p, fpPhase);
+    return two(fpE(t ? fpName(t) : "Phase"), `<span data-nocase>${fpE(job)}</span>`, !0);
+  }
+  if ("newtask" === fpSub) return two("New Task", `<span data-nocase>${fpE(job)}</span>`);
+  let h = null;
+  try {
+    h = siteHours(p);
+  } catch (e) {}
+  return two(fpE(job), h ? `<span>Work day</span> <span data-nocase>${fpE(fpClock(h.start))}</span> <span>to</span> <span data-nocase>${fpE(fpClock(h.end))}</span>` : "", !0);
+}
+
+// ---- the page ---------------------------------------------------------------------------------------------------------
+function fpDrawPage(pg, u) {
+  const p = fpJob();
+  let html;
+  if (!p) html = `<section data-fa-screen="project" data-fp-root><div class="fa-empty">That project is no longer here.</div></section>`;
+  else if ("folder" === fpSub) html = `<section data-fa-screen="folder" id="fp-folder" data-fp-root>${fpFolderHtml(p, u)}</section>`;
+  else if ("phase" === fpSub) html = `<section data-fa-screen="phase" id="fp-phase" data-fp-root>${fpPhaseHtml(p, u)}</section>`;
+  else if ("newtask" === fpSub) html = `<section data-fa-screen="newtask" id="fp-newtask" data-fp-root>${fpNewTaskHtml(p, u)}</section>`;
+  else {
+    const tabs = fpTabsFor(u);
+    tabs.some(([k]) => k === fpTab) || (fpTab = "today");
+    const body = { today: fpTodayHtml, docs: fpDocsHtml, photos: fpPhotosHtml, people: fpPeopleHtml, sched: fpSchedHtml, tasks: fpTasksHtml }[fpTab](p, u);
+    html = `<section data-fa-screen="project" id="fp-project" data-fp-root><div class="fp-tabs" role="tablist" aria-label="Project">${tabs
+      .map(([k, l]) => `<button type="button" role="tab" class="fp-tab${k === fpTab ? " on" : ""}" data-fp-tab="${k}" aria-selected="${k === fpTab}">${l}</button>`)
+      .join("")}</div><div id="fp-body" data-fp-on="${fpTab}">${body}</div></section>`;
+  }
+  if (html !== fpLastHtml || !pg.querySelector("[data-fp-root]")) {
+    pg.innerHTML = html;
+    fpLastHtml = html;
+    try {
+      "function" == typeof pstFill && pstFill(pg);
+    } catch (e) {}
+  }
+  pg.hidden = !1;
+}
+
+// ---- small pieces ---------------------------------------------------------------------------------------------------------
+const fpCard = (head, inner, attrs) => `<div class="fp-card"${attrs || ""}>${head ? `<div class="fp-ch">${head}</div>` : ""}${inner}</div>`;
+const fpCnt = (n, attr) => `<span class="fp-n"${attr || ""}>${n}</span>`;
+function fpRow(o) {
+  // a row that opens something is a button with a chevron; one that does not is plain
+  const inner = `<span class="fp-mid"><span class="fp-rt"${o.nocase ? " data-nocase" : ""}>${o.title}</span>${o.sub ? `<span class="fp-rs${o.bad ? " bad" : ""}">${o.sub}</span>` : ""}</span>${o.tag ? `<span class="fp-tag${o.tagCls ? " " + o.tagCls : ""}">${o.tag}</span>` : ""}${o.right ? `<span class="fp-right">${o.right}</span>` : ""}`;
+  return o.attrs ? `<button type="button" class="fp-row"${o.attrs}>${inner}<span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>` : `<div class="fp-row"${o.plain || ""}>${inner}</div>`;
+}
+const fpEmpty = (t) => `<div class="fp-none">${t}</div>`;
+
+// ---- Today (6e) -----------------------------------------------------------------------------------------------------------
+function fpTodayHtml(p, u) {
+  const td = today(),
+    sched = fpMaySched(u),
+    out = [];
+  // a sheet revised today, first
+  const P = fpPlanToday(p);
+  if (P.length) {
+    const sets = [...new Set(P.map((s) => (FP_FOLDERS.find(([k]) => k === fpFolderOfSheet(s)) || ["", "Other"])[1]))];
+    out.push(
+      `<div class="fp-alert" data-fp-planchange="${P.length}"><span class="fp-al-i">${fpSvg("warn", 22)}</span><span class="fp-mid"><b><span>${P.length}</span> <span>${1 === P.length ? "sheet revised today" : "sheets revised today"}</span></b><span class="fp-rs"><span>${fpE(sets.join(", "))}</span> · <span data-nocase>${fpE(
+        P.map((s) => `${s.number} Rev ${s.rev}`).join(", "),
+      )}</span></span></span><button type="button" class="fp-btn fp-primary" data-fp-review data-fp-primary>Review</button></div>`,
+    );
+  }
+  // what is put on the person on this job, and what is offered to them
+  const mine = tkMineOpen(u.id).filter((t) => t.projectId === p.id),
+    offers = ("function" == typeof tkOfferedToMe ? tkOfferedToMe(u.id) : []).filter((t) => t.projectId === p.id && !t.approval);
+  mine.length &&
+    out.push(
+      fpCard(`<span>Needs You</span> ${fpCnt(mine.length, " data-fp-mine-n")}`, `<div class="fp-tk" data-fp-mine>${mine.map((t) => tkRowOpenHtml(t, { meta: fpTaskPhaseName(p, t) })).join("")}</div>`),
+    );
+  offers.length && out.push(fpCard(`<span>Offered to You</span> ${fpCnt(offers.length)}`, `<div class="fp-tk" data-fp-offers>${offers.map(fpOfferHtml).join("")}</div>`));
+  // the PM and the owner: what the field reported on this job's phases and is not answered yet
+  if (["pm", "owner"].includes(u.role)) {
+    const R = fpReports(p).filter((r) => !["answered", "closed"].includes(r.status));
+    R.length &&
+      out.push(
+        fpCard(
+          `<span>From the Field</span> ${fpCnt(R.length)}`,
+          R.map((r) => {
+            const t = fpLine(p, r.taskId);
+            return fpRow({ title: `<span>${fpE(F_TYPES[r.type].n)}</span>: <span data-nocase>${fpE(fpName(t))}</span>`, sub: `<span data-nocase>${fpE(r.by || "")}</span> · <span data-nocase>${fpE(stampText(r.at))}</span>`, attrs: t ? ` data-fp-row="${fpE(t.id)}"` : "" });
+          }).join(""),
+        ),
+      );
+  }
+  // the day on the job
+  const E = fpEvents(p, td, !0);
+  out.push(
+    fpCard(
+      `<span>Today</span> · <span>${fpE(fmtL(td))}</span>`,
+      E.length
+        ? E.map((x) =>
+            fpRow({ title: fpE(x.title), nocase: !0, sub: fpE(x.sub || ""), bad: x.bad, tag: x.tag || "", attrs: sched && x.taskId ? ` data-fp-day data-fp-row="${fpE(x.taskId)}"` : "", plain: sched && x.taskId ? "" : " data-fp-day" }),
+          ).join("")
+        : fpEmpty("Nothing on the schedule today"),
+    ),
+  );
+  const on = fpOnSite(p);
+  on.length && out.push(fpCard(`<span>On Site</span> ${fpCnt(on.length)}`, `<div class="fp-onsite" data-fp-onsite><span data-nocase>${fpE(on.join(", "))}</span></div>`));
+  // coming up: the next seven days, for the people who see the schedule (crew see who is on site and their own tasks)
+  if (sched) {
+    const C = [];
+    for (let i = 1; i <= 7; i++) {
+      const d = fpDay(td, i);
+      fpEvents(p, d, !1).forEach((x) => C.push(Object.assign({ day: d }, x)));
+    }
+    C.length &&
+      out.push(
+        fpCard(
+          "<span>Coming Up</span>",
+          C.slice(0, 6)
+            .map((x) => fpRow({ title: fpE(x.title), nocase: !0, sub: `<span>${fpE(fmtL(x.day))}</span>${x.sub ? ` · <span>${fpE(x.sub)}</span>` : ""}`, tag: x.tag || "", attrs: x.taskId ? ` data-fp-row="${fpE(x.taskId)}"` : "" }))
+            .join(""),
+        ),
+      );
+  }
+  return out.join("");
+}
+function fpOfferHtml(t) {
+  const H = t.handoff || {},
+    k = fpE(t.key);
+  return `<div class="tkr-row fa-offer" data-tkopen="${k}" role="button" tabindex="0"><div class="tkr-mid"><b data-nocase>${fpE(t.title || "")}</b><span class="tkr-m"><span>Offered by</span> <span data-nocase>${fpE(tkFirst(H.by || H.from || "someone"))}</span></span></div><div class="fa-offer-acts"><button type="button" class="btn" data-tkoffacc="${k}">Accept</button><button type="button" class="btn" data-tkoffdec="${k}">Decline</button></div></div>`;
+}
+function fpTaskPhaseName(p, t) {
+  const id = fpSchedIds(t)[0],
+    l = id && fpLine(p, id);
+  return l ? fpName(l) : "";
+}
+
+// ---- Documents (6) and a folder (6b) ------------------------------------------------------------------------------------
+function fpDocsHtml(p) {
+  const by = fpDocs(p),
+    td = today(),
+    F = FP_FOLDERS.concat((by.other || []).length ? [["other", "Other"]] : []);
+  return fpCard(
+    "",
+    F.map(([k, l]) => {
+      const L = by[k] || [],
+        n = L.length,
+        ch = L.filter((x) => x.s && x.s.issuedOn === td).length;
+      return `<button type="button" class="fp-row" data-fp-folder="${k}"><span class="fp-mid"><span class="fp-rt">${l}</span></span>${ch ? `<span class="fp-tag warn"><span>${ch}</span> <span>revised today</span></span>` : ""}<span class="fp-right" data-fp-n="${n}">${n ? `<span>${n}</span> <span>${1 === n ? "item" : "items"}</span>` : "<span>None yet</span>"}</span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
+    }).join(""),
+    " data-fp-folders",
+  );
+}
+function fpFolderHtml(p) {
+  const L = fpDocs(p)[fpFolder] || [],
+    td = today();
+  if (!L.length) return fpCard("", fpEmpty("Nothing filed here yet"));
+  return fpCard(
+    "",
+    L.map((x) => {
+      if ("sheet" === x.kind) {
+        const s = x.s;
+        return `<button type="button" class="fp-row fp-sheet" data-fp-sheet="${fpE(s.id)}"><span class="fp-num" data-nocase>${fpE(s.number)}</span><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(String(s.title || "").replace(/\s*\u2014\s*/g, ", "))}</span><span class="fp-rs"><span>Rev</span> <span data-nocase>${fpE(s.rev)}</span> · <span>${s.issuedOn === td ? "" : fpE(fpShort(s.issuedOn))}</span>${s.issuedOn === td ? "<span>today</span>" : ""}</span></span>${s.issuedOn === td ? `<span class="fp-tag warn">Revised</span>` : ""}<span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
+      }
+      const f = x.f;
+      return `<button type="button" class="fp-row fp-sheet" data-fp-file="${fpE(f.id)}"><span class="fp-num">${fpSvg("sheet", 20)}</span><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(f.name)}</span><span class="fp-rs" data-nocase>${fpE(fmt(f.date))}</span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
+    }).join(""),
+  );
+}
+
+// ---- Photos -----------------------------------------------------------------------------------------------------------
+function fpPhotosHtml(p) {
+  const L = fpPhotos(p);
+  if (!L.length) return fpCard("", fpEmpty("No photos on this job yet"));
+  return fpCard(`<span>Photos</span> ${fpCnt(L.length, " data-fp-photos-n")}`, fpGrid(L));
+}
+const fpGrid = (L) =>
+  `<div class="fp-grid">${L.map((x) => `<button type="button" class="fp-ph" data-fp-photo="${fpE(x.id)}" aria-label="Photo: ${fpE(x.caption || "")}"><img data-pstimg="${fpE(x.id)}|thumb" alt=""></button>`).join("")}</div>`;
+
+// ---- People -------------------------------------------------------------------------------------------------------------
+function fpPeopleHtml(p, u) {
+  const L = fpPeople(p);
+  if (!L.length) return fpCard("", fpEmpty("Nobody is on this job's crew yet"));
+  return fpCard(
+    `<span>People</span> ${fpCnt(L.length)}`,
+    L.map((x) => {
+      const me = x.id === u.id,
+        inner = `<span class="fc-av" aria-hidden="true" data-nocase>${fpE(String(x.name || "?").charAt(0).toUpperCase())}</span><span class="fp-mid"><span class="fp-rt"><span data-nocase>${fpE(x.name)}</span>${me ? " <span>(you)</span>" : ""}</span><span class="fp-rs">${fpE(fpRoleName(x))}</span></span>`;
+      return me ? `<div class="fp-row" data-fp-person="${fpE(x.id)}">${inner}</div>` : `<button type="button" class="fp-row" data-fp-person="${fpE(x.id)}" aria-label="Message ${fpE(x.name)}">${inner}<span class="fp-right fp-ic">${fpSvg("chat", 20)}</span></button>`;
+    }).join(""),
+  );
+}
+
+// ---- Schedule: List (6f) and Timeline (6g) -------------------------------------------------------------------------------
+function fpSchedHtml(p, u) {
+  const sw = `<div class="fp-seg" role="tablist" aria-label="Schedule view">${[
+    ["list", "List"],
+    ["timeline", "Timeline"],
+  ]
+    .map(([k, l]) => `<button type="button" role="tab" data-fp-mode="${k}" aria-selected="${k === fpMode}" class="${k === fpMode ? "on" : ""}">${l}</button>`)
+    .join("")}</div>`;
+  return sw + ("timeline" === fpMode ? fpTimelineHtml(p) : fpListHtml(p));
+}
+function fpListHtml(p) {
+  const td = today(),
+    tm = fpDay(td, 1),
+    sun = fpDay(fpMonday(td), 6),
+    nextMon = fpDay(fpMonday(td), 7),
+    nextSun = fpDay(nextMon, 6),
+    groups = [
+      ["today", `<span>Today</span> · <span>${fpE(fmtL(td))}</span>`, [[td, !0]]],
+      ["tomorrow", `<span>Tomorrow</span> · <span>${fpE(fmtL(tm))}</span>`, [[tm, !1]]],
+      ["week", "<span>Later This Week</span>", []],
+      ["next", "<span>Next Week</span>", []],
+    ];
+  for (let d = fpDay(tm, 1); d <= sun; d = fpDay(d, 1)) groups[2][2].push([d, !1]);
+  for (let d = nextMon; d <= nextSun; d = fpDay(d, 1)) d > tm && groups[3][2].push([d, !1]);
+  const cards = groups
+    .map(([k, head, days]) => {
+      const E = days.flatMap(([d, run]) => fpEvents(p, d, run).map((x) => Object.assign({ day: d }, x)));
+      if (!E.length) return "";
+      const showDay = "week" === k || "next" === k;
+      return fpCard(
+        head,
+        E.map((x) => {
+          const sub = [showDay ? `<span>${fpE(fmtL(x.day))}</span>` : "", x.sub ? `<span>${fpE(x.sub)}</span>` : ""].filter(Boolean).join(" · ");
+          return x.taskId ? fpRow({ title: fpE(x.title), nocase: !0, sub: sub, bad: x.bad, tag: x.tag || "", attrs: ` data-fp-row="${fpE(x.taskId)}"` }) : fpRow({ title: fpE(x.title), nocase: !0, sub: sub, bad: x.bad, tag: x.tag || "", plain: " data-fp-ev" });
+        }).join(""),
+        ` data-fp-when="${k}"`,
+      );
+    })
+    .join("");
+  return cards || fpCard("", fpEmpty("Nothing on the schedule in the next two weeks"));
+}
+function fpTimelineHtml(p) {
+  const td = today(),
+    from = fpDay(fpMonday(td), -7 + 28 * fpWeek),
+    to = fpDay(from, 27),
+    span = 28,
+    pos = (d) => Math.max(0, Math.min(100, (100 * dayDiff(from, d)) / span)),
+    L = fpPhases(p)
+      .filter((t) => t.start <= to && (t.end || t.start) >= from)
+      .sort((a, b) => String(a.start).localeCompare(String(b.start)) || String(a.end).localeCompare(String(b.end))),
+    weeks = [0, 7, 14, 21].map((n) => fpDay(from, n)),
+    grid = weeks.map((d, i) => `<span class="fp-wk" style="left:${(100 * i) / 4}%"><span>${fpE(fpShort(d))}</span></span>`).join(""),
+    tdIn = td >= from && td <= to,
+    insp = (p.inspections || []).filter((i) => i.date && i.date >= from && i.date <= to),
+    rows = L.map((t) => {
+      const st = fpState(t, td),
+        a = pos(t.start),
+        b = pos(fpDay(t.end || t.start, 1)),
+        pc = fpPct(t),
+        right = "done" === st ? "<span>Done</span>" : "hold" === st ? '<span class="warn">On hold</span>' : t.start > td ? `<span>Starts</span> <span>${fpE(fpShort(t.start))}</span>` : `<span>${pc}%</span>`,
+        dia = insp
+          .filter((i) => i.gates === t.id)
+          .map((i) => `<span class="fp-dia" style="left:${pos(i.date)}%" aria-label="Inspection ${fpE(fpShort(i.date))}"></span>`)
+          .join("");
+      return `<button type="button" class="fp-tl-row" data-fp-bar="${fpE(t.id)}"><span class="fp-tl-h"><span class="fp-rt" data-nocase>${fpE(fpName(t))}</span><span class="fp-tl-r">${right}</span></span><span class="fp-track"><i class="st-${st}" style="left:${a}%;width:${Math.max(1.5, b - a)}%">${"doing" === st ? `<b style="width:${pc}%"></b>` : ""}</i>${dia}</span></button>`;
+    }).join("");
+  return fpCard(
+    "",
+    `<div class="fp-tl-nav"><button type="button" class="fa-ib" data-fp-week="-1" aria-label="Earlier">${fpSvg("prev", 22, 2)}</button><span class="fp-tl-t"><span>${fpE(fpShort(from))}</span> <span>to</span> <span>${fpE(fpShort(to))}</span></span><button type="button" class="fa-ib" data-fp-week="1" aria-label="Later">${fpSvg("next", 22, 2)}</button></div><div class="fp-tl"><div class="fp-tl-grid">${grid}${tdIn ? `<span class="fp-tline" data-fp-todayline style="left:${pos(td) + 100 / span / 2}%"></span>` : ""}</div>${rows || fpEmpty("No phases in these four weeks")}</div>${tdIn ? `<div class="fp-tl-today"><span style="left:${pos(td) + 100 / span / 2}%">Today</span></div>` : ""}<div class="fp-legend"><span><i class="st-done"></i><span>Done</span></span><span><i class="st-doing"></i><span>In progress</span></span><span><i class="st-later"></i><span>Not started</span></span><span><i class="st-hold"></i><span>On hold</span></span><span><i class="fp-dia-k"></i><span>Inspection</span></span></div>`,
+    " data-fp-timeline",
+  );
+}
+
+// ---- a phase (6h) ---------------------------------------------------------------------------------------------------------
+function fpPhaseHtml(p, u) {
+  const t = fpLine(p, fpPhase);
+  if (!t) return fpCard("", fpEmpty("That phase is no longer on the schedule"));
+  const td = today(),
+    st = fpState(t, td),
+    pc = fpPct(t),
+    word = { done: "Done", hold: "On hold", doing: "In progress", later: "Not started" }[st],
+    who = fpWhoOn(p, t),
+    T = fpPhaseTasks(p, t),
+    Ph = fpPhotos(p, t.id),
+    R = fpReports(p, t.id).slice().sort((a, b) => String(b.at).localeCompare(String(a.at))),
+    may = fpMaySched(u);
+  const head = fpCard(
+    "",
+    `<div class="fp-ph-top"><b><span>${word}</span>${"doing" === st ? ` · <span>${pc}%</span>` : ""}</b><span class="fp-rs" data-fp-dates><span>${fpE(fpShort(t.start))}</span> <span>to</span> <span>${fpE(fpShort(t.end || t.start))}</span></span></div><div class="fp-prog" data-fp-progress><i class="st-${st}" style="width:${"done" === st ? 100 : "later" === st ? 0 : pc}%"></i></div>${
+      who.length ? `<div class="fp-rs"><span data-nocase>${fpE(who.join(", "))}</span></div>` : ""
+    }`,
+  );
+  const tasks = fpCard(
+    `<span>Tasks</span> ${fpCnt(T.length, " data-fp-phase-n")}${may ? `<button type="button" class="fp-link" data-fp-addtask>${fpSvg("plus", 18, 2.2)}<span>Add Task</span></button>` : ""}`,
+    `<div class="fp-tk" data-fp-phase-tasks>${T.map((x) => tkRowOpenHtml(x, { meta: tkFirst(x.owner || x.assignee || "") })).join("") || fpEmpty("No tasks on this phase")}</div>`,
+  );
+  const photos = Ph.length ? fpCard(`<span>Photos</span> ${fpCnt(Ph.length)}`, fpGrid(Ph.slice(0, 12))) : "";
+  const reps = R.length
+    ? fpCard(
+        "<span>Reported</span>",
+        R.map(
+          (r) =>
+            `<div class="fp-row" data-fp-reported><span class="fp-mid"><span class="fp-rt"><span>${fpE(F_TYPES[r.type].n)}</span></span><span class="fp-rs"><span data-nocase>${fpE(r.by || "")}</span> · <span data-nocase>${fpE(stampText(r.at))}</span> · <span>${fpE(
+              "answered" === r.status ? "Answered" : "seen" === r.status ? "Seen" : "Sent",
+            )}</span></span>${r.note ? `<span class="fp-rs" data-verbatim>${fpE(r.note)}</span>` : ""}${r.answer ? `<span class="fp-rs" data-verbatim>${fpE(r.answer)}</span>` : ""}</span></div>`,
+        ).join(""),
+      )
+    : "";
+  const acts = may ? `<div class="fp-acts"><button type="button" class="fp-btn" data-fp-late>Running Late</button><button type="button" class="fp-btn" data-fp-done>Report Done</button></div>` : "";
+  return head + tasks + photos + reps + acts;
+}
+
+// ---- Running Late and Report Done: a field flag to the PM, never a change to the schedule ---------------------------------
+function fpSheetClose() {
+  const el = document.getElementById("fp-sheet");
+  el && el.remove();
+  fpSheetKind = "";
+  try {
+    faMenuOn || faSheetOn || document.getElementById("fc-sheet") || document.body.classList.remove("fa-over");
+  } catch (e) {}
+}
+function fpSheetOpen(kind) {
+  const p = fpJob(),
+    t = p && fpLine(p, fpPhase);
+  if (!t) return;
+  fpSheetKind = kind;
+  const open = "done" === kind ? fpPhaseTasks(p, t) : [],
+    pm = "function" == typeof fPerson ? fPerson("pm") : null,
+    el = document.getElementById("fp-sheet") || Object.assign(document.createElement("div"), { id: "fp-sheet" });
+  el.className = "on";
+  el.innerHTML = `<div class="fa-scrim" data-fp-sheetx></div><div class="fa-sheet fp-sheet" role="dialog" aria-label="${"late" === kind ? "Running Late" : "Report Done"}"><div class="fa-grab" aria-hidden="true"></div><div class="fp-sh-t">${"late" === kind ? "Running Late" : "Report Done"}</div><div class="fp-rs" data-nocase>${fpE(fpName(t))}</div>${
+    open.length
+      ? `<div class="fp-sh-h"><span>Open Tasks</span> ${fpCnt(open.length)}</div><div class="fp-sh-l">${open.map((x) => `<div class="fp-row" data-fp-open-task="${fpE(x.key)}"><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(x.title)}</span><span class="fp-rs" data-nocase>${fpE(tkFirst(x.owner || x.assignee || ""))}</span></span></div>`).join("")}</div>`
+      : ""
+  }<label class="fp-field"><span>${"late" === kind ? "What Is Holding It Up" : open.length ? "What About the Open Tasks" : "Note to the PM"}</span><textarea id="fp-note" rows="3"></textarea></label><button type="button" class="fp-btn fp-primary fp-wide" data-fp-send data-fp-primary>${pm ? `<span>Send to</span> <span data-nocase>${fpE(fpFirst(pm.name))}</span>` : "<span>Send</span>"}</button></div>`;
+  el.parentNode || document.body.appendChild(el);
+  document.body.classList.add("fa-over");
+}
+function fpReport() {
+  const p = fpJob(),
+    t = p && fpLine(p, fpPhase),
+    kind = fpSheetKind,
+    tx = document.getElementById("fp-note"),
+    note = tx ? tx.value.trim() : "";
+  if (!t || !kind || "function" != typeof fSend) return fpSheetClose();
+  const open = "done" === kind ? fpPhaseTasks(p, t) : [];
+  if ("late" === kind && !note) return toast("Say what is holding it up"), void (tx && tx.focus());
+  if (open.length && !note) return toast("Say what happens to the open tasks"), void (tx && tx.focus());
+  (!S || S.id !== p.id) && setCurrent(p.id);
+  // fSend toasts "Sent to <PM>"; this report says more (what, which phase) and opens the phase, so it is the one toast
+  const tw = toast;
+  let r = null;
+  toast = () => {};
+  try {
+    r = fSend({ type: kind, projectId: p.id, taskId: t.id, to: "pm", title: `${"late" === kind ? "Running late" : "Done"}: ${t.name}`, note: note, openTasks: open.map((x) => x.key) });
+  } finally {
+    toast = tw;
+  }
+  try {
+    audit("schedule", t.id, "late" === kind ? "reported running late" : "reported done", "", r ? r.id : "", `${t.name}: ${note}`);
+  } catch (e) {}
+  fpSheetClose();
+  const pm = fPerson("pm"),
+    ph = fpPhase,
+    pid = p.id;
+  render();
+  toast(`${F_TYPES[kind].n} sent to ${pm ? pm.name : "the PM"} for ${fpName(t)}`, () => (fpOpen(pid, "sched"), fpGo("phase", { phase: ph })));
+}
+
+// ---- Tasks ---------------------------------------------------------------------------------------------------------------
+function fpTasksHtml(p, u) {
+  const byDue = (a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")),
+    mine = tkMineOpen(u.id).filter((t) => t.projectId === p.id).sort(byDue),
+    offers = ("function" == typeof tkOfferedToMe ? tkOfferedToMe(u.id) : []).filter((t) => t.projectId === p.id && !t.approval),
+    given = ("function" == typeof tkAssignedBy ? tkAssignedBy(u.id) : []).filter((t) => t.projectId === p.id).sort(byDue),
+    seen = new Set([...mine, ...offers, ...given].map((t) => t.key)),
+    // everyone else's on the job, for those who run the site: the field's own (the office's tasks can carry money)
+    fieldOwner = (t) => {
+      const x = (DB.users || []).find((y) => y.id === (t.ownerUid || "") || (y.name && tkFirst(y.name) === tkFirst(t.owner || t.assignee || "")));
+      return !!x && msgIsField(x);
+    },
+    rest = fpMaySched(u)
+      ? tkAll({ open: !0 })
+          .filter((t) => t.projectId === p.id && !t.approval && ("action" === t.kind || "issue" === t.kind) && !seen.has(t.key) && fieldOwner(t))
+          .sort(byDue)
+      : [],
+    meta = (t, pre) => [pre, fpTaskPhaseName(p, t)].filter(Boolean).join(" · ");
+  return `<div class="fp-top-acts"><button type="button" class="fp-btn" data-fp-newtask>${fpSvg("plus", 18, 2.2)}<span>New Task</span></button></div>${fpCard(
+    `<span>Yours</span> ${fpCnt(mine.length, " data-fp-tasks-mine-n")}`,
+    `<div class="fp-tk" data-fp-tasks-mine>${mine.map((t) => tkRowOpenHtml(t, { meta: meta(t) })).join("") || fpEmpty("Nothing on you on this job")}</div>`,
+  )}${offers.length ? fpCard(`<span>Offered to You</span> ${fpCnt(offers.length)}`, `<div class="fp-tk">${offers.map(fpOfferHtml).join("")}</div>`) : ""}${
+    given.length ? fpCard(`<span>Assigned by You</span> ${fpCnt(given.length)}`, `<div class="fp-tk">${given.map((t) => tkRowOpenHtml(t, { meta: meta(t, `${tkFirst(t.owner || t.assignee || "")}`), noDone: !0 })).join("")}</div>`) : ""
+  }${rest.length ? fpCard(`<span>Everyone Else</span> ${fpCnt(rest.length)}`, `<div class="fp-tk">${rest.map((t) => tkRowOpenHtml(t, { meta: meta(t, tkFirst(t.owner || t.assignee || "")), noDone: !0 })).join("")}</div>`) : ""}`;
+}
+
+// ---- New Task (6i), and Add Task on a phase ----------------------------------------------------------------------------------
+// the phases a task can go on: not done, running in the next four weeks, or the one it was opened from
+function fpNtPhases(p, prefer) {
+  const td = today(),
+    end = fpDay(td, 28);
+  return fpPhases(p)
+    .filter((t) => "done" !== t.status && (t.id === prefer || ((t.end || t.start) >= td && t.start <= end)))
+    .sort((a, b) => String(a.start).localeCompare(String(b.start)));
+}
+// the phase whose dates hold the due date: the one it was opened from, else the person's own line, else one under way,
+// else the one ending first
+function fpSuggest(p, due, u, prefer) {
+  const L = fpPhases(p).filter((t) => "done" !== t.status && t.start <= due && (t.end || t.start) >= due);
+  if (!L.length) return "";
+  const pr = L.find((t) => t.id === prefer);
+  if (pr) return pr.id;
+  const me = fpFirst(u && u.name).toLowerCase(),
+    own = me && L.find((t) => fpFirst(t.owner).toLowerCase() === me);
+  if (own) return own.id;
+  const doing = L.filter((t) => "in-progress" === t.status);
+  return (doing.length ? doing : L).slice().sort((a, b) => String(a.end).localeCompare(String(b.end)))[0].id;
+}
+function fpNtStart(phase) {
+  const p = fpJob(),
+    u = faMe(),
+    t = phase && fpLine(p, phase),
+    td = today(),
+    due = t && t.start > td ? t.start : td;
+  fpNt = { title: "", who: u.id, due: due, from: phase || "", picked: !1, sched: "" };
+  fpNt.sched = fpSuggest(p, due, u, fpNt.from);
+  fpGo("newtask");
+}
+function fpNtWho(p, u) {
+  return [u].concat(fpPeople(p).filter((x) => x.id !== u.id));
+}
+function fpNewTaskHtml(p, u) {
+  const N = fpNt || { title: "", who: u.id, due: today(), sched: "", from: "" },
+    sug = fpSuggest(p, N.due, u, N.from),
+    P = fpNtPhases(p, N.from),
+    sched = fpMaySched(u),
+    opt = (x) => `<option value="${fpE(x.id)}"${x.id === N.who ? " selected" : ""}>${x.id === u.id ? "Me" : fpE(x.name)}</option>`,
+    radio = (id, title, sub, on, s) =>
+      `<button type="button" class="fp-radio" role="radio" aria-checked="${on}" data-fp-nt-sched="${fpE(id)}"><span class="fp-dot${on ? " on" : ""}" aria-hidden="true"></span><span class="fp-mid"><span class="fp-rt"${id ? " data-nocase" : ""}>${title}</span>${sub ? `<span class="fp-rs">${sub}</span>` : ""}</span>${s ? '<span class="fp-tag sug" data-fp-suggested>Suggested</span>' : ""}</button>`;
+  const list = sched
+    ? fpCard(
+        "<span>Schedule</span>",
+        `<div role="radiogroup" aria-label="Schedule">${P.slice()
+          .sort((a, b) => (a.id === sug ? -1 : b.id === sug ? 1 : 0))
+          .map((t) => radio(t.id, fpE(fpName(t)), `<span>${fpE(fpShort(t.start))}</span> <span>to</span> <span>${fpE(fpShort(t.end || t.start))}</span>${fpHold(t) ? " · <span>on hold</span>" : ""}`, N.sched === t.id, t.id === sug))
+          .join("")}${radio("", "Not on the Schedule", "", !N.sched, !1)}</div>`,
+      )
+    : "";
+  return `${fpCard("<span>Task</span>", `<label class="fp-field fp-big"><textarea id="fp-nt-title" rows="2" aria-label="Task" placeholder="What needs doing">${fpE(N.title)}</textarea></label>`)}${fpCard(
+    "",
+    `<label class="fp-field fp-line"><span>Assign To</span><select id="fp-nt-who">${fpNtWho(p, u).map(opt).join("")}</select></label><label class="fp-field fp-line"><span>Due</span><input type="date" id="fp-nt-due" value="${fpE(N.due)}" min="${fpE(today())}"></label>`,
+  )}${list}<div class="fp-bottom"><button type="button" class="fp-btn fp-primary fp-wide" data-fp-create data-fp-primary>Create Task</button></div>`;
+}
+function fpNtCreate() {
+  const p = fpJob(),
+    u = faMe(),
+    N = fpNt;
+  if (!p || !u || !N) return;
+  const tt = document.getElementById("fp-nt-title");
+  tt && (N.title = tt.value);
+  const title = String(N.title || "").replace(/\s+/g, " ").trim();
+  if (!title) return toast("Say what needs doing"), void (tt && tt.focus());
+  const to = (DB.users || []).find((x) => x.id === N.who) || u,
+    other = to.id !== u.id;
+  if (other && !fpPeople(p).some((x) => x.id === to.id)) return void toast("That person is not on this job");
+  // crew do not see the schedule: their task takes the suggested phase
+  const sched = fpMaySched(u) ? N.sched : fpSuggest(p, N.due, u, N.from),
+    gives = other && "function" == typeof tkGivesAtOnce && tkGivesAtOnce(u, to),
+    made = crCreateTask({
+      title: title,
+      for: "p:" + p.id,
+      assignee: other ? to.name : "function" == typeof tkMe ? tkMe() : u.name,
+      due: N.due || today(),
+      area: msgIsField(u) || msgIsField(to) ? "field" : "",
+      source: { label: `${u.name || "Someone"} in the field app` },
+      // down the chain it is theirs at once; to the same rank or upward it is the one create-time hand-off (an offer)
+      handoff: other && gives ? !1 : void 0,
+    });
+  if (!made || !made.rec) return;
+  const offered = !!(other && made.offeredTo);
+  other && !offered && ((made.rec.assignedBy = u.name || ""), (made.rec.assignedByUid = u.id || ""));
+  const line = sched && fpLine(p, sched);
+  if (line) {
+    "function" == typeof tkAddLink ? tkAddLink(made.rec, { kind: "sched", id: line.id }) : (made.rec.link = { kind: "sched", id: line.id });
+    try {
+      audit("task", made.rec.id, "on the schedule", "", line.id, `${title} on ${line.name}`);
+    } catch (e) {}
+  }
+  save();
+  fpNt = null;
+  const due = made.rec.due || today(),
+    when = due === today() ? "due today" : `due ${fmt(due)}`,
+    say = offered ? `Offered to ${to.name}, ${when}. It stays yours until ${fpFirst(to.name)} accepts` : other ? `Task for ${to.name}, ${when}. It is on ${fpFirst(to.name)}'s To Do` : `Task for you, ${when}. It is on your To Do`;
+  faBack();
+  toast(say, () => ("function" == typeof crOpenTask ? crOpenTask(made) : null));
+}
+
+// ---- taps ------------------------------------------------------------------------------------------------------------------
+document.addEventListener("click", (e) => {
+  const t = e.target && e.target.closest ? e.target : null;
+  if (!t) return;
+  if (t.closest("#fp-sheet")) {
+    let b;
+    if ((b = t.closest("[data-fp-sheetx]"))) return e.preventDefault(), void fpSheetClose();
+    if ((b = t.closest("[data-fp-send]"))) return e.preventDefault(), void fpReport();
+    return;
+  }
+  if (!t.closest("#fa-page [data-fp-root]")) return;
+  // a task row's own controls (Done, Accept, Decline, the sheet) belong to src/taskfield.js's listener
+  if (t.closest("[data-tkopen], [data-tkrowdone], [data-tkoffacc], [data-tkoffdec]") && !t.closest("[data-fp-row]")) return;
+  let b;
+  const p = fpJob();
+  if ((b = t.closest("[data-fp-tab]"))) return e.preventDefault(), (fpTab = b.dataset.fpTab), render(), fpTop();
+  if ((b = t.closest("[data-fp-review]"))) {
+    e.preventDefault();
+    const P = p ? fpPlanToday(p) : [];
+    return void (1 === P.length ? plOpen(P[0].id) : P.length ? fpGo("folder", { folder: fpFolderOfSheet(P[0]) }) : 0);
+  }
+  if ((b = t.closest("[data-fp-folder]"))) return e.preventDefault(), void fpGo("folder", { folder: b.dataset.fpFolder });
+  if ((b = t.closest("[data-fp-sheet]"))) return e.preventDefault(), void plOpen(b.dataset.fpSheet);
+  if ((b = t.closest("[data-fp-file]"))) return e.preventDefault(), p && (!S || S.id !== p.id) && setCurrent(p.id), void openFile(b.dataset.fpFile);
+  if ((b = t.closest("[data-fp-photo]"))) {
+    e.preventDefault();
+    const ids = [...b.closest(".fp-grid").querySelectorAll("[data-fp-photo]")].map((x) => x.dataset.fpPhoto);
+    return void pstLightbox(b.dataset.fpPhoto, ids);
+  }
+  if ((b = t.closest("button[data-fp-person]"))) {
+    e.preventDefault();
+    const T = msgDirectWith(b.dataset.fpPerson, !0);
+    return void (T && (save(), faOpenChat(T.key)));
+  }
+  if ((b = t.closest("[data-fp-mode]"))) return e.preventDefault(), (fpMode = b.dataset.fpMode), void render();
+  if ((b = t.closest("[data-fp-week]"))) return e.preventDefault(), (fpWeek += +b.dataset.fpWeek || 0), void render();
+  if ((b = t.closest("[data-fp-bar], button[data-fp-row]"))) {
+    e.preventDefault();
+    if (!fpMaySched(faMe())) return;
+    return void fpGo("phase", { phase: b.dataset.fpBar || b.dataset.fpRow });
+  }
+  if ((b = t.closest("[data-fp-late]"))) return e.preventDefault(), void fpSheetOpen("late");
+  if ((b = t.closest("[data-fp-done]"))) return e.preventDefault(), void fpSheetOpen("done");
+  if ((b = t.closest("[data-fp-addtask]"))) return e.preventDefault(), void fpNtStart(fpPhase);
+  if ((b = t.closest("[data-fp-newtask]"))) return e.preventDefault(), void fpNtStart("");
+  if ((b = t.closest("[data-fp-nt-sched]"))) {
+    e.preventDefault();
+    const tt = document.getElementById("fp-nt-title");
+    fpNt && ((fpNt.title = tt ? tt.value : fpNt.title), (fpNt.sched = b.dataset.fpNtSched), (fpNt.picked = !0));
+    return void render();
+  }
+  if ((b = t.closest("[data-fp-create]"))) return e.preventDefault(), void fpNtCreate();
+});
+// New Task keeps what is typed and chosen; a new due date moves the suggestion (unless the person picked a phase)
+document.addEventListener("input", (e) => {
+  const f = e.target;
+  if (!f || !fpNt) return;
+  "fp-nt-title" === f.id && (fpNt.title = f.value);
+});
+document.addEventListener("change", (e) => {
+  const f = e.target;
+  if (!f || !fpNt || !f.closest || !f.closest("#fa-page [data-fp-root]")) return;
+  if ("fp-nt-who" === f.id) return void (fpNt.who = f.value);
+  if ("fp-nt-due" === f.id && f.value) {
+    const p = fpJob();
+    (fpNt.due = f.value), fpNt.picked || (fpNt.sched = fpSuggest(p, f.value, faMe(), fpNt.from));
+    render();
+  }
+});
+
+// ---- the look: the frame's colors only ----------------------------------------------------------------------------------
+const FP_CSS = `
+body.fa-on.fa-proj #fa-bar{display:none}
+body.fa-on.fa-proj #fa-page{bottom:0}
+body.fa-on.fa-proj #fa-page > section{background:var(--fa-ground);min-height:100%;padding-bottom:24px}
+.fp-head{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px}
+.fp-ht{font-size:18px;font-weight:700;color:var(--fa-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fp-hs{font-size:12px;color:var(--fa-ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fp-tabs{position:sticky;top:0;z-index:2;display:flex;gap:2px;padding:0 6px;background:var(--fa-ground);border-bottom:1px solid var(--fa-rule)}
+#fa-page .fp-tab{flex:1 1 auto;min-width:44px;min-height:44px;height:44px;border:0;border-bottom:2px solid transparent;background:none;color:var(--fa-ink2);font:inherit;font-size:13px;font-weight:600;padding:0 2px;cursor:pointer;white-space:nowrap}
+#fa-page .fp-tab.on{color:var(--fa-active);border-bottom-color:var(--fa-active);font-weight:700}
+#fp-body{padding:12px 12px 0;display:flex;flex-direction:column;gap:12px}
+#fp-folder,#fp-phase,#fp-newtask{padding:12px;display:flex;flex-direction:column;gap:12px}
+.fp-card{background:var(--fa-card);border-radius:14px;padding:4px 14px;display:flex;flex-direction:column}
+.fp-ch{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--fa-ink2);padding:12px 0 4px;min-height:44px}
+.fp-n{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--fa-tint);color:var(--fa-ink);font-size:12px;display:inline-flex;align-items:center;justify-content:center}
+.fp-row{width:100%;display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 0;border:0;border-top:1px solid var(--fa-rule);background:none;color:var(--fa-ink);text-align:left;font:inherit;cursor:pointer}
+.fp-card > .fp-row:first-child,.fp-ch + .fp-row{border-top:0}
+div.fp-row{cursor:default}
+.fp-row:active{background:var(--fa-tint)}
+.fp-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.fp-rt{font-size:16px;font-weight:600;color:var(--fa-ink);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.fp-rs{font-size:13px;color:var(--fa-ink2);overflow-wrap:anywhere}
+.fp-rs.bad,.fp-tl-r .warn{color:var(--fa-bad);font-weight:600}
+.fp-right{flex:none;font-size:13px;color:var(--fa-ink2)}
+.fp-ic{color:var(--fa-ink3);display:flex}
+.fp-tag{flex:none;font-size:12px;font-weight:600;padding:3px 8px;border-radius:8px;background:var(--fa-tint);color:var(--fa-ink2)}
+.fp-tag.warn{background:var(--fa-warn2);color:var(--fa-warn)}
+.fp-tag.sug{background:var(--fa-tint);color:var(--fa-active)}
+.fp-none{padding:14px 0;font-size:14px;color:var(--fa-ink3)}
+.fp-alert{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--fa-warn2);color:var(--fa-ink)}
+.fp-alert b{font-size:15px}
+.fp-al-i{color:var(--fa-warn);display:flex;flex:none}
+.fp-btn{min-height:48px;min-width:44px;padding:0 16px;border-radius:12px;border:1px solid var(--fa-rule);background:var(--fa-card);color:var(--fa-ink);font:inherit;font-size:16px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;flex:none}
+.fp-primary{background:var(--fa-primary);color:var(--fa-on-primary);border-color:var(--fa-primary)}
+.fp-wide{width:100%}
+.fp-link{margin-left:auto;min-height:44px;border:0;background:none;color:var(--fa-active);font:inherit;font-size:14px;font-weight:700;display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:0 4px}
+.fp-top-acts{display:flex;justify-content:flex-end}
+.fp-onsite{padding:4px 0 14px;font-size:15px;color:var(--fa-ink)}
+.fp-tk .tkr-row{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 0;border-top:1px solid var(--fa-rule);background:none;color:var(--fa-ink)}
+.fp-tk .tkr-row:first-child{border-top:0}
+.fp-tk .tkr-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.fp-tk .tkr-mid b{font-size:16px;font-weight:600;color:var(--fa-ink)}
+.fp-tk .tkr-m{font-size:13px;color:var(--fa-ink2)}
+.fp-tk .tkr-row.late .tkr-m{color:var(--fa-bad)}
+.fp-tk .btn,.fp-tk .tkr-done{min-height:44px;min-width:44px;border-radius:12px;border:1px solid var(--fa-rule);background:var(--fa-card);color:var(--fa-ink);display:inline-flex;align-items:center;gap:4px;padding:0 12px;font-weight:600}
+.fp-num{flex:none;min-width:58px;height:36px;padding:0 6px;border-radius:8px;background:var(--fa-tint);color:var(--fa-active);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.fp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:4px 0 14px}
+.fp-ph{aspect-ratio:1;border:0;border-radius:8px;overflow:hidden;background:var(--fa-tint);padding:0;cursor:pointer;min-height:44px}
+.fp-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.fp-seg{display:flex;gap:8px;padding:4px;border-radius:12px;background:var(--fa-tint)}
+#fa-page .fp-seg button{flex:1;min-height:44px;height:44px;border:0;border-radius:9px;background:none;color:var(--fa-ink2);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+#fa-page .fp-seg button.on{background:var(--fa-card);color:var(--fa-ink);font-weight:700}
+.fp-tl-nav{display:flex;align-items:center;justify-content:space-between;padding:4px 0}
+.fp-tl-t{font-size:16px;font-weight:700;color:var(--fa-ink)}
+.fp-tl{position:relative;padding:28px 0 8px}
+.fp-tl-grid{position:absolute;inset:0 0 0 0;pointer-events:none}
+.fp-wk{position:absolute;top:0;bottom:0;border-left:1px solid var(--fa-rule);font-size:11px;font-weight:600;color:var(--fa-ink3);padding-left:3px}
+.fp-tline{position:absolute;top:18px;bottom:0;border-left:2px dotted var(--fa-bad)}
+.fp-tl-today{position:relative;height:16px;overflow:hidden;font-size:11px;font-weight:700;color:var(--fa-bad)}
+.fp-tl-today span{position:absolute;transform:translateX(-50%)}
+.fp-tl-row{position:relative;width:100%;min-height:52px;display:flex;flex-direction:column;gap:5px;padding:6px 0;border:0;background:none;text-align:left;font:inherit;color:var(--fa-ink);cursor:pointer}
+.fp-tl-row:active{background:var(--fa-tint)}
+.fp-tl-h{display:flex;gap:8px;align-items:baseline;min-width:0}
+.fp-tl-h .fp-rt{flex:1;font-size:14px;-webkit-line-clamp:1}
+.fp-tl-r{flex:none;font-size:12px;color:var(--fa-ink2)}
+.fp-track{position:relative;height:12px;display:block}
+.fp-track i{position:absolute;top:0;height:12px;border-radius:6px;overflow:hidden;display:block}
+.fp-track i b{display:block;height:100%;background:var(--fa-primary)}
+.st-done{background:var(--fa-ok)}
+.st-doing{background:var(--fa-rule)}
+.st-later{background:var(--fa-rule)}
+.st-hold{background:var(--fa-warn2);box-shadow:inset 0 0 0 1.5px var(--fa-warn)}
+.fp-dia,.fp-dia-k{position:absolute;top:1px;width:10px;height:10px;background:var(--fa-ink);transform:translateX(-50%) rotate(45deg)}
+.fp-legend{display:flex;flex-wrap:wrap;gap:6px 12px;padding:10px 0 14px;font-size:12px;color:var(--fa-ink2)}
+.fp-legend > span{display:inline-flex;align-items:center;gap:5px}
+.fp-legend i{width:18px;height:8px;border-radius:4px;display:inline-block}
+.fp-legend i.st-doing{background:var(--fa-primary)}
+.fp-legend .fp-dia-k{position:static;width:8px;height:8px;transform:rotate(45deg);border-radius:0}
+.fp-ph-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:12px 0 8px;font-size:16px}
+.fp-prog{height:10px;border-radius:5px;background:var(--fa-rule);overflow:hidden;margin-bottom:8px}
+.fp-prog i{display:block;height:100%;border-radius:5px}
+.fp-prog i.st-doing{background:var(--fa-primary)}
+.fp-card > .fp-rs:last-child{padding-bottom:12px}
+.fp-acts{position:sticky;bottom:0;display:flex;gap:12px;padding:12px 0 4px;background:var(--fa-ground)}
+.fp-acts .fp-btn{flex:1}
+.fp-field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--fa-ink2);padding:8px 0}
+.fp-field textarea,.fp-field select,.fp-field input{font:inherit;font-size:16px;color:var(--fa-ink);background:var(--fa-card);border:1px solid var(--fa-rule);border-radius:10px;padding:10px 12px;min-height:44px;width:100%;box-sizing:border-box}
+.fp-big textarea{font-size:18px;font-weight:600;border:0;padding:4px 0;resize:none}
+.fp-line{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;font-size:16px;color:var(--fa-ink);border-top:1px solid var(--fa-rule);min-height:56px}
+.fp-card > .fp-line:first-child{border-top:0}
+.fp-line select,.fp-line input{width:auto;max-width:60%;border:0;text-align:right;color:var(--fa-ink2);background:none}
+.fp-radio{width:100%;display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 0;border:0;border-top:1px solid var(--fa-rule);background:none;text-align:left;font:inherit;color:var(--fa-ink);cursor:pointer}
+.fp-radio:first-child{border-top:0}
+.fp-dot{width:24px;height:24px;flex:none;border-radius:50%;border:2px solid var(--fa-ink3);box-sizing:border-box}
+.fp-dot.on{border:7px solid var(--fa-active)}
+.fp-bottom{position:sticky;bottom:0;padding:12px 0 4px;background:var(--fa-ground)}
+#fp-sheet{position:fixed;inset:0;z-index:62}
+.fp-sheet{gap:8px}
+.fp-sh-t{font-size:18px;font-weight:700;color:var(--fa-ink)}
+.fp-sh-h{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--fa-ink2);padding-top:6px}
+.fp-sh-l{display:flex;flex-direction:column}
+`;
+function fpCss() {
+  if (document.getElementById("fp-css")) return;
+  const s = document.createElement("style");
+  (s.id = "fp-css"), (s.textContent = FP_CSS), document.head.appendChild(s);
+}
+/*<</fieldproject.js>>*/

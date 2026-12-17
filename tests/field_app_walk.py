@@ -199,7 +199,9 @@ async def main():
                     if n:
                         await tap(pg, '#fa-projects [data-fa-job]')
                         s2 = await pg.evaluate(SCREEN)
-                        step(s2['host'] and bool(s2['view']) and s2['back'] and s2['sideways'] <= 0, f'{who}: a project opens its job page with Back ({s2})')
+                        # lane FA3 (12-17): a project opens the field app's own project page (src/fieldproject.js),
+                        # no longer the platform's job page hosted in the frame
+                        step(s2['own'] == 'project' and not s2['host'] and s2['back'] and s2['sideways'] <= 0, f'{who}: a project opens its project page with Back ({s2})')
                         await tap(pg, '#fa-top [data-fa-back]')
                         s3 = await pg.evaluate(SCREEN)
                         step(s3['own'] == 'projects', f'{who}: Back from the job returns to Projects ({s3["own"]})')
