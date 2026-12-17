@@ -90,11 +90,21 @@ NATURAL = """async ([coll, key, name]) => { const id = key.slice(key.lastIndexOf
     tkWho = mine ? 'me' : 'all'; t2View = 'all'; tkProject = ''; tkArea = ''; tkPri = ''; t2Q = ''; tkQueue = ''; tkPerson = ''; render(); where = (mine ? 'My Tasks' : 'All Tasks, Everyone'); }
   else if (coll === 'outbox') { const o = find(DB.outbox), a = o.about || {};
     if (a.docId && (ROLE_VIEWS[role()] || []).some(v => v === 'billing' || v === 'clients')) { const c = DB.clients.find(x => x.id === a.clientId), d = findDoc(c, a.docKind, a.docId); flowGo.doc(c, d.type, d)(); where = 'the invoice ' + d.number; }
-    else { bnTab = 'hands'; view = 'brain'; render(); where = 'the Outbox (The Brain, Hands)'; } }
+    // 12-17 re-base: the page named The Brain is the approvals queue since 11-03 (src/companypages.js); the Outbox is on
+    // the full Brain's Hands tab, which is Ask's Brain tab for the owner and Findings, The Brain for everyone else
+    else { bnTab = 'hands'; if (isOwner()) paTabWant = 'brain'; else { paTabWant = 'findings'; paFindSeg = 'brain'; } view = 'pa'; render(); where = 'the Outbox (the full Brain, Hands)'; } }
   else if (coll === 'p.files') { setCurrent(proj('files').id); fileFilter = 'all'; view = 'files'; render(); where = "the job's Files"; }
-  else if (coll === 'p.chat') { setCurrent(proj('chat').id); view = 'chat'; render(); where = "the job's chat"; }
+  // 12-17 re-base: an office person's Chat is Messages (Your Day, 11-03): the job's conversation is a row under All,
+  // opened by a tap; the field still lands on the conversations and taps the job's row there
+  else if (coll === 'p.chat') { const p = proj('chat'), r = find(p.chat), key = (typeof msgAud === 'function' && msgAud(r, p) === 'client' ? 'client:' : 'job:') + p.id;
+    setCurrent(p.id); setView('chat'); await new Promise(r => setTimeout(r, 200));
+    const all = document.querySelector('#yd-chat [data-ydchip="all"]');
+    if (all && all.getClientRects().length) { all.click(); await new Promise(r => setTimeout(r, 200)); const row = document.querySelector('#yd-chat [data-ydmrow="th:' + key + '"]'); row && row.click(); where = "Messages, All, the job's conversation" + (row ? '' : ' (no row for it)'); }
+    else { const row = document.querySelector('#msg-side [data-msgopen="' + key + '"]'); row && row.click(); where = "the job's conversation" + (row ? '' : ' (no row for it)'); } }
   else if (coll === 'bankImports') { view = 'bank'; render(); where = 'Banking, Statement Imports'; }
-  else if (coll === 'calendar.external') { const e = find(DB.calendar.external); bnCalMonth = e.start.slice(0, 7); bnCalKind = ''; view = 'calendar'; render(); where = 'the calendar'; }
+  // 12-17 re-base: an office person's Calendar is Tasks in its calendar view since 11-03 (src/yourday.js), which shows tasks;
+  // a hold is on the full calendar, one tap from it (the link sets ydCalKeep, as here)
+  else if (coll === 'calendar.external') { const e = find(DB.calendar.external); bnCalMonth = e.start.slice(0, 7); bnCalKind = ''; if (typeof ydCalKeep !== 'undefined') ydCalKeep = true; view = 'calendar'; render(); where = 'the full calendar'; }
   else if (coll === 'gl.journals' && !(ROLE_VIEWS[role()] || []).includes('gl')) { const j = find(DB.gl.journals); const c = DB.clients.find(x => (x.invoices || []).concat(x.changeOrders || []).some(d => d.id === j.sourceId)); const d = c && findDoc(c, j.sourceType, j.sourceId);
     // no ledger for this role: the journal lives on the document it posted from
     flowGo.doc(c, d.type, d)(); await new Promise(r => setTimeout(r, 250)); return { where: 'the document it posted from, ' + d.number, ok: document.querySelector('section.view.on').innerText.includes(d.number) }; }
@@ -111,9 +121,21 @@ async def settle_modal(pg, rounds=3):
         await pg.wait_for_timeout(500)
 
 
+# Re-based 2026-12-17 (the red-suite repair, docs/DECISIONS.md 12-17). Since the Your Day lane (docs/DECISIONS.md 11-03,
+# "Your Day (8 pages to 3)"; src/yourday.js ydForward) the office's Approvals page forwards to Today's Approvals filter:
+# the owner approves a payroll run or a calendar hold on its Today row, not on a .m-appr card. The two Approvals
+# scenarios pressed a card that is no longer drawn and never ran. They now press the row's own button.
+TD_VERB = """async ([kind, rx]) => { tdyTabSet('appr'); tdyAllOpen = true; render(); await new Promise(r => setTimeout(r, 200));
+  const rows = [...document.querySelectorAll('section.view.on .td-do .td-card')];
+  const row = rows.find(e => e.dataset.kind === kind && (!rx || new RegExp(rx).test(e.innerText)));
+  if (!row) throw new Error('no ' + kind + ' row on Today, Approvals (view ' + view + '): ' + rows.map(e => e.dataset.kind + ':' + e.dataset.id).join(', '));
+  const v = row.querySelector('[data-tdverb]'); if (!v) throw new Error('the ' + kind + ' row has no button: ' + row.innerText.slice(0, 120));
+  v.click(); return v.innerText.trim(); }"""
+
+
 async def scenario_payroll(pg):
     await go(pg, 'mapprove')
-    await pg.evaluate("() => document.querySelector('.m-appr[data-mk=\"payroll\"] [data-myes]').click()")
+    await pg.evaluate(TD_VERB, ['payroll', ''])
     await pg.wait_for_timeout(400)
     if await pg.evaluate("() => !!document.querySelector('#mbm [data-f=\"why\"]')"):
         await pg.fill('#mbm [data-f="why"]', 'Wages are owed and the run is past due; office hours are salaried.')
@@ -122,7 +144,7 @@ async def scenario_payroll(pg):
 
 async def scenario_hold(pg):
     await go(pg, 'mapprove')
-    await pg.evaluate("() => [...document.querySelectorAll('.m-appr[data-mk=\"hand\"]')].find(e => /Samantha Field/.test(e.innerText)).querySelector('[data-myes]').click()")
+    await pg.evaluate(TD_VERB, ['hand', 'Samantha Field'])
     await pg.wait_for_timeout(400)
     await settle_modal(pg, 1)
 

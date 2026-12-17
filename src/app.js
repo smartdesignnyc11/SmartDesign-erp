@@ -203196,7 +203196,10 @@ const FND_HOME = {
     open: (r) => {
       const D = fndDocOf(r);
       if (D && (fndMay("billing") || fndMay("clients")) && "undefined" != typeof flowGo) return flowGo.doc(D.c, D.d.type, D.d)();
-      if (fndMay("brain")) return (bnTab = "hands"), (view = "brain"), render();
+      // The Outbox is on the full Brain's Hands tab. Since 11-03 the page named The Brain is the approvals queue
+      // (src/companypages.js) and holds no Outbox, so this Open landed on a page that did not show the draft
+      // (findable2, 12-17). ydBrainFull is that lane's own door to the full Brain (Ask's Brain tab, or Findings).
+      if (fndMay("brain")) return (bnTab = "hands"), "function" == typeof ydBrainFull && fndMay("pa") ? ydBrainFull() : ((view = "brain"), render());
       fndMay("comms") && ((view = "comms"), render());
     },
   },
@@ -203234,6 +203237,10 @@ const FND_HOME = {
     noun: "Calendar Hold",
     where: (r) => `on your calendar, ${fmtL(String(r.start || "").slice(0, 10))} ${String(r.start || "").slice(11, 16)}`,
     open: (r) => {
+      // A hold is on the full calendar. Since 11-03 an office person's Calendar is Tasks in its calendar view, which shows
+      // tasks only, so this Open landed where the hold is not drawn (findable2, 12-17). ydCalKeep is that lane's own
+      // door to the full calendar (its All Dated Items link sets it).
+      "undefined" != typeof ydCalKeep && (ydCalKeep = !0);
       void 0 !== bnCalMonth && (bnCalMonth = String(r.start || today()).slice(0, 7)), void 0 !== bnCalKind && (bnCalKind = ""), (view = "calendar"), render();
     },
   },

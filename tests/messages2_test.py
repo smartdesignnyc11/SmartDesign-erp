@@ -27,6 +27,27 @@ async def fresh(p, uid, phone=False):
     return b, pg, errs
 
 
+# Re-based 2026-12-17 (the red-suite repair, docs/DECISIONS.md 12-17: trace each failure, fix the app or re-base the check
+# with its reason, loosen nothing). The app is as the owner approved it and this suite walked an older screen. Since the
+# Your Day lane (docs/DECISIONS.md 11-03, "Your Day (8 pages to 3)": Today, Tasks, Messages; src/yourday.js ydMsgRender)
+# an office person's Chat opens Messages, one page of everything that waits on an answer from them (mail, texts, calls,
+# the site's questions, the team's lines), and the team's conversations are one press further, on that page's New
+# Message button. The field and the client still land on the conversations. The office steps below stopped at the first
+# tap (#msg-side is behind the page), so three checks failed and three parts timed out before checking anything else.
+# Each office step now takes the press the person takes; every check that was here is still made.
+YD_ON = "() => { const h = document.getElementById('yd-chat'); return !!(h && !h.hidden && h.getClientRects().length); }"
+
+
+async def to_conversations(pg, tap=False):
+    """From the office's Messages page to the team's conversations by the page's own New Message button. Where the
+    person is already on the conversations (the field, a client, an open thread) there is nothing to press."""
+    if not await pg.evaluate(YD_ON):
+        return False
+    await (pg.tap if tap else pg.click)('#yd-chat [data-ydnewmsg]')
+    await pg.wait_for_timeout(300)
+    return True
+
+
 async def keys_for(pg, uid):
     return await pg.evaluate("u => { signIn(u); render(); return msgThreadsFor().map(T => T.key); }", uid)
 
@@ -348,11 +369,21 @@ async def t_screen(c, p):
     await pg.evaluate("() => { setCurrent('p121'); view = 'dash'; render(); }")
     await pg.click('.mtabs [data-mv="chat"]')
     await pg.wait_for_timeout(300)
+    # 12-17: the PM's Chat is Messages (Your Day, 11-03): what waits on his answer, with New Message; never a job page
+    y = await pg.evaluate(f"""() => {{ const vis = {VISIBLE}, h = document.getElementById('yd-chat');
+        return {{ view, page: vis('#yd-chat'), h2: ((h && h.querySelector('h2')) || {{}}).innerText, compose: vis('#yd-chat [data-ydnewmsg]'), chips: [...document.querySelectorAll('#yd-chat [data-ydchip]')].map(b => b.childNodes[0].textContent.trim()),
+          rows: [...document.querySelectorAll('#yd-chat [data-ydmrow]')].filter(e => e.getClientRects().length).map(e => Math.round(e.getBoundingClientRect().height)),
+          thread: vis('.msg-main'), sub: vis('#subnav'), hdr: vis('#projhdr'), sw: document.documentElement.scrollWidth }} }}""")
+    c.ok(y['view'] == 'chat' and y['page'] and y['h2'] == 'Messages' and y['compose'] and not y['thread'] and not y['sub'] and not y['hdr'],
+         f"screen: the bottom bar's Chat opens Messages, with New Message, and no job page or job chrome ({y})")
+    c.ok(y['chips'] == ['Needs an Answer', 'To Decide', 'All', 'Meetings'] and y['rows'] and all(h >= 56 for h in y['rows']) and y['sw'] <= 390,
+         f"screen: Messages has its four filters, each row is a big target, and nothing scrolls sideways ({y['chips']}, {y['rows'][:4]}, {y['sw']})")
+    c.ok(await to_conversations(pg, tap=True), "screen: New Message on Messages is there to press")
     r = await pg.evaluate(f"""() => {{ const vis = {VISIBLE};
         return {{ view, list: vis('#msg-side'), thread: vis('.msg-main'), sub: vis('#subnav'), hdr: vis('#projhdr'), h2: (document.querySelector('#msg-side h2') || {{}}).innerText,
           rows: [...document.querySelectorAll('#msg-side .msg-row')].map(e => [Math.round(e.getBoundingClientRect().height), !!e.querySelector('.msg-av')]), search: vis('#msg-q'), compose: vis('#msg-new'), sw: document.documentElement.scrollWidth,
           order: msgRowsOf(msgThreadsFor(), msgMe()).map(x => x.un.n) }} }}""")
-    c.ok(r['view'] == 'chat' and r['list'] and not r['thread'], f'screen: the bottom bar\'s Chat opens the list of conversations, not a job ({r["view"]}, list {r["list"]}, thread {r["thread"]})')
+    c.ok(r['view'] == 'chat' and r['list'] and not r['thread'], f'screen: from Messages, New Message opens the list of the team\'s conversations, not a job ({r["view"]}, list {r["list"]}, thread {r["thread"]})')
     c.ok(not r['sub'] and not r['hdr'], f"screen: no job switcher, job tabs or job dates on Chat ({r['sub']}, {r['hdr']})")
     # Chat is now Messages (Alan, 2026-10-25): the list is headed Messages
     c.ok(r['h2'] == 'Messages' and r['search'] and r['compose'], f"screen: the list has its heading, search and New Message ({r['h2']})")
@@ -412,6 +443,8 @@ async def t_screen(c, p):
     await pg.evaluate("() => { setCurrent('p121'); view = 'dash'; render(); }")
     await pg.click('#tb-chat')
     await pg.wait_for_timeout(300)
+    # 12-17: the header's Chat is Messages for the office too; its New Message opens the two panes
+    c.ok(await to_conversations(pg), "screen: on a desktop the header's Chat opens Messages, with New Message to press")
     r = await pg.evaluate(f"""() => {{ const vis = {VISIBLE}, a = document.querySelector('#msg-side').getBoundingClientRect(), m = document.querySelector('.msg-main').getBoundingClientRect(), c = document.querySelector('#v-chat .chat-compose').getBoundingClientRect();
         return {{ side: vis('#msg-side'), main: vis('.msg-main'), beside: a.right <= m.left + 1 && Math.abs(a.top - m.top) < 4, sub: vis('#subnav'), hdr: vis('#projhdr'), crumbs: document.getElementById('crumbs').innerText.trim(),
           cur: (msgCur() || {{}}).key, top: msgRowsOf(msgThreadsFor(), msgMe())[0].T.key, pinned: c.bottom <= innerHeight && innerHeight - c.bottom < 40 }} }}""")
@@ -446,7 +479,12 @@ async def t_screen(c, p):
     await pg.evaluate("() => { setCurrent('p121'); view = 'dash'; render(); }")
     await pg.wait_for_timeout(200)
     tabs = await pg.evaluate("() => [...document.querySelectorAll('#subnav [data-sub]')].map(e => e.innerText.trim())")
-    c.ok('Mail' in tabs and 'Chat' not in tabs and 'Messages' not in tabs, f"screen: the job's tabs read Mail; Chat is the header's and the bar's, never a second chat tab ({[x for x in tabs if x in ('Mail', 'Chat', 'Messages')]})")
+    # Re-based 12-17: the job page has Alan's eight tabs since 11-03 (src/jobpage.js JP_TABS: Overview, Schedule, Contract and
+    # Billing, Budget, Purchasing, Decisions, Site, Documents), and the job's mail moved under Documents. What this check
+    # guards is unchanged: no job tab reads as a second chat.
+    EIGHT = ['Overview', 'Schedule', 'Contract and Billing', 'Budget', 'Purchasing', 'Decisions', 'Site', 'Documents']
+    c.ok(tabs and all(t in EIGHT for t in tabs) and 'Documents' in tabs and 'Chat' not in tabs and 'Messages' not in tabs and 'Mail' not in tabs,
+         f"screen: the job's tabs are the eight of 11-03, with no tab that reads Chat, Messages or Mail; Chat is the header's and the bar's ({tabs})")
     c.ok(not errs, f'screen desktop: no page errors {errs[:2]}')
     await b.close()
 
@@ -474,6 +512,7 @@ async def new_chat(pg, keys, title='', extra=None):
 async def t_newchat(c, p):
     b, pg, errs = await fresh(p, 'u_chen')
     await go(pg, 'chat')
+    c.ok(await to_conversations(pg), "newchat: the coordinator's Messages has New Message, which opens the conversations")
     await pg.click('#msg-new')
     await pg.wait_for_timeout(200)
     r = await pg.evaluate("""() => { const m = document.getElementById('mbm');
@@ -508,6 +547,7 @@ async def t_newchat(c, p):
     # two clients in one chat is refused
     await sign_in(pg, 'u_chen')
     await go(pg, 'chat')
+    await to_conversations(pg)
     keys2 = await pg.evaluate("() => { const P = msgPeople(); const a = P.find(x => x.clientId === 'cl121'), b = P.find(x => x.clientId && x.clientId !== 'cl121' && x.email); return [a.key, b.key] }")
     n0 = await pg.evaluate("() => DB.threads.length")
     await new_chat(pg, keys2)
@@ -548,6 +588,7 @@ async def t_newchat(c, p):
     # no Google connected: said plainly, nothing pretends to have gone
     await sign_in(pg, 'u_alan')
     await go(pg, 'chat')
+    await to_conversations(pg)
     mk = await pg.evaluate("() => msgPeople().find(x => /Maya/.test(x.name)).key")
     await new_chat(pg, [mk])
     ob0 = await pg.evaluate("() => (DB.outbox || []).length")
@@ -569,6 +610,7 @@ async def t_owner(c, p):
     std0 = await pg.evaluate("() => JSON.stringify((DB.company || {}).standard || null).length")
     await pg.click('.mtabs [data-mv="chat"]')
     await pg.wait_for_timeout(250)
+    c.ok(await to_conversations(pg, tap=True), "owner: his Chat is Messages, and New Message opens the conversations")
     mine = await pg.evaluate("() => [...document.querySelectorAll('#msg-side .msg-row')].map(e => e.dataset.msgopen)")
     c.ok('dm:th_seed_dm' not in mine, f"owner: My Chats holds only his own ({len(mine)} rows)")
     await pg.tap('[data-msgscope="all"]')
@@ -590,7 +632,8 @@ async def t_owner(c, p):
     c.ok('joined' in t, 'owner: Chen sees that he joined')
     # the notice on every staff list, not the client's; the Standard is proposed, not edited
     await go(pg, 'chat')
-    r = await pg.evaluate("() => { msgListMode = true; renderChat(); return (document.querySelector('.msg-notice') || {}).innerText || '' }")
+    await to_conversations(pg, tap=True)
+    r = await pg.evaluate(f"() => {{ msgListMode = true; renderChat(); return ({VISIBLE})('.msg-notice') ? document.querySelector('.msg-notice').innerText : '' }}")
     c.ok('company records' in r and 'owner can read them' in r, f"owner: Chen's list says chats are company records the owner can read ({r!r})")
     await sign_in(pg, 'u_klein')
     await go(pg, 'chat')

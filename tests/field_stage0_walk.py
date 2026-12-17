@@ -314,7 +314,12 @@ async def piece_task(pg, ctx):
         return seen
     seen = await look('u_chen', ('tkall',))
     step('the coordinator finds the handed-off task where she lands', any(v != 'tkall' for v in seen), f'found on {seen}')
-    step('the coordinator finds it in her Tasks list too (one place for everything she owes)', 'tkall' in seen, f'found on {seen}; an offered hand-off is not in Tasks until accepted' if 'tkall' not in seen else '')
+    # Re-based 2026-12-17 (the red-suite repair, docs/DECISIONS.md 12-17). This step asked for the offer in her Tasks list
+    # before she had accepted it. The owner's rule since then (docs/FIELD_APP.md, 12-17, call 6 and the FA2 review): a task
+    # handed sideways or up the chain is an offer, and an offer is not on the receiver's open-task list until she
+    # accepts, because there it "could be marked Done without being accepted". So the walk now checks both halves: not
+    # in Tasks while it is an offer, and in Tasks once accepted (the step after the Accept below).
+    step('an offered task is not in her Tasks list until she accepts it (an offer is not hers yet)', 'tkall' not in seen, f'found on {seen}')
     if seen:
         try:
             await sign_in(pg, 'u_chen')
@@ -329,6 +334,8 @@ async def piece_task(pg, ctx):
             step('the coordinator accepts it and it becomes hers', 'Chen' in who, f'Accept buttons {n}; assignee now {who}')
         except Exception as e:
             await fail(pg, 'the coordinator accepts it and it becomes hers', f'{type(e).__name__}: {str(e)[:120]}')
+    seen = await look('u_chen', ('tkall',))
+    step('once accepted, the coordinator finds it in her Tasks list (one place for everything she owes)', 'tkall' in seen, f'found on {seen}')
     seen = await look('u_angel', ('ftoday', 'tkall'))
     step('the sender still finds the task he handed off', len(seen) >= 1, f'found on {seen}' if seen else 'not on his Today, and the field menu has no Tasks page (Clock is the crew\'s list)')
     if not seen: await shot(pg, 'sender_loses_task')

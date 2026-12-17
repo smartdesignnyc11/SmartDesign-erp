@@ -101,6 +101,14 @@ const YD_CSS = `
 .yd-team .yd-gh{display:flex;align-items:center;gap:8px;padding:12px 16px 4px;font-weight:700;font-size:14px}
 .yd-foot{padding:12px 16px;color:var(--ink-3);font-size:12.5px}
 .yd-back{display:inline-flex;align-items:center;gap:6px;min-height:44px;border:0;background:none;color:var(--accent);font-weight:600;padding:0}
+/* The Messages back strip takes a row above the two panes: the panes give it back, so the composer stays at the foot of
+   the screen (the same rule the Mail and Team strip has in styles.css). Before 12-17 the strip pushed the box an office
+   person types in below the bottom of the window (messages2_test, the desktop screen part). */
+@media (min-width:761px){
+  #v-chat > .yd-msgback{display:flex;align-items:center;height:44px}
+  #v-chat:has(> .yd-msgback) .msg-wrap{height:calc(100vh - 52px - 36px - 44px);min-height:416px}
+  #v-chat:has(> .yd-msgback):has(> .p2n-mtabs) .msg-wrap{height:calc(100vh - 52px - 36px - 52px - 44px);min-height:364px}
+}
 @media (max-width:760px){
   .view.on .yd-chip,.view.on .yd-fold,.view.on .yd-cashb,.view.on .yd-row .btn,.view.on .yd-tab,.view.on .yd-back,.view.on .yd-plusb,.yd-menu button,.view.on .yd-tile,.view.on .yd-host .par-seg button{min-height:44px !important}
   .yd-ph h2{font-size:18px}
@@ -990,9 +998,13 @@ if ("function" == typeof tvApply) {
       const u = (currentUser() || {}).id || "";
       if (u && u !== ydTkFirst && ydOffice()) {
         ydTkFirst = u;
+        // A landing on a named task (an Open on a toast or on a receipt, tkLand) has just set the list to show that task
+        // and marked it to flash. The first-draw reset then put the list back on Mine, so a task the person had just made
+        // for someone else was not there when Open landed (findable2, 12-17). A landing keeps the list tkLand set.
+        const landing = "undefined" != typeof crFlash && !!crFlash && "undefined" != typeof crFlashUntil && crFlashUntil > Date.now(); // wall clock: tkLand's own flash timer
         // only the person's own Tasks: a job's Tasks (its job chip) and Sales Tasks (the Sales chip its link set) keep
         // the chip they were opened with (tasks_phone_test: the reset emptied Projects > Tasks and dropped Sales)
-        "tkall" === view && "__sales" !== tkProject && ((tkWho = "me"), (t2View = "all"), (tkProject = ""), (tkArea = ""), (tkPri = ""));
+        !landing && "tkall" === view && "__sales" !== tkProject && ((tkWho = "me"), (t2View = "all"), (tkProject = ""), (tkArea = ""), (tkPri = ""));
       }
     } catch (e) {}
     const r = base.apply(this, arguments);
