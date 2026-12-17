@@ -354,10 +354,14 @@ async def main():
         await tap(pg, '#fc-sheet [data-fc-act="event"]')
         await pg.evaluate("() => { document.getElementById('fc-ev-out').value = 'engineer@example.com'; }")
         n_before = await pg.evaluate("() => DB.calendar.external.length")
-        # The save's toast is read in the tick of the press: connecting the workspace also starts the mail watcher, and in
-        # the demo (no assistant) its own notice replaces whatever toast is up within the second. Save Event is tapped
-        # as a person taps it in step 5; here the press and the read are one call so the read cannot lose that race.
-        toast = await pg.evaluate("() => { document.querySelector('#fc-sheet [data-fc-evsave]').click(); return (document.getElementById('toast') || {}).innerText || ''; }")
+        await tap(pg, '#fc-sheet [data-fc-evsave]')
+        await pg.wait_for_timeout(500)
+        toast = await pg.evaluate(TOAST)
+        # The line a save posts in the chat is read by the assistant in the background. With the assistant off, that
+        # read's own notice replaced the save's toast within the second, about two runs in three (12-17).
+        await pg.wait_for_timeout(1500)
+        later = await pg.evaluate(TOAST)
+        step('Assistant unavailable' not in later and 'Reading' not in later, f"PM: the background read of the posted line does not toast over the save ({later[:70]!r})")
         await pg.wait_for_timeout(600)
         e2 = await pg.evaluate("""async (t) => { const u = msgMe(), T = msgThread('job:p121', u), m = T.all().find(x => x.text === t), e = fcEvent(m.eventId), W = demoWsFor(u.id);
             const g = (W.events || []).find(x => x.id === e.gcalId) || {};

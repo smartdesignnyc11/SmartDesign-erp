@@ -7683,21 +7683,26 @@ const LOW_RISK_OK = (c) =>
         ["kind", "op", "id", "reason", "lowRisk", "_commId", "date", "status", "permit"].includes(k),
       )) ||
     ("decision" === c.kind && "made" === c.status));
-async function reviewMessages(ids) {
-  const msgs = ids.map((id) => S.comms.find((c) => c.id === id)).filter(Boolean);
+// o.quiet: the read nobody asked for (a line just sent in a chat is read in the background). Its two notices, "Reading 1
+// message…" and "Assistant unavailable here", took the place of the toast for what the person had just done: with the
+// assistant off, saving a calendar event from a message showed "Assistant unavailable here — messages kept as new"
+// instead of "Event saved" about two times in three (the hold walk, 12-17). The Inbox's own Review tap still says both.
+async function reviewMessages(ids, o) {
+  const msgs = ids.map((id) => S.comms.find((c) => c.id === id)).filter(Boolean),
+    quiet = !!(o && o.quiet);
   if (!msgs.length) return;
   msgs.forEach((m) => {
     m.status = "reviewing";
   }),
     renderInbox(),
-    toast(`Reading ${msgs.length} message${msgs.length > 1 ? "s" : ""}…`);
+    quiet || toast(`Reading ${msgs.length} message${msgs.length > 1 ? "s" : ""}…`);
   const prompt = `You are the project coordinator's assistant on a residential design-build job. Today is ${today()}. Below is the project as JSON (ids are stable — always use them), then a batch of messages (texts, WhatsApp, emails, notes) about this project.\nFor EACH message: classify it, summarize it in one sentence, and extract concrete updates to the project.\nCategories: quote (vendor pricing/lead time), decision (client or designer selection/approval), field (crew asking for materials, tools, or help), plan (plan inconsistency, RFI, or a plan revision from architect/engineer/designer), delivery (material arrived or shipping update), inspection (permit/inspection scheduling or results), schedule (dates changing, task started/finished), coordination (sub scheduling), expense (a receipt, a purchase, or a payment made for the job), other.\nChanges use these kinds/fields: "task" (name, start, end, status[planned|in-progress|done], owner, deps, notes), "material" (name, taskId, status[${MAT_STATUS.join("|")}], lead, eta, vendor, po, qty, cost, notes), "decision" (name, owner[${DEC_OWNERS.join("|")}], kind[mat|task], ref, status[open|made]), "inspection" (name, agency[DOB|LPC|Special|Other], gates, after, status[not-scheduled|scheduled|passed|failed], date), "issue" (title, type[rfi|plan-update|field-request|coordination], owner, taskId, due, status[open|answered|closed], notes), "transaction" (op add only: date, desc, amt negative for spend, vendor, cat[materials|subs|labor|equipment|disposal|permits|design], code[01-14]) for receipts and purchases mentioned in messages, "po" (op add only: vendor, expected, notes, lines:[{item, desc, qty, unit, price, line}]) when a vendor invoice, quote acceptance or order confirmation lists items and prices, "action" (op add: title, assignee, due, priority[high|med|low], notes) for a to-do someone commits to, "request" (op add: what, qty, unit, neededBy, taskId, urgency[normal|urgent], note) when the field asks for material, tools or a dumpster.\nRules: op is "update" (id + only changed fields) or "add" (all needed fields). Prefer updating an existing item over adding a duplicate — match by meaning (a text about "tile for the master bath" is material m8 if that exists). A vendor quote updates the material's vendor, cost, lead and sets status "quoted". "X delivered/arrived" sets status "on-site". A field request for materials not in the list is an "add material" tied to the task needing it. A plan question or revision is an "issue". Do not move dependents — the software does that. Mark "lowRisk": true only for: material eta/status/vendor/cost/lead updates, inspection date/status updates, decision status made. Everything that changes a task date, adds a task, or adds scope is lowRisk:false. confidence is 0–1: how sure you are the message is about this project and you read it right.\nKeep the reply under 900 tokens (short summaries and reasons). Reply ONLY with JSON: {"messages":[{"id":"<message id>","category":"quote","confidence":0.9,"summary":"...","changes":[{"kind":"material","op":"update","id":"m8","status":"quoted","cost":"4,250","lead":10,"vendor":"Nemo Tile","lowRisk":true,"reason":"..."}]}]}\n\nPROJECT:\n${JSON.stringify(projectJSON())}\n\nMESSAGES:\n${JSON.stringify(msgs.map((m) => ({ id: m.id, from: m.from, date: m.date, subject: m.subject, source: m.source, text: m.text.slice(0, 6e3) })))}`,
     r = await ai(prompt, 4e3);
   if (r.startsWith("__ERR"))
     return (
       msgs.forEach((m) => (m.status = "new")),
       render(),
-      toast("Assistant unavailable here — messages kept as new"),
+      quiet || toast("Assistant unavailable here — messages kept as new"),
       void $("#inbox-list").insertAdjacentHTML(
         "afterbegin",
         `<div class="note warn" style="margin-bottom:10px">The assistant can't be reached from this environment (${esc(r.slice(6))}). Messages stay in the Inbox; you can still act on them by hand.</div>`,
@@ -8308,7 +8313,7 @@ async function sendChat(attach) {
     ($("#chat-text").value = ""),
     save(),
     renderChat(),
-    await reviewMessages([id]),
+    await reviewMessages([id], { quiet: !0 }),
     "chat" === view && renderChat();
   const c = S.comms.find((x) => x.id === id);
   c &&
