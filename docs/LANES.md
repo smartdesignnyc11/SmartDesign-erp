@@ -21,7 +21,7 @@ Two agents, never the same files. Starts from master at the 12-17 "Running Late 
 
 **Status 12-17, about 07:00 UTC.**
 - **FA2:** reported (branch `worktree-agent-af2686b6134b10da3`, 3 commits; walk 59 of 59). **Chief of staff: hold.** Faults: `tkMineOpen` widened to offers changed the platform with the switch off; Assign to Someone let anyone own-assign to anyone, clients included. Sent back with those, Waiting on a held sync, the Assigned by You list folded into Waiting On if small, and four walk steps tightened. Not merged.
-- **FAC-B:** reported (branch `worktree-agent-a0f225872de74508d`, 3 commits from 096ecef; `clock_rules_test.py` 53 of 53). With the chief of staff for review. It rewrote pinned checks in four older suites; the review spot-checks each against a rule. `tests/field_stage0_walk.py` needs its Clock Out step brought up to date after merge. Not merged.
+- **FAC-B:** reported (branch `worktree-agent-a0f225872de74508d`, 3 commits from 096ecef; `clock_rules_test.py` 53 of 53). **Chief of staff: hold** (the lunch question could be paid past; the PM could approve before the foreman with no trace; approved hours could change on a late answer; a self-approval hole). Sent back with eight items, the stage 0 walk's clock part included. It rewrote pinned checks in four older suites; the review spot-checks each against a rule. `tests/field_stage0_walk.py` needs its Clock Out step brought up to date after merge. Not merged.
 - **FAC-A:** running (branch `fac-a-time-posting`, 1 commit). No report yet.
 - **Merge order:** FAC-B, then FAC-A onto it (both edit the time section of `src/app.js`), then FA2. Each walk is run once on merged master. FA3 (the project page) starts from master after FA2 lands, because both edit `src/fieldapp.js`.
 

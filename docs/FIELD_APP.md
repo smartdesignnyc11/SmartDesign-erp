@@ -339,6 +339,15 @@ Think past (mine, 12-16):
   - **Call 9, for him to confirm:** lunch is no longer taken off by itself; it is unpaid when punched. A day of six hours or more with no lunch punched is put to the foreman as a question. The review is checking that the foreman's answer takes the half hour off, so a forgotten punch does not pay 30 minutes a day.
   - **Call 10:** the question at 8 h 15 would now come at 3:15 PM for a 7:00 start when no lunch is punched. My call: the question's timing assumes a lunch (so it still comes at 3:45), and pay never assumes one. Under review.
   - **Calls the clock lane made, for him to see:** a reading worse than 100 m is too coarse to act on; late means more than 5 minutes after opening; a phone that slept more than 15 minutes before it saw the person leave holds the punch for them to confirm; during lunch or a break location does nothing; the PM or Alan can approve at any point and theirs is final.
+  - **FAC-B reviewed by the chief of staff: held. The arithmetic is right; the controls around pay were not.** Sent back to the lane:
+    - **The lunch leak was real.** With lunch no longer taken off, a day with no lunch punched could be approved with one tap and paid the half hour (a 7:02 to 4:30 day went from 8.97 h to 9.47 h). Call 9 is now: the person is asked on their phone at the end of the day whether they took lunch; the foreman confirms with Took Lunch or Worked Through; nobody can approve the day until that is answered. The app never takes the half hour off by itself.
+    - **The PM could approve hours the foreman had not seen.** Approve All now takes only hours the foreman approved; each row says whether the foreman approved it and why. **Call 11:** a PM or Alan can still approve one before the foreman, with a reason that is recorded, so stuck hours can be cleared.
+    - **Approved hours could change without a trace** when a person answered a late question. Approved hours now change only by the reverse-and-fix route with a reason.
+    - **An older hole in approving your own hours** (a blank name compared against a role word) is closed in the same pass.
+    - Call 10 confirmed by the review: the 8 h 15 question assumes a lunch for its timing only.
+    - **Call 12:** "stuck hours" are counted in business days from when the hours were sent, the PM after one, Alan after two. A held punch gets its own row so it cannot sit unpaid with nobody chasing it.
+    - **Call 13:** more than 20 minutes past closing is measured from the job's own hours; a job with none set uses the firm's closing time.
+    - Known gaps left: a driver who taps in early is paid from the tap; the older "waiting over 3 days" tile counts differently from the new row and is to be folded into one definition.
   - Queued behind these, in order: the chat (with a message into a task fixed so the person assigned finds it and the sender keeps it, a line with no signal saying Waiting instead of Sent, and a photo taken with no signal retried until it is up); the daily log telling the PM; translation, which needs the Anthropic key.
 - **Four answers (Alan 12-17).**
   - **"The project should open on the today page."** Settled.
