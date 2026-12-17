@@ -41,6 +41,20 @@
    (plSheets), the photo stream (DB.photos), the one task list (tkAll, crCreateTask) and the field flag (DB.field.raises,
    F_TYPES gains two kinds, late and done, kept out of the Raise page's own grid). No new store, list or queue.
    Suite: tests/field_project_walk.py.
+
+   A changed plan (lane FA-Plans, Alan 12-16/17: docs/FIELD_APP.md pages 6 and 7; mock-ups PlanChange 7, PlanHold 7a,
+   PlanMismatch 7b). A revised sheet reaches everyone on the job at once, each person confirms, the foreman confirms
+   for the site, the PM verifies within one hour and after that it is the owner's.
+   Design gate: extends the drawing register's revision (a row of DB.studio.sheets, written by plIssue) with who was
+   told (row.told), the PM's verify and how long it took (row.verify), Stop and Wait and the questions asked
+   (row.stop, row.asks); who opened a sheet and who confirmed it stay where the register already keeps them
+   (DB.studio.acks, kinds "view" and "ack", written by plView and plAck). The PM's hour and the owner's turn are a
+   field flag (DB.field.raises, the platform's one channel with a due time and an escalation: F_TYPES gains
+   planverify and planstop, one hour each, kept off the Raise page's grid; fTick hands it to the owner). A question is
+   the platform's Drawing Question (rfi) and Does Not Match Site its Hidden Condition (extra). A possible change order
+   hands off to newChangeOrderDialog. A lead plumber, lead electrician or assistant foreman is a mark on the job
+   beside its crew list (p.leads, keyed by the person), set by a PM or the owner on People. No new store, list or
+   queue. Suite: tests/field_plans_walk.py.
 --------------------------------------------------------------------------------------------------------------------- */
 let fpPid = "", // the job
   fpTab = "today", // today | docs | photos | people | sched | tasks
@@ -94,7 +108,11 @@ const fpOnScreen = () => {
 // crew). The platform marks no lead or assistant foreman on a person, so the role decides, and u.faSchedule === true is
 // the per-person rule an admin sets for a lead or an assistant foreman.
 const FP_SCHED_ROLES = ["foreman", "pm", "owner"];
-const fpMaySched = (u) => !!u && (FP_SCHED_ROLES.includes(u.role) || !0 === u.faSchedule);
+// the three marks a PM or the owner puts on a crew member on a job (p.leads[uid]); a marked person sees its schedule
+const FP_LEAD = { plumber: "Lead Plumber", electric: "Lead Electrician", asst: "Assistant Foreman" };
+const fpLeadOf = (p, u) => (p && u && p.leads && FP_LEAD[p.leads[u.id]] ? p.leads[u.id] : "");
+const fpMayMark = (u) => !!u && ["pm", "owner"].includes(u.role);
+const fpMaySched = (u, p) => !!u && (FP_SCHED_ROLES.includes(u.role) || !0 === u.faSchedule || !!fpLeadOf(p || fpJob(), u));
 const fpTabsFor = (u) => FP_TABS.filter(([k]) => "sched" !== k || fpMaySched(u));
 
 // ---- the two new kinds of field flag: to the PM, never on the Raise page's own grid (not enumerable) -------------------
@@ -103,7 +121,12 @@ try {
     (F_TYPES.late ||
       Object.defineProperty(F_TYPES, "late", { value: { n: "Running Late", d: "A phase is running late: the PM moves the dates", to: "pm", hrs: 24, ico: "clock" }, enumerable: !1, configurable: !0 }),
     F_TYPES.done ||
-      Object.defineProperty(F_TYPES, "done", { value: { n: "Report Done", d: "A phase is done: the PM marks it on the schedule", to: "pm", hrs: 24, ico: "check" }, enumerable: !1, configurable: !0 }));
+      Object.defineProperty(F_TYPES, "done", { value: { n: "Report Done", d: "A phase is done: the PM marks it on the schedule", to: "pm", hrs: 24, ico: "check" }, enumerable: !1, configurable: !0 }),
+    // a changed plan: the PM verifies within one hour, then it is the owner's (fTick); the foreman stopped work
+    F_TYPES.planverify ||
+      Object.defineProperty(F_TYPES, "planverify", { value: { n: "Verify Plan Change", d: "A revised sheet is posted: the PM verifies it within one hour", to: "pm", hrs: 1, ico: "ruler" }, enumerable: !1, configurable: !0 }),
+    F_TYPES.planstop ||
+      Object.defineProperty(F_TYPES, "planstop", { value: { n: "Work Stopped", d: "The foreman stopped work on a changed sheet and waits for the PM", to: "pm", hrs: 1, ico: "flag" }, enumerable: !1, configurable: !0 }));
 } catch (e) {}
 
 // ---- dates and words ---------------------------------------------------------------------------------------------------
@@ -190,7 +213,7 @@ function fpPeople(p) {
   } catch (e) {}
   return ids.map((id) => (DB.users || []).find((u) => u.id === id)).filter((u) => u && !msgIsClient(u) && "function" == typeof tkRankOf && tkRankOf(u) > 0);
 }
-const fpRoleName = (u) => String(("undefined" != typeof ROLE_NAMES && ROLE_NAMES[u.role]) || u.role || "").toLowerCase();
+const fpRoleName = (u, p) => String(FP_LEAD[fpLeadOf(p, u)] || ("undefined" != typeof ROLE_NAMES && ROLE_NAMES[u.role]) || u.role || "").toLowerCase();
 
 // what happens on the job on a day: work running (today only), lines starting, inspections, deliveries, subs, milestones
 function fpEvents(p, day, running) {
@@ -287,6 +310,7 @@ function fpOpen(pid, tab) {
   (fpPid = pid), (fpTab = tab && fpTabsFor(faMe()).some(([k]) => k === tab) ? tab : "today"), (fpSub = ""), (fpFolder = ""), (fpPhase = ""), (fpMode = "list"), (fpWeek = 0), (fpNt = null);
   "function" == typeof setCurrent && (!S || S.id !== pid) && setCurrent(pid);
   fpSheetClose();
+  fpPlanSweep(p);
   faPark();
   render();
   fpTop();
@@ -331,6 +355,7 @@ function fpTopHtml(u) {
     return two(fpE(t ? fpName(t) : "Phase"), `<span data-nocase>${fpE(job)}</span>`, !0);
   }
   if ("newtask" === fpSub) return two("New Task", `<span data-nocase>${fpE(job)}</span>`);
+  if ("plan" === fpSub) return two("A Plan Changed", `<span data-nocase>${fpE(job)}</span>`);
   let h = null;
   try {
     h = siteHours(p);
@@ -346,6 +371,7 @@ function fpDrawPage(pg, u) {
   else if ("folder" === fpSub) html = `<section data-fa-screen="folder" id="fp-folder" data-fp-root>${fpFolderHtml(p, u)}</section>`;
   else if ("phase" === fpSub) html = `<section data-fa-screen="phase" id="fp-phase" data-fp-root>${fpPhaseHtml(p, u)}</section>`;
   else if ("newtask" === fpSub) html = `<section data-fa-screen="newtask" id="fp-newtask" data-fp-root>${fpNewTaskHtml(p, u)}</section>`;
+  else if ("plan" === fpSub) html = `<section data-fa-screen="plan" id="fp-plan" data-fp-root>${fpPlanHtml(p, u)}</section>`;
   else {
     const tabs = fpTabsFor(u);
     tabs.some(([k]) => k === fpTab) || (fpTab = "today");
@@ -379,14 +405,13 @@ function fpTodayHtml(p, u) {
   const td = today(),
     sched = fpMaySched(u),
     out = [];
-  // a sheet revised today, first
-  const P = fpPlanToday(p);
+  // a changed plan, first: every changed page is a tap to that page, Review opens who saw it and what to do
+  const P = fpPlanRows(p, u);
   if (P.length) {
-    const sets = [...new Set(P.map((s) => (FP_FOLDERS.find(([k]) => k === fpFolderOfSheet(s)) || ["", "Other"])[1]))];
+    const nCh = P.reduce((a, x) => a + fpChanges(x).length, 0),
+      unv = P.filter((x) => !fpVerified(x)).length;
     out.push(
-      `<div class="fp-alert" data-fp-planchange="${P.length}"><span class="fp-al-i">${fpSvg("warn", 22)}</span><span class="fp-mid"><b><span>${P.length}</span> <span>${1 === P.length ? "sheet revised today" : "sheets revised today"}</span></b><span class="fp-rs"><span>${fpE(sets.join(", "))}</span> · <span data-nocase>${fpE(
-        P.map((s) => `${s.number} Rev ${s.rev}`).join(", "),
-      )}</span></span></span><button type="button" class="fp-btn fp-primary" data-fp-review data-fp-primary>Review</button></div>`,
+      `<div class="fp-plan" data-fp-planchange="${P.length}"><div class="fp-alert"><span class="fp-al-i">${fpSvg("warn", 22)}</span><span class="fp-mid"><b><span>A plan changed</span></b><span class="fp-rs">${fpPlanCount(nCh, P.length)} · <span>${unv ? "not verified yet" : "verified"}</span></span></span><button type="button" class="fp-btn fp-primary" data-fp-planopen data-fp-primary>Review</button></div>${P.map((x) => fpPlanSheetRow(x)).join("")}</div>`,
     );
   }
   // what is put on the person on this job, and what is offered to them
@@ -399,13 +424,20 @@ function fpTodayHtml(p, u) {
   offers.length && out.push(fpCard(`<span>Offered to You</span> ${fpCnt(offers.length)}`, `<div class="fp-tk" data-fp-offers>${offers.map(fpOfferHtml).join("")}</div>`));
   // the PM and the owner: what the field reported on this job's phases and is not answered yet
   if (["pm", "owner"].includes(u.role)) {
-    const R = fpReports(p).filter((r) => !["answered", "closed"].includes(r.status));
+    const R = fpReports(p).concat(fpPlanFlags(p, u)).filter((r) => !["answered", "closed"].includes(r.status));
     R.length &&
       out.push(
         fpCard(
           `<span>From the Field</span> ${fpCnt(R.length)}`,
           R.map((r) => {
             const t = fpLine(p, r.taskId);
+            if (fpIsPlanFlag(r))
+              return fpRow({
+                title: `<span>${fpE(F_TYPES[r.type].n)}</span>: <span data-nocase>${fpE(r.sheet || "")}</span>`,
+                sub: `<span data-nocase>${fpE(r.by || "")}</span> · <span data-nocase>${fpE(stampText(r.at))}</span>${r.escalated ? " · <span>past one hour</span>" : ""}`,
+                bad: !!r.escalated,
+                attrs: ` data-fp-planopen data-fp-planflag="${fpE(r.type)}"`,
+              });
             return fpRow({ title: `<span>${fpE(F_TYPES[r.type].n)}</span>: <span data-nocase>${fpE(fpName(t))}</span>`, sub: `<span data-nocase>${fpE(r.by || "")}</span> · <span data-nocase>${fpE(stampText(r.at))}</span>`, attrs: t ? ` data-fp-row="${fpE(t.id)}"` : "" });
           }).join(""),
         ),
@@ -459,8 +491,9 @@ function fpTaskPhaseName(p, t) {
 function fpDocsHtml(p) {
   const by = fpDocs(p),
     td = today(),
-    F = FP_FOLDERS.concat((by.other || []).length ? [["other", "Other"]] : []);
-  return fpCard(
+    F = FP_FOLDERS.concat((by.other || []).length ? [["other", "Other"]] : []),
+    may = "function" == typeof plCanIssue && plCanIssue();
+  return (may ? `<div class="fp-top-acts"><button type="button" class="fp-btn" data-fp-newrev>${fpSvg("plus", 18, 2.2)}<span>New Revision</span></button></div>` : "") + fpCard(
     "",
     F.map(([k, l]) => {
       const L = by[k] || [],
@@ -499,16 +532,42 @@ const fpGrid = (L) =>
 
 // ---- People -------------------------------------------------------------------------------------------------------------
 function fpPeopleHtml(p, u) {
-  const L = fpPeople(p);
+  const L = fpPeople(p),
+    mark = fpMayMark(u);
   if (!L.length) return fpCard("", fpEmpty("Nobody is on this job's crew yet"));
   return fpCard(
     `<span>People</span> ${fpCnt(L.length)}`,
     L.map((x) => {
       const me = x.id === u.id,
-        inner = `<span class="fc-av" aria-hidden="true" data-nocase>${fpE(String(x.name || "?").charAt(0).toUpperCase())}</span><span class="fp-mid"><span class="fp-rt"><span data-nocase>${fpE(x.name)}</span>${me ? " <span>(you)</span>" : ""}</span><span class="fp-rs">${fpE(fpRoleName(x))}</span></span>`;
+        lead = fpLeadOf(p, x),
+        inner = `<span class="fc-av" aria-hidden="true" data-nocase>${fpE(String(x.name || "?").charAt(0).toUpperCase())}</span><span class="fp-mid"><span class="fp-rt"><span data-nocase>${fpE(x.name)}</span>${me ? " <span>(you)</span>" : ""}</span><span class="fp-rs" data-fp-rolename>${fpE(fpRoleName(x, p))}</span></span>`;
+      // a PM or the owner marks a crew member lead plumber, lead electrician or assistant foreman on this job
+      if (mark && "crew" === x.role)
+        return `<div class="fp-row" data-fp-person="${fpE(x.id)}">${inner}<select class="fp-leadsel" data-fp-lead="${fpE(x.id)}" aria-label="Mark on this job: ${fpE(x.name)}">${[["", "Crew"]]
+          .concat(Object.entries(FP_LEAD))
+          .map(([k, l]) => `<option value="${k}"${k === lead ? " selected" : ""}>${l}</option>`)
+          .join("")}</select><button type="button" class="fa-ib" data-fp-chatwith="${fpE(x.id)}" aria-label="Message ${fpE(x.name)}">${fpSvg("chat", 20)}</button></div>`;
       return me ? `<div class="fp-row" data-fp-person="${fpE(x.id)}">${inner}</div>` : `<button type="button" class="fp-row" data-fp-person="${fpE(x.id)}" aria-label="Message ${fpE(x.name)}">${inner}<span class="fp-right fp-ic">${fpSvg("chat", 20)}</span></button>`;
     }).join(""),
   );
+}
+function fpLeadSet(uid, k) {
+  const p = fpJob(),
+    me = faMe(),
+    x = (DB.users || []).find((y) => y.id === uid);
+  if (!p || !x || !fpMayMark(me)) return void toast("A PM or the owner marks a lead");
+  const was = fpLeadOf(p, x);
+  k = FP_LEAD[k] ? k : "";
+  if (was === k) return;
+  p.leads = p.leads || {};
+  k ? (p.leads[uid] = k) : delete p.leads[uid];
+  try {
+    audit("team", p.id, "lead mark", was ? FP_LEAD[was] : "Crew", k ? FP_LEAD[k] : "Crew", `${x.name} on ${msgJobName(p)}`);
+  } catch (e) {}
+  save();
+  const pid = p.id;
+  render();
+  toast(k ? `${x.name} is ${FP_LEAD[k].toLowerCase()} on ${msgJobName(p)} and sees its schedule` : `${x.name} is crew on ${msgJobName(p)} again and does not see its schedule`, () => fpOpen(pid, "people"));
 }
 
 // ---- Schedule: List (6f) and Timeline (6g) -------------------------------------------------------------------------------
@@ -807,6 +866,322 @@ function fpNtCreate() {
   toast(say, () => ("function" == typeof crOpenTask ? crOpenTask(made) : null));
 }
 
+// ---- a changed plan (7, 7a, 7b): told, seen, confirmed, verified ---------------------------------------------------------
+let fpPlanCo = !1; // the PM's "possible change order" mark, until Verify writes it on the revision
+const fpVerified = (s) => !!(s && s.verify && s.verify.at);
+const fpChanges = (s) => {
+  const L = (s && s.impact && s.impact.changes) || [];
+  return L.length ? L : [String((s && s.changed) || "").trim()].filter(Boolean);
+};
+const fpAckOf = (s, uid) => plDB().acks.find((a) => "ack" === a.kind && a.sheetId === s.id && a.uid === uid) || null;
+const fpViewOf = (s, uid) => plDB().acks.find((a) => "view" === a.kind && a.sheetId === s.id && a.uid === uid) || null;
+const fpIsFieldU = (u) => !!u && ("function" == typeof msgIsField ? msgIsField(u) : ["foreman", "crew", "driver"].includes(u.role));
+const fpTime = (at) => (String(at || "").slice(0, 10) === today() ? fpClock(String(at).slice(11, 16)) : stampText(at));
+const fpRaise = (id) => (((DB.field || {}).raises) || []).find((r) => r.id === id) || null;
+const fpRaiseOpen = (r) => !!r && ["sent", "seen"].includes(r.status);
+// everyone on the job when the revision was posted (row.told); a revision from before this was built reads the job now
+function fpToldOf(p, s) {
+  return s.told || fpPeople(p).map((x) => ({ uid: x.id, name: x.name, role: x.role, lead: fpLeadOf(p, x) }));
+}
+// the changed sheets a person is shown on a job: posted today, or posted since this was built and still waiting on the
+// PM's verify, on this person's own confirm, or (for the PM and the owner) on the foreman's confirm for the site
+function fpPlanRows(p, u) {
+  if (!p || "function" != typeof plSheets) return [];
+  const td = today(),
+    me = u || faMe() || {},
+    boss = ["pm", "owner"].includes(me.role);
+  return plSheets(p.id, { current: !0 })
+    .filter((s) => s.issuedOn === td || (s.told && (!fpVerified(s) || (s.told.some((x) => x.uid === me.id) && fpIsFieldU(me) && !fpAckOf(s, me.id)) || (boss && plAckState(s).pending.some((n) => n.uid)))))
+    .sort((a, b) => String(a.number).localeCompare(String(b.number), void 0, { numeric: !0 }));
+}
+const fpPlanCount = (nCh, nSh) => `<span>${nCh}</span> <span>${1 === nCh ? "change" : "changes"}</span> <span>on</span> <span>${nSh}</span> <span>${1 === nSh ? "sheet" : "sheets"}</span>`;
+function fpPlanSheetRow(s) {
+  const n = fpChanges(s).length;
+  return `<button type="button" class="fp-row fp-sheet" data-fp-review data-fp-plansheet="${fpE(s.id)}"><span class="fp-num" data-nocase>${fpE(s.number)}</span><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(String(s.title || "").replace(/\s*\u2014\s*/g, ", "))}</span><span class="fp-rs"><span>Rev</span> <span data-nocase>${fpE(s.rev)}</span> · <span>${n}</span> <span>${1 === n ? "change" : "changes"}</span></span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
+}
+// the field flags a changed plan raised: the PM's hour, Stop and Wait, a question, a mismatch. The PM sees them all;
+// the owner sees what has reached him (past the hour, or copied to him)
+const fpIsPlanFlag = (r) => !!r && ("planverify" === r.type || "planstop" === r.type || !!r.planSheet);
+function fpPlanFlags(p, u) {
+  return (((DB.field || {}).raises) || []).filter((r) => r.projectId === p.id && fpIsPlanFlag(r) && ("pm" === u.role || r.escalated || (r.cc || []).includes("owner")));
+}
+function fpPlanState(p, s, u) {
+  const out = [],
+    nm = (x) => `<span data-nocase>${fpE(fpFirst(x))}</span>`,
+    tm = (x) => `<span data-nocase>${fpE(fpTime(x))}</span>`,
+    owner = "function" == typeof fPerson ? fPerson("owner") : null,
+    r = fpRaise(s.pmAsk);
+  out.push(`<span><span>Posted by</span> ${nm(s.issuedBy || s.issuer)}${s.issuedAt ? " " + tm(s.issuedAt) : ""}</span>`);
+  if (fpVerified(s)) {
+    const v = s.verify;
+    out.push(v.self ? `<span class="ok" data-fp-verified><span>Verified by</span> ${nm(v.by)} <span>on posting</span></span>` : `<span class="ok" data-fp-verified><span>Verified by</span> ${nm(v.by)} ${tm(v.at)}, <span>in</span> <span data-fp-mins>${v.mins}</span> <span>min</span></span>`);
+    v.co && out.push(`<span data-fp-co>Possible change order</span>`);
+  } else if (r && r.escalated) out.push(`<span class="bad" data-fp-unverified="owner"><span>Not verified yet</span> · <span>with</span> ${nm(owner ? owner.name : "the owner")} <span>since</span> ${tm(r.escalatedAt)}</span>`);
+  else if (r && fpRaiseOpen(r)) out.push(`<span data-fp-unverified="pm"><span>Not verified yet</span> · <span>goes to</span> ${nm(owner ? owner.name : "the owner")} <span>at</span> ${tm(appIso(new Date(new Date(r.at).getTime() + 36e5)))}</span>`);
+  else out.push(`<span data-fp-unverified><span>Not verified yet</span></span>`);
+  s.stop && out.push(`<span class="bad" data-fp-stopped><span>Work stopped by</span> ${nm(s.stop.by)} ${tm(s.stop.at)}</span>`);
+  plAckState(s)
+    .need.filter((n) => n.uid)
+    .forEach((n) => {
+      const a = fpAckOf(s, n.uid);
+      out.push(a ? `<span class="ok" data-fp-site="yes"><span>Confirmed for the site by</span> ${nm(n.name)} ${tm(a.at)}</span>` : `<span data-fp-site="no"><span>Waiting on</span> ${nm(n.name)} <span>to confirm for the site</span></span>`);
+    });
+  const Q = (s.asks || []).filter((a) => "stop" !== a.kind);
+  Q.forEach((a) => out.push(`<span data-fp-asked="${fpE(a.kind)}"><span>${"mismatch" === a.kind ? "Does not match the site, says" : "Question from"}</span> ${nm(a.name)} ${tm(a.at)}</span>`));
+  // what the PM and the owner need to decide: is that area being worked on today
+  if (["pm", "owner"].includes(u.role)) {
+    const W = ((s.impact && s.impact.tasks) || []).filter((t) => "in-progress" === t.status).map((t) => fpName(t));
+    W.length && out.push(`<span data-fp-underway><span>Work under way there today</span>: <span data-nocase>${fpE(W.join(", "))}</span></span>`);
+  }
+  return out.join("");
+}
+function fpPlanHtml(p, u) {
+  const P = fpPlanRows(p, u);
+  if (!P.length) return fpCard("", fpEmpty("No plan change is waiting on this job"));
+  const fm = "foreman" === u.role,
+    boss = ["pm", "owner"].includes(u.role),
+    nCh = P.reduce((a, s) => a + fpChanges(s).length, 0);
+  let n = 0;
+  const what = fpCard(
+    `<span>What Changed</span> · ${fpPlanCount(nCh, P.length)}`,
+    P.map(
+      (s) =>
+        fpPlanSheetRow(s) +
+        fpChanges(s)
+          .map((c) => `<button type="button" class="fp-ch-line" data-fp-plansheet="${fpE(s.id)}" data-fp-change><span class="fp-ch-n" aria-hidden="true">${++n}</span><span class="fp-mid" data-verbatim>${fpE(c)}</span></button>`)
+          .join("") +
+        `<div class="fp-st" data-fp-planstate="${fpE(s.id)}">${fpPlanState(p, s, u)}</div>`,
+    ).join(""),
+    " data-fp-what",
+  );
+  // who saw it: the field people who were told; a person has seen it once they opened a sheet or confirmed
+  const told = [];
+  P.forEach((s) => fpToldOf(p, s).forEach((x) => told.some((y) => y.uid === x.uid) || told.push(x)));
+  const F = told
+      .filter((x) => fpIsFieldU((DB.users || []).find((y) => y.id === x.uid) || x))
+      .map((x) => {
+        const acks = P.map((s) => fpAckOf(s, x.uid)),
+          all = acks.every(Boolean),
+          opened = P.some((s) => fpViewOf(s, x.uid)) || acks.some(Boolean);
+        return Object.assign({ st: all ? "confirmed" : opened ? "opened" : "no", at: all ? acks.map((a) => a.at).sort().pop() : "" }, x);
+      })
+      .sort((a, b) => (b.lead || "foreman" === b.role ? 1 : 0) - (a.lead || "foreman" === a.role ? 1 : 0)),
+    seen = F.filter((x) => "no" !== x.st).length,
+    names = fpMaySched(u, p) || boss,
+    who = fpCard(
+      `<span>Who Saw It</span> <span class="fp-n" data-fp-saw-n><span>${seen}</span> <span>of</span> <span>${F.length}</span></span>`,
+      names
+        ? F.map(
+            (x) =>
+              `<div class="fp-row" data-fp-saw="${fpE(x.uid)}" data-fp-sawstate="${x.st}"><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(x.name)}</span><span class="fp-rs">${fpE(String(FP_LEAD[x.lead] || ("undefined" != typeof ROLE_NAMES && ROLE_NAMES[x.role]) || x.role || "").toLowerCase())}</span></span><span class="fp-right${"no" === x.st ? " fp-rs bad" : ""}">${
+                "confirmed" === x.st ? `<span>Confirmed</span> <span data-nocase>${fpE(fpTime(x.at))}</span>` : "opened" === x.st ? "<span>Opened, not confirmed</span>" : "<span>Not yet</span>"
+              }</span></div>`,
+          ).join("")
+        : "",
+      " data-fp-who",
+    );
+  let acts = "";
+  if (boss) {
+    const unv = P.filter((s) => !fpVerified(s)).length,
+      co = P.some((s) => s.verify && s.verify.co);
+    acts = unv
+      ? `<div class="fp-pacts"><button type="button" class="fp-btn fp-wide" data-fp-planco aria-pressed="${fpPlanCo}">Possible Change Order</button><button type="button" class="fp-btn fp-primary fp-wide" data-fp-planverify data-fp-primary>Verify the Change</button></div>`
+      : co
+        ? `<div class="fp-pacts"><button type="button" class="fp-btn fp-wide" data-fp-planstartco>Start Change Order</button></div>`
+        : "";
+  } else if (fpIsFieldU(u)) {
+    const mine = P.map((s) => fpAckOf(s, u.id)),
+      done = mine.every(Boolean);
+    acts = `<div class="fp-pacts">${
+      done
+        ? `<div class="fp-st fp-wide" data-fp-mineack><span class="ok"><span>You confirmed</span> <span data-nocase>${fpE(fpTime(mine.map((a) => a.at).sort().pop()))}</span></span></div>`
+        : `<button type="button" class="fp-btn fp-primary fp-wide" data-fp-planack data-fp-primary>${fm ? "Confirm for the Site" : "I Saw the Change"}</button>`
+    }<button type="button" class="fp-btn" data-fp-planask="ask">Ask a Question</button><button type="button" class="fp-btn" data-fp-planask="mismatch">Does Not Match Site</button>${
+      fm ? `<button type="button" class="fp-btn" data-fp-planask="stop">Stop and Wait</button><button type="button" class="fp-btn" data-fp-callpm>Call PM</button>` : ""
+    }</div>`;
+  }
+  return what + who + acts;
+}
+const fpPlanBack = (pid) => () => (fpOpen(pid), fpGo("plan"));
+// each person's confirm is the register's own acknowledgment (plAck), one a person a revision; the foreman's is the one
+// the register asked for, so the area's hold lifts on it
+function fpPlanAck() {
+  const p = fpJob(),
+    u = faMe();
+  if (!p || !u || !fpIsFieldU(u)) return;
+  const L = fpPlanRows(p, u).filter((s) => !fpAckOf(s, u.id)),
+    fm = "foreman" === u.role;
+  if (!L.length) return;
+  L.forEach((s) => plAck(s.id, { how: fm ? "confirmed for the site in the field app" : "saw the change in the field app" }));
+  save();
+  const names = L.map((s) => plRev(s)).join(", "),
+    pm = tkJobPm(p);
+  render();
+  toast(fm ? `You confirmed ${names} for the site. ${pm ? fpFirst(pm.name) : "The PM"} can see it` : `You confirmed you saw ${names}. ${pm ? fpFirst(pm.name) : "The PM"} can see it`, fpPlanBack(p.id));
+}
+// the PM's verify (the owner's once it is past the hour): the time it took is written on the revision, the flag closes
+function fpPlanVerify() {
+  const p = fpJob(),
+    u = faMe();
+  if (!p || !u || !["pm", "owner"].includes(u.role)) return;
+  const L = fpPlanRows(p, u).filter((s) => !fpVerified(s));
+  if (!L.length) return;
+  const at = appNowIso(),
+    co = !!fpPlanCo;
+  let mins = 0;
+  L.forEach((s) => {
+    const m = Math.max(0, Math.round((new Date(at).getTime() - new Date(s.issuedAt || at).getTime()) / 6e4));
+    mins = Math.max(mins, m);
+    s.verify = { at: at, by: u.name || "", uid: u.id, mins: m, co: co };
+    const r = fpRaise(s.pmAsk);
+    fpRaiseOpen(r) && Object.assign(r, { status: "answered", answer: co ? "Verified. Possible change order" : "Verified", decision: "", answeredBy: u.name || "", answeredAt: at });
+    try {
+      audit("sheet", s.id, "verified", "", `${u.name} · ${plRev(s)}`, `${m} min${co ? "; possible change order" : ""}`);
+    } catch (e) {}
+  });
+  const names = L.map((s) => plRev(s)).join(", ");
+  log(`${u.name} verified ${names} in ${mins} min${co ? "; possible change order" : ""}`, "plans", u.name);
+  fpPlanCo = !1;
+  save();
+  render();
+  toast(`You verified ${names} in ${mins} min. The field can see it`, fpPlanBack(p.id));
+}
+// Ask a Question, Does Not Match Site, Stop and Wait: each is a field flag through fSend, named on the revision
+const FP_ASK = {
+  ask: { t: "Ask a Question", l: "Your Question", type: "rfi", need: "Say what your question is" },
+  mismatch: { t: "Does Not Match Site", l: "What Is Different", type: "extra", need: "Say what is different on site" },
+  stop: { t: "Stop and Wait", l: "Note to the PM", type: "planstop", need: "" },
+};
+function fpAskOpen(kind) {
+  const p = fpJob(),
+    u = faMe(),
+    P = p ? fpPlanRows(p, u) : [],
+    K = FP_ASK[kind];
+  if (!P.length || !K) return;
+  fpSheetKind = "plan:" + kind;
+  const pm = tkJobPm(p),
+    el = document.getElementById("fp-sheet") || Object.assign(document.createElement("div"), { id: "fp-sheet" });
+  el.className = "on";
+  el.innerHTML = `<div class="fa-scrim" data-fp-sheetx></div><div class="fa-sheet fp-sheet" role="dialog" aria-label="${K.t}"><div class="fa-grab" aria-hidden="true"></div><div class="fp-sh-t">${K.t}</div>${
+    "stop" !== kind && P.length > 1
+      ? `<label class="fp-field"><span>Sheet</span><select id="fp-ask-sheet">${P.map((s) => `<option value="${fpE(s.id)}">${fpE(plRev(s))}</option>`).join("")}</select></label>`
+      : `<div class="fp-rs" data-nocase>${fpE(("stop" === kind ? P : P.slice(0, 1)).map((s) => plRev(s)).join(", "))}</div>`
+  }<label class="fp-field"><span>${K.l}</span><textarea id="fp-note" rows="3"></textarea></label><button type="button" class="fp-btn fp-primary fp-wide" data-fp-asksend data-fp-primary>${pm ? `<span>Send to</span> <span data-nocase>${fpE(fpFirst(pm.name))}</span>` : "<span>Send</span>"}</button></div>`;
+  el.parentNode || document.body.appendChild(el);
+  document.body.classList.add("fa-over");
+}
+function fpAskSend() {
+  const p = fpJob(),
+    u = faMe(),
+    kind = String(fpSheetKind || "").replace(/^plan:/, ""),
+    K = FP_ASK[kind],
+    tx = document.getElementById("fp-note"),
+    note = tx ? tx.value.trim() : "",
+    P = p && u ? fpPlanRows(p, u) : [];
+  if (!K || !P.length || "function" != typeof fSend) return fpSheetClose();
+  if (K.need && !note) return toast(K.need), void (tx && tx.focus());
+  const pick = document.getElementById("fp-ask-sheet"),
+    L = "stop" === kind ? P : [P.find((s) => pick && s.id === pick.value) || P[0]],
+    names = L.map((s) => plRev(s)).join(", ");
+  (!S || S.id !== p.id) && setCurrent(p.id);
+  const tw = toast;
+  let r = null;
+  toast = () => {};
+  try {
+    r = fSend({ type: K.type, projectId: p.id, sheet: names, planSheet: L[0].id, title: `${"ask" === kind ? "Question on" : "mismatch" === kind ? "Does not match the site:" : "Work stopped:"} ${names}`, note: note });
+  } finally {
+    toast = tw;
+  }
+  if (!r) return fpSheetClose();
+  const at = appNowIso();
+  L.forEach((s) => {
+    (s.asks = s.asks || []).push({ kind: kind, raiseId: r.id, uid: u.id, name: u.name || "", at: at });
+    "stop" === kind && (s.stop = { by: u.name || "", uid: u.id, at: at, raiseId: r.id, note: note });
+    try {
+      audit("sheet", s.id, "stop" === kind ? "work stopped" : "mismatch" === kind ? "does not match the site" : "question", "", r.id, `${u.name}: ${note}`);
+    } catch (e) {}
+  });
+  save();
+  fpSheetClose();
+  const to = fPerson(r.to),
+    pm = fPerson("pm"),
+    who = [to && to.name, pm && pm.name].filter((x, i, A) => x && A.indexOf(x) === i).join(" and ") || "the PM";
+  render();
+  toast("stop" === kind ? `${who} was told work is stopped on ${names}` : "mismatch" === kind ? `Sent to ${who}: ${names} does not match the site` : `Question on ${names} sent to ${who}`, fpPlanBack(p.id));
+}
+function fpCallPm() {
+  const p = fpJob(),
+    pm = p && tkJobPm(p);
+  if (!pm) return void toast("No PM is on this job");
+  const ph = String(pm.phone || (fPerson("pm") || {}).phone || "").replace(/[^\d+]/g, "");
+  if (ph) return void (location.href = "tel:" + ph);
+  const T = msgDirectWith(pm.id, !0);
+  T && (save(), faOpenChat(T.key));
+  toast(`No phone number is on file for ${pm.name}. This is your chat`);
+}
+// a revision is posted (plIssue, the register's one write): everyone on the job is told at once (row.told). Posted by the
+// job's PM or the owner it is verified on posting; posted by anyone else the PM's hour starts (fpPlanArm).
+function fpPlanPosted(row) {
+  const p = plJob(row.projectId);
+  if (!p || row.told) return;
+  const at = row.issuedAt || appNowIso(),
+    u = faMe() || {},
+    pm = tkJobPm(p);
+  row.told = fpPeople(p).map((x) => ({ uid: x.id, name: x.name, role: x.role, lead: fpLeadOf(p, x), at: at }));
+  ("owner" === u.role || (pm && pm.id === u.id)) && (row.verify = { at: at, by: u.name || "", uid: u.id, mins: 0, co: !1, self: !0 });
+  fpPlanArm(row);
+}
+// the PM's hour: one open flag a job, naming every sheet that waits (the hour runs from the first). Only while the field
+// app is on: with the switch off the platform's flags are as they were.
+function fpPlanArm(row) {
+  if (!row || !row.told || fpVerified(row) || row.pmAsk || "function" != typeof fSend) return;
+  let on = !1;
+  try {
+    on = faOn();
+  } catch (e) {}
+  if (!on) return;
+  const R = ((DB.field || {}).raises) || [],
+    open = R.find((r) => "planverify" === r.type && r.projectId === row.projectId && fpRaiseOpen(r));
+  if (open) {
+    (open.sheets = open.sheets || []).push(row.id);
+    open.sheet = open.sheets.map((id) => plRow(id)).filter(Boolean).map((s) => plRev(s)).join(", ");
+    open.title = `Verify the plan change: ${open.sheet}`;
+    row.pmAsk = open.id;
+    return;
+  }
+  const tw = toast;
+  let r = null;
+  toast = () => {};
+  try {
+    r = fSend({ type: "planverify", projectId: row.projectId, sheet: plRev(row), sheets: [row.id], planSheet: row.id, title: `Verify the plan change: ${plRev(row)}`, note: row.changed || "", at: row.issuedAt || appNowIso(), by: row.issuedBy || row.issuer || "" });
+  } catch (e) {
+  } finally {
+    toast = tw;
+  }
+  r && (row.pmAsk = r.id);
+}
+// a revision posted where the field app was off (the office's desktop) starts its hour when the job is next opened here
+function fpPlanSweep(p) {
+  try {
+    const L = plSheets(p.id, { current: !0 }).filter((s) => s.told && !fpVerified(s) && !s.pmAsk);
+    L.forEach(fpPlanArm);
+    L.length && save();
+    "function" == typeof fTick && fTick();
+  } catch (e) {}
+}
+try {
+  if ("function" == typeof plIssue) {
+    const fpIssue0 = plIssue;
+    plIssue = function (o) {
+      const row = fpIssue0.apply(this, arguments);
+      try {
+        row && fpPlanPosted(row);
+      } catch (e) {}
+      return row;
+    };
+  }
+} catch (e) {}
+
 // ---- taps ------------------------------------------------------------------------------------------------------------------
 document.addEventListener("click", (e) => {
   const t = e.target && e.target.closest ? e.target : null;
@@ -815,6 +1190,7 @@ document.addEventListener("click", (e) => {
     let b;
     if ((b = t.closest("[data-fp-sheetx]"))) return e.preventDefault(), void fpSheetClose();
     if ((b = t.closest("[data-fp-send]"))) return e.preventDefault(), void fpReport();
+    if ((b = t.closest("[data-fp-asksend]"))) return e.preventDefault(), void fpAskSend();
     return;
   }
   if (!t.closest("#fa-page [data-fp-root]")) return;
@@ -823,10 +1199,20 @@ document.addEventListener("click", (e) => {
   let b;
   const p = fpJob();
   if ((b = t.closest("[data-fp-tab]"))) return e.preventDefault(), (fpTab = b.dataset.fpTab), render(), fpTop();
-  if ((b = t.closest("[data-fp-review]"))) {
+  // a changed page: the tap opens that page in the platform's viewer (which records that the person opened it)
+  if ((b = t.closest("[data-fp-plansheet]"))) return e.preventDefault(), void plOpen(b.dataset.fpPlansheet);
+  if ((b = t.closest("[data-fp-planack]"))) return e.preventDefault(), void fpPlanAck();
+  if ((b = t.closest("[data-fp-planverify]"))) return e.preventDefault(), void fpPlanVerify();
+  if ((b = t.closest("[data-fp-planco]"))) return e.preventDefault(), (fpPlanCo = !fpPlanCo), void render();
+  if ((b = t.closest("[data-fp-planstartco]"))) return e.preventDefault(), void (p && "function" == typeof newChangeOrderDialog && newChangeOrderDialog({ clientId: p.clientId, projectId: p.id }));
+  if ((b = t.closest("[data-fp-planask]"))) return e.preventDefault(), void fpAskOpen(b.dataset.fpPlanask);
+  if ((b = t.closest("[data-fp-callpm]"))) return e.preventDefault(), void fpCallPm();
+  if ((b = t.closest("[data-fp-planopen]"))) return e.preventDefault(), void ("plan" === fpSub ? 0 : fpGo("plan"));
+  if ((b = t.closest("[data-fp-newrev]"))) return e.preventDefault(), void (p && plIssueDialog({ projectId: p.id }));
+  if ((b = t.closest("[data-fp-chatwith]"))) {
     e.preventDefault();
-    const P = p ? fpPlanToday(p) : [];
-    return void (1 === P.length ? plOpen(P[0].id) : P.length ? fpGo("folder", { folder: fpFolderOfSheet(P[0]) }) : 0);
+    const T = msgDirectWith(b.dataset.fpChatwith, !0);
+    return void (T && (save(), faOpenChat(T.key)));
   }
   if ((b = t.closest("[data-fp-folder]"))) return e.preventDefault(), void fpGo("folder", { folder: b.dataset.fpFolder });
   if ((b = t.closest("[data-fp-sheet]"))) return e.preventDefault(), void plOpen(b.dataset.fpSheet);
@@ -868,6 +1254,7 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", (e) => {
   const f = e.target;
+  if (f && f.dataset && f.dataset.fpLead && f.closest("#fa-page [data-fp-root]")) return void fpLeadSet(f.dataset.fpLead, f.value);
   if (!f || !fpNt || !f.closest || !f.closest("#fa-page [data-fp-root]")) return;
   if ("fp-nt-who" === f.id) return void (fpNt.who = f.value);
   if ("fp-nt-due" === f.id && f.value) {
@@ -979,6 +1366,19 @@ div.fp-row{cursor:default}
 .fp-sh-t{font-size:18px;font-weight:700;color:var(--fa-ink)}
 .fp-sh-h{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--fa-ink2);padding-top:6px}
 .fp-sh-l{display:flex;flex-direction:column}
+#fp-plan{padding:12px;display:flex;flex-direction:column;gap:12px}
+.fp-plan{background:var(--fa-warn2);border-radius:14px;display:flex;flex-direction:column}
+.fp-plan .fp-row{padding:8px 14px;border-top:1px solid var(--fa-rule);width:auto}
+.fp-ch-line{display:flex;gap:10px;align-items:flex-start;width:100%;min-height:48px;padding:8px 0 8px 4px;border:0;border-top:1px dashed var(--fa-rule);background:none;color:var(--fa-ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.fp-ch-n{flex:none;width:24px;height:24px;border-radius:12px;background:var(--fa-warn2);color:var(--fa-warn);font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.fp-st{padding:8px 0 12px;font-size:13px;color:var(--fa-ink2);display:flex;flex-direction:column;gap:3px}
+.fp-st .bad{color:var(--fa-bad);font-weight:600}
+.fp-st .ok{color:var(--fa-ok);font-weight:600}
+.fp-pacts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fp-pacts .fp-btn{min-width:0;padding:0 8px;font-size:15px;text-align:center;line-height:1.15}
+.fp-pacts .fp-wide{grid-column:1 / -1}
+.fp-btn[aria-pressed="true"]{border-color:var(--fa-active);color:var(--fa-active);box-shadow:inset 0 0 0 1px var(--fa-active)}
+.fp-leadsel{flex:none;max-width:132px;min-height:44px;font:inherit;font-size:13px;color:var(--fa-ink);background:var(--fa-card);border:1px solid var(--fa-rule);border-radius:10px;padding:0 6px}
 `;
 function fpCss() {
   if (document.getElementById("fp-css")) return;
