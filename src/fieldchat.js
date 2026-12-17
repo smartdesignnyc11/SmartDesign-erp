@@ -62,6 +62,11 @@ const FC_IC = {
   remind: '<path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 004 0"/>',
   cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  note: '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h3.5"/>',
+  punch: '<path d="M4 6.5l1.6 1.6L8.4 5M4 12.5l1.6 1.6 2.8-3.1M4 18.5l1.6 1.6 2.8-3.1"/><path d="M11.5 7h8.5M11.5 13h8.5M11.5 19h8.5"/>',
+  rfi: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M10.4 12.2a1.9 1.9 0 113 1.5c-.7.5-1 .9-1 1.7M12.4 18.2v.1"/>',
+  bell: '<path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 004 0"/>',
+  mute: '<path d="M6 16.5V11a6 6 0 019.3-5M18 11v5.5l1.5 2H8.5"/><path d="M10 20.5a2.2 2.2 0 004 0M4 4l16 16"/>',
   chev: '<path d="M9 5l7 7-7 7"/>',
 };
 const fcSvg = (k, n, w) => `<svg viewBox="0 0 24 24" width="${n || 22}" height="${n || 22}" fill="none" stroke="currentColor" stroke-width="${w || 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FC_IC[k] || FA_IC[k] || ""}</svg>`;
@@ -282,6 +287,12 @@ function fcDecorate(list, T, u, st) {
     if (!m || m.system || row.classList.contains("sys")) return;
     row.querySelector(".fc-more") ||
       row.insertAdjacentHTML("beforeend", `<button type="button" class="fc-more" data-fc-more="${faEsc(mid)}" aria-label="Options for this message">${fcSvg("more", 20, 2)}</button>`);
+    const marks = fcMarksHtml(T, u, m);
+    if (marks) {
+      let bl = row.querySelector(".msg-below");
+      bl || ((row.querySelector(".msg-col") || row).insertAdjacentHTML("beforeend", `<div class="msg-below"></div>`), (bl = row.querySelector(".msg-below")));
+      bl && bl.insertAdjacentHTML("beforeend", marks);
+    }
     const s = st[mid],
       tm = row.querySelector(".msg-time");
     tm && s && !tm.querySelector(".fc-st") && tm.insertAdjacentHTML("afterbegin", `<span class="fc-st${"Waiting" === s ? " wait" : ""}" data-fc-st="${"Waiting" === s ? "waiting" : "sent"}">${faEsc(s)}</span><span class="fc-dot"> · </span>`);
@@ -323,7 +334,7 @@ function fcDrawPage(pg, u) {
   fcSeenIds = new Set(vis.map((m) => m.id));
   const st = fcStatusOf(T, u, vis),
     html = fcLinesHtml(T, u, vis),
-    sig = html + "|" + JSON.stringify(st),
+    sig = html + "|" + JSON.stringify(st) + "|" + vis.map((m) => fcMarksHtml(T, u, m)).join(""),
     list = document.getElementById("fc-list");
   if (list && sig !== fcLastHtml) {
     const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 80 || !fcLastHtml;
@@ -460,6 +471,11 @@ function fcActions(T, u, m) {
     L.push({ k: "remind", t: "Remind Me", ic: "remind", sub: R ? fmt(R.due) : "", subData: !!R, run: () => ((fcSheetStep = "remind"), fcSheetDraw()) });
     const ev = m.eventId ? fcEvent(m.eventId) : null;
     ev ? L.push({ k: "event", t: "Open Event", ic: "cal", run: () => fcEventOpen(ev.id) }) : L.push({ k: "event", t: "Calendar Event", ic: "cal", run: () => ((fcSheetStep = "event"), fcSheetDraw()) });
+    // Save to Job Notes names the job it goes to (mock-up 3); a message already saved opens its note
+    if (T.p) {
+      const saved = m.noteId && fcNotes(T.p).some((n) => n.id === m.noteId);
+      L.push({ k: "note", t: saved ? "Open Job Note" : "Save to Job Notes", ic: "note", sub: fcJobName(T), subData: !0, run: () => (saved ? fcNotesOpen(T.p.id, m.noteId) : (fcSheetClose(), fcNoteSave(key, mid))) });
+    }
     const C = fcCreateKinds(T, u);
     C.length && L.push({ k: "create", t: "Create", ic: "create", kinds: C });
     T.p && faMay("fraise") && L.push({ k: "flag", t: "Flag", ic: "flag", sub: "Safety, damage, delay", run: () => (fcSheetClose(), fcFlag(T)) });
@@ -473,13 +489,16 @@ function fcActions(T, u, m) {
   fcMayWhoRead(T, u, m) && L.push({ k: "read", t: "Who Read It", ic: "read", run: () => (fcSheetClose(), faPush(), (fcSub = "read"), (fcReadMid = mid), render()) });
   return L;
 }
-// what can be made from a message: only the kinds that exist and the person may make (RFI, report and punch list do
-// not exist as records yet)
+// what can be made from a message: only the kinds that exist and the person may make. An RFI and an RFQ are for the
+// coordinator, the PM, the foreman, the designer and the owner (Alan 12-16), and an RFI made here is a draft the PM
+// sends (fcMake). A punch-list item is the field's own list (DB.field.punch). Report is not built.
 function fcCreateKinds(T, u) {
   const out = [];
   if (!T.p) return out;
-  faMay("rfq") && "function" == typeof rfqStartFromLines && out.push({ k: "rfq", t: "RFQ", run: () => (fcSheetClose(), fcAtJob(T), rfqStartFromLines([], { pid: T.p.id })) });
+  fcMayRfx(u) && out.push({ k: "rfi", t: "RFI", run: () => fcMake("rfi") });
+  fcMayRfx(u) && faMay("rfq") && "function" == typeof rfqStartFromLines && out.push({ k: "rfq", t: "RFQ", run: () => (fcSheetClose(), fcAtJob(T), rfqStartFromLines([], { pid: T.p.id })) });
   !msgIsField(u) && faMay("cos") && T.p.clientId && "function" == typeof newChangeOrderDialog && out.push({ k: "co", t: "Change Order", run: () => (fcSheetClose(), fcAtJob(T), newChangeOrderDialog({ clientId: T.p.clientId, projectId: T.p.id })) });
+  out.push({ k: "punch", t: "Punch List", run: () => fcMake("punch") });
   return out;
 }
 const fcAtJob = (T) => T.pid && (!S || S.id !== T.pid) && "function" == typeof setCurrent && (setCurrent(T.pid), (msgKey = T.key));
@@ -799,6 +818,233 @@ function fcEventChip(m) {
     return "";
   }
 }
+// ---- Save to Job Notes, Create (RFI, Punch List) and Mute (lane FA-Chat, Alan's mock-up pages 2, 3 and 5b) ------------
+// Design gate (BACKLOG §1.16): no new store. A job note is a line in the job's own log (p.log, the record the job page
+// reads) with src "note" and the message it came from; an RFI is the job's issue record of type "rfi" (p.issues, the one
+// jobpage's New RFI writes), made here as a draft the PM sends; a punch-list item is a row in DB.field.punch (the Field
+// page's punch list); the PM's "send this" is a task in the one task list (crCreateTask); Mute is the person's own
+// setting on their user row (u.chatMute), like their language. Nothing here is posted in a client's conversation and
+// nothing reaches anyone outside the firm.
+const FC_RFX_ROLES = ["coord", "pm", "foreman", "designer", "owner"]; // Alan 12-16: "Chen, Jeanette, PM, foreman, designer"
+const FC_RFI_SEND = ["pm", "owner"]; // "they should go through a PM first"
+const FC_RFI_OWNERS = ["Architect / designer", "Engineer", "SmartDesigns", "Client", "Sub"]; // the platform's own values (jpRfiNew)
+const fcMayRfx = (u) => FC_RFX_ROLES.includes(fcRoleOf(u)),
+  fcMayRfiSend = (u) => FC_RFI_SEND.includes(fcRoleOf(u)),
+  fcJobOf = (pid) => (DB.projects || []).find((p) => p && p.id === pid) || null,
+  fcJobName = (T) => String((T && T.p && T.p.project && T.p.project.name) || (T && T.title) || ""),
+  fcWords = (m) => String((m && m.text) || "").replace(/^To [^:]{1,40}:\s*/, "").replace(/\s+/g, " ").trim(),
+  fcNotes = (p) => ((p && p.log) || []).filter((l) => l && "note" === l.src && l.id && l.note),
+  fcPhotosOf = (m) => (m.files || []).length + (m.cards || []).filter((c) => c && "photo" === c.kind && !(m.files || []).includes(c.fileId)).length;
+let fcNotesPid = "",
+  fcNoteId = "",
+  fcMadeKind = "",
+  fcMadePid = "",
+  fcMadeId = "";
+function fcNoteSave(key, mid) {
+  const u = msgMe(),
+    T = msgThread(key, u),
+    m = T && fcMsg(T, mid),
+    p = T && T.p;
+  if (!m || !p || msgIsClient(u) || !msgIn(T, u)) return;
+  if (m.noteId && fcNotes(p).some((n) => n.id === m.noteId)) return void fcNotesOpen(p.id, m.noteId);
+  const text = fcWords(m) || String(msgPreview(m, u) || ""),
+    n = {
+      id: uid("jn"),
+      t: nowStamp(),
+      ts: appNowIso(),
+      msg: `Note from ${m.by || "a message"} in ${T.title}${m.t ? " (" + m.t + ")" : ""}: "${text.slice(0, 600)}"`,
+      src: "note",
+      by: u.name || "",
+      note: { from: m.by || "", fromUid: m.fromUid || "", at: msgWhen(m) || "", said: m.t || "", text: text.slice(0, 2e3), files: (m.files || []).slice(), cards: (m.cards || []).filter((c) => c && "photo" === c.kind).map((c) => ({ kind: "photo", id: c.id || "", fileId: c.fileId || "" })), photos: fcPhotosOf(m) },
+      chat: { key: T.key, id: m.id },
+    };
+  (p.log = p.log || []).unshift(n);
+  m.noteId = n.id;
+  try {
+    audit("chat", m.id, "message-to-job-note", "", n.id, `${u.name || "Someone"} saved ${m.by || "a"} message to the notes of ${fcJobName(T)}`);
+  } catch (e) {}
+  save(), render();
+  toast(`Saved to Job Notes on ${fcJobName(T)}`, () => fcNotesOpen(p.id, n.id));
+}
+function fcNotesOpen(pid, nid) {
+  if (!fcJobOf(pid)) return void toast("That job is no longer here");
+  (fcNotesPid = pid), (fcNoteId = nid || ""), (fcSheetStep = "notes");
+  fcSheetDraw();
+}
+function fcNotesHtml(u) {
+  const p = fcJobOf(fcNotesPid),
+    L = p && !msgIsClient(u) ? fcNotes(p) : [];
+  return `<div class="fc-sh-t">Job Notes</div><div class="fc-sh-s" data-nocase>${faEsc((p && p.project && p.project.name) || "")}</div><div class="fc-sh-l fc-notes">${
+    L.map((n) => {
+      const k = +n.note.photos || 0;
+      return `<div class="fc-note${n.id === fcNoteId ? " on" : ""}" data-fc-note="${faEsc(n.id)}"><span class="fc-note-h"><b data-nocase>${faEsc(msgFirst(n.note.from) || "Someone")}</b><span data-nocase>${faEsc(n.note.said || n.t || "")}</span></span><span data-verbatim>${faEsc(n.note.text)}</span>${
+        k ? `<span class="fc-note-p">${fcSvg("camera", 16)}<span>${k} ${1 === k ? "photo" : "photos"}</span></span>` : ""
+      }<span class="fc-note-by"><span>Saved by</span> <span data-nocase>${faEsc(n.by || "")}</span></span></div>`;
+    }).join("") || `<div class="fa-empty">No notes on this job yet.</div>`
+  }</div><button type="button" class="fc-sb fc-sb-x" data-fc-sheetx>Close</button>`;
+}
+// Create, from the message on the sheet: one record of each kind a message, opened again if it is already made
+function fcMake(kind) {
+  const u = msgMe(),
+    T = fcT(u),
+    m = fcMsg(T, fcSheetMid),
+    p = T && T.p;
+  fcSheetClose();
+  if (!m || !p || msgIsClient(u) || !msgIn(T, u)) return;
+  const made = (m.made = m.made || {});
+  if (made[kind]) return void fcMadeOpen(kind, p.id, made[kind]);
+  const text = fcWords(m),
+    title = ("function" == typeof clipWords ? clipWords(text, 120) : text.slice(0, 120)) || `${m.by || "A"} message`,
+    from = `From ${m.by || "a"} message in ${T.title}${m.t ? ", " + m.t : ""}: "${text.slice(0, 400)}"`,
+    chat = { key: T.key, id: m.id };
+  if ("rfi" === kind) {
+    if (!fcMayRfx(u)) return void toast("An RFI is made by the foreman, the coordinator, the designer or the PM");
+    let pm = null;
+    try {
+      pm = tkJobPm(p);
+    } catch (e) {}
+    const mine = fcMayRfiSend(u),
+      i = { id: uid("is"), title: title, type: "rfi", status: "draft", owner: FC_RFI_OWNERS[0], taskId: "", due: "function" == typeof addWork ? addWork(today(), 2) : "", notes: from, commId: "", by: u.name || "", at: appNowIso(), scope: null, chat: chat, draft: { by: u.id, pm: (pm && pm.id) || "", taskId: "" } };
+    (p.issues = p.issues || []).push(i);
+    made.rfi = i.id;
+    // it lands with the PM: a task on the PM's own list, from the message (nobody is told outside the firm)
+    if (!mine && pm && "function" == typeof crCreateTask) {
+      try {
+        const tk = crCreateTask({ title: `Send RFI: ${title}`.slice(0, 140), for: "p:" + p.id, assignee: pm.name, due: today(), notes: `${u.name || "Someone"} drafted this RFI in the field. Review it and send it. ${from}`, source: { label: `${m.by || "a"}'s message in ${T.title}`, chat: chat } });
+        tk && (i.draft.taskId = tk.id);
+      } catch (e) {
+        console.warn("rfi draft task", e);
+      }
+    }
+    try {
+      audit("issue", i.id, "rfi-drafted", null, { title: title, by: u.name || "", pm: (pm && pm.name) || "" });
+    } catch (e) {}
+    save(), render();
+    if (mine) return fcMadeOpen("rfi", p.id, i.id), void toast(`RFI draft made: ${title}`, () => fcMadeOpen("rfi", p.id, i.id));
+    return void toast(pm ? `RFI draft made. It is with ${msgFirst(pm.name)} to send` : "RFI draft made. A PM sends it", () => fcMadeOpen("rfi", p.id, i.id));
+  }
+  if ("punch" === kind) {
+    DB.field = DB.field || {};
+    const x = { id: uid("fp"), projectId: p.id, room: "", item: title, assignee: "", status: "open", by: u.name || "", at: appNowIso(), photos: [], note: from, chat: chat };
+    (DB.field.punch = DB.field.punch || []).push(x);
+    made.punch = x.id;
+    try {
+      audit("punch", x.id, "punch-from-message", "", title, `${u.name || "Someone"} put it on the punch list of ${fcJobName(T)}`);
+    } catch (e) {}
+    save(), render();
+    return void toast(`On the punch list: ${title}`, () => fcMadeOpen("punch", p.id, x.id));
+  }
+}
+const fcMadeRec = (kind, pid, id) => {
+  const p = fcJobOf(pid);
+  return !p ? null : "rfi" === kind ? (p.issues || []).find((i) => i.id === id && "rfi" === i.type) || null : "punch" === kind ? ((DB.field && DB.field.punch) || []).find((x) => x.id === id && x.projectId === pid) || null : null;
+};
+function fcMadeOpen(kind, pid, id) {
+  if (!fcMadeRec(kind, pid, id)) return void toast("That record is no longer here");
+  (fcMadeKind = kind), (fcMadePid = pid), (fcMadeId = id), (fcSheetStep = "made");
+  fcSheetDraw();
+}
+function fcMadeHtml(u) {
+  const p = fcJobOf(fcMadePid),
+    r = fcMadeRec(fcMadeKind, fcMadePid, fcMadeId);
+  if (!p || !r || msgIsClient(u)) return `<div class="fa-empty">That record is no longer here.</div>`;
+  const job = `<div class="fc-sh-s" data-nocase>${faEsc((p.project && p.project.name) || "")}</div>`,
+    row = (k, val, raw) => (val ? `<div class="fc-evr"><span class="fc-fl w">${k}</span><span class="fc-evv"${raw ? "" : " data-nocase"}>${val}</span></div>` : ""),
+    close = `<button type="button" class="fc-sb fc-sb-x" data-fc-sheetx>Close</button>`;
+  if ("punch" === fcMadeKind)
+    return `<div class="fc-sh-t">Punch List Item</div>${job}<div class="fc-ev">${row("Item", `<span data-verbatim>${faEsc(r.item)}</span>`)}${row("Status", { open: "Open", done: "Done", verified: "Verified" }[r.status] || "Open", !0)}${row("Added By", faEsc(r.by || ""))}</div>${close}`;
+  const draft = "draft" === r.status,
+    pm = r.draft && r.draft.pm ? msgUser(r.draft.pm) : null;
+  if (draft && fcMayRfiSend(u)) {
+    const f = (id, label, input) => `<label class="fc-f" for="${id}"><span class="fc-fl">${label}</span>${input}</label>`;
+    return `<div class="fc-sh-t">RFI Draft</div>${job}<div class="fc-ev">
+${f("fc-rfi-q", "Question", `<textarea id="fc-rfi-q" rows="3" maxlength="160">${faEsc(r.title)}</textarea>`)}
+${f("fc-rfi-owner", "Who Owes the Answer", `<select id="fc-rfi-owner" data-nocase>${FC_RFI_OWNERS.map((o) => `<option value="${faEsc(o)}"${o === r.owner ? " selected" : ""} data-nocase>${faEsc(o)}</option>`).join("")}</select>`)}
+${f("fc-rfi-due", "Answer Needed By", `<input type="date" id="fc-rfi-due" min="${faEsc(today())}" value="${faEsc(r.due || "")}">`)}
+${row("Drafted By", faEsc(r.by || ""))}</div><button type="button" class="fc-primary fc-wide" data-fc-rfisend="${faEsc(r.id)}">Send RFI</button>${close}`;
+  }
+  const status = draft ? `<span>With</span> <span data-nocase>${faEsc(pm ? msgFirst(pm.name) : "a PM")}</span> <span>to send</span>` : "answered" === r.status ? "Answered" : `<span>Sent by</span> <span data-nocase>${faEsc(msgFirst(r.sentBy || r.by || ""))}</span>`;
+  return `<div class="fc-sh-t">${draft ? "RFI Draft" : "RFI"}</div>${job}<div class="fc-ev">${row("Question", `<span data-verbatim>${faEsc(r.title)}</span>`)}${row("Status", status, !0)}${draft ? "" : row("Waiting On", faEsc(r.owner || ""))}${!draft && r.due ? row("Answer By", faEsc(fmt(r.due))) : ""}${row("Drafted By", faEsc(r.by || ""))}${r.answer ? row("Answer", `<span data-verbatim>${faEsc(r.answer)}</span>`) : ""}</div>${close}`;
+}
+// the PM's tap: the draft becomes the job's open RFI, with who owes the answer and by when (what jpRfiNew records)
+function fcRfiSend(id) {
+  const u = msgMe(),
+    p = fcJobOf(fcMadePid),
+    i = p && (p.issues || []).find((x) => x.id === id && "rfi" === x.type);
+  if (!i || "draft" !== i.status) return fcSheetClose();
+  if (!fcMayRfiSend(u)) return void toast("A PM sends an RFI");
+  const v = (k) => String((document.getElementById(k) || {}).value || "").trim(),
+    q = v("fc-rfi-q").replace(/\s+/g, " "),
+    owner = FC_RFI_OWNERS.includes(v("fc-rfi-owner")) ? v("fc-rfi-owner") : i.owner,
+    due = v("fc-rfi-due");
+  if (!q) return toast("Write the question"), void document.getElementById("fc-rfi-q")?.focus();
+  if (due && due < today()) return void toast("Pick a day from today on");
+  (i.title = q.slice(0, 160)), (i.owner = owner), (i.due = due), (i.status = "open"), (i.sentBy = u.name || ""), (i.sentAt = appNowIso());
+  const tk = i.draft && i.draft.taskId ? (p.actions || []).find((a) => a.id === i.draft.taskId) : null;
+  tk && "done" !== tk.status && ((tk.status = "done"), (tk.completedAt = today()));
+  try {
+    "function" == typeof withProject && withProject(p, () => log(`RFI: ${i.title} → ${owner}${due ? ", answer by " + fmt(due) : ""}`, "manual", u.name || ""));
+    audit("issue", i.id, "rfi-sent", "draft", "open", `${u.name || "Someone"} sent the RFI ${i.by ? i.by + " drafted" : ""}: ${i.title}; ${owner}${due ? ", by " + due : ""}`);
+  } catch (e) {}
+  fcSheetClose();
+  save(), render();
+  toast(`RFI sent: ${i.title}`, () => fcMadeOpen("rfi", p.id, i.id));
+}
+// the chips on a line that became a note, an RFI or a punch-list item: the firm's people only
+function fcMarksHtml(T, u, m) {
+  if (!T || !T.p || !m || msgIsClient(u) || !(m.noteId || m.made)) return "";
+  const pid = faEsc(T.p.id),
+    chip = (attr, ic, label) => `<button type="button" class="msg-mk on" ${attr}>${fcSvg(ic, 16)}<span>${label}</span></button>`;
+  let h = "";
+  m.noteId && fcNotes(T.p).some((n) => n.id === m.noteId) && (h += chip(`data-fc-noteopen="${pid}|${faEsc(m.noteId)}"`, "note", "Job Note"));
+  const M = m.made || {},
+    r = M.rfi ? fcMadeRec("rfi", T.p.id, M.rfi) : null;
+  r && (h += chip(`data-fc-made="rfi|${pid}|${faEsc(r.id)}"`, "rfi", "draft" === r.status ? "RFI Draft" : "answered" === r.status ? "RFI Answered" : "RFI Sent"));
+  M.punch && fcMadeRec("punch", T.p.id, M.punch) && (h += chip(`data-fc-made="punch|${pid}|${faEsc(M.punch)}"`, "punch", "Punch List"));
+  return h;
+}
+// ---- Mute (mock-up 5b's Info): a muted chat raises no unread count for an ordinary line; a line that tags the person
+// still does (Alan 12-17: "a tag notifies even when the chat is muted"). The field app only: with the switch off the
+// platform counts as it always did.
+const fcMuted = (T, u) => !!(T && u && u.chatMute && u.chatMute[T.key]);
+function fcMuteToggle() {
+  const u = msgMe(),
+    T = fcT(u);
+  if (!T || !u || !u.id || !msgIn(T, u)) return;
+  const on = !fcMuted(T, u);
+  u.chatMute = u.chatMute || {};
+  on ? (u.chatMute[T.key] = appNowIso()) : delete u.chatMute[T.key];
+  try {
+    audit("chat", T.key, on ? "muted" : "unmuted", "", "", `${u.name || "Someone"} ${on ? "muted" : "unmuted"} ${T.title}`);
+  } catch (e) {}
+  save(), render();
+  toast(on ? `Muted ${T.title}. A tag still reaches you` : `Unmuted ${T.title}`, () => fcOpen(T.key, "info"));
+}
+{
+  const base = msgUnread;
+  msgUnread = function (T, u) {
+    const r = base.apply(this, arguments);
+    try {
+      if (r && r.n && faOn() && fcMuted(T, u || msgMe())) return { n: r.at, at: r.at, muted: !0, quiet: r.n - r.at };
+    } catch (e) {}
+    return r;
+  };
+}
+// Home's row for a muted chat carries a small mark beside its time
+{
+  const base = faHomeHtml;
+  faHomeHtml = function (u) {
+    let h = base.apply(this, arguments);
+    try {
+      Object.keys((u && u.chatMute) || {}).forEach((key) => {
+        const at = h.indexOf(`data-fa-thread="${faEsc(key)}"`),
+          tm = at < 0 ? -1 : h.indexOf('<span class="fa-tm">', at);
+        tm > -1 && (h = h.slice(0, tm) + `<span class="fc-mute" role="img" aria-label="Muted" data-fc-muted="${faEsc(key)}">${fcSvg("mute", 16, 2)}</span>` + h.slice(tm));
+      });
+    } catch (e) {}
+    return h;
+  };
+}
 function fcSheetHtml(T, u, m) {
   const head = `<div class="fa-grab" aria-hidden="true"></div>`,
     quote = `<div class="fc-sq"><b data-nocase>${faEsc(msgMine(m, u) ? "You" : msgFirst(m.by) || "Someone")}</b><span data-verbatim>${faEsc(String(msgPreview(m, u) || "").slice(0, 140))}</span></div>`;
@@ -831,6 +1077,8 @@ function fcSheetHtml(T, u, m) {
   }
   if ("event" === fcSheetStep) return `${head}${fcEventFormHtml(T, u, m)}`;
   if ("evopen" === fcSheetStep) return `${head}${fcEventViewHtml(u)}`;
+  if ("notes" === fcSheetStep) return `${head}${fcNotesHtml(u)}`;
+  if ("made" === fcSheetStep) return `${head}${fcMadeHtml(u)}`;
   const L = fcActions(T, u, m);
   return `${head}${quote}<div class="fc-sh-l">${L.map((a) =>
     a.kinds
@@ -849,8 +1097,9 @@ function fcSheetOpen(mid) {
 function fcSheetDraw() {
   const u = msgMe(),
     T = fcT(u),
-    m = "evopen" === fcSheetStep ? { id: "", by: "", text: "" } : fcMsg(T, fcSheetMid);
-  if (!m || (!T && "evopen" !== fcSheetStep)) return fcSheetClose();
+    free = ["evopen", "notes", "made"].includes(fcSheetStep), // a step that shows a record, not a message
+    m = free ? { id: "", by: "", text: "" } : fcMsg(T, fcSheetMid);
+  if (!m || (!T && !free)) return fcSheetClose();
   let el = document.getElementById("fc-sheet");
   el || ((el = document.createElement("div")), (el.id = "fc-sheet"), document.body.appendChild(el));
   el.className = "on";
@@ -925,6 +1174,14 @@ function fcInfoHtml(T, u) {
   T.p && faMay("plans") && rows.push(`<button type="button" class="fc-ir" data-fc-plans="${faEsc(T.p.id)}">${fcSvg("plans")}<span class="fc-irt">Current Plans</span><span class="fa-chev">${fcSvg("chev", 18, 2)}</span></button>`);
   T.p && faMay("files") && rows.push(`<button type="button" class="fc-ir" data-fc-files="${faEsc(T.p.id)}">${fcSvg("files")}<span class="fc-irt">Job Files</span><span class="fa-chev">${fcSvg("chev", 18, 2)}</span></button>`);
   "job" === T.kind && T.p && "function" == typeof msgMayAssign && msgMayAssign(u) && rows.push(`<button type="button" class="fc-ir" data-fc-crew="${faEsc(T.p.id)}">${fcSvg("people")}<span class="fc-irt">Change Crew</span><span class="fa-chev">${fcSvg("chev", 18, 2)}</span></button>`);
+  if (T.p && !msgIsClient(u)) {
+    const nn = fcNotes(T.p).length;
+    rows.push(`<button type="button" class="fc-ir" data-fc-notes="${faEsc(T.p.id)}">${fcSvg("note")}<span class="fc-irt">Job Notes</span>${nn ? `<span class="fc-irn" data-nocase>${nn}</span>` : ""}<span class="fa-chev">${fcSvg("chev", 18, 2)}</span></button>`);
+  }
+  if (msgIn(T, u)) {
+    const mu = fcMuted(T, u);
+    rows.push(`<button type="button" class="fc-ir" data-fc-mute aria-pressed="${mu}">${fcSvg(mu ? "bell" : "mute")}<span class="fc-irt">${mu ? "Unmute Chat" : "Mute Chat"}</span>${mu ? `<span class="fc-irn">Muted</span>` : ""}</button>`);
+  }
   return `<div class="fc-ih"><b data-nocase>${faEsc(T.title)}</b>${kind ? `<span>${faEsc(kind)}</span>` : ""}</div><div class="fc-card"><div class="fc-ch"><span>People</span><span class="fc-dot"> · </span><span>${P.length}</span></div>${P.map(
     (x) => `<div class="fc-rr"><span class="fc-av" aria-hidden="true" data-nocase>${faEsc(fcIni(x.name))}</span><span class="fc-rn"><span data-nocase>${faEsc(x.name)}</span>${x.id === u.id ? " <span>(you)</span>" : ""}</span><span class="fc-rt">${faEsc(fcRoleName(x))}</span></div>`,
   ).join("")}</div>${rows.length ? `<div class="fc-card fc-irs">${rows.join("")}</div>` : ""}`;
@@ -1011,6 +1268,11 @@ document.addEventListener("click", (e) => {
   if ((b = t.closest("[data-fc-evsave]"))) return e.preventDefault(), void fcEventSave();
   if ((b = t.closest("[data-fc-evcancel]"))) return e.preventDefault(), void fcEventCancel(b.dataset.fcEvcancel);
   if ((b = t.closest("[data-fc-evopen]"))) return e.preventDefault(), void fcEventOpen(b.dataset.fcEvopen);
+  if ((b = t.closest("[data-fc-mute]"))) return e.preventDefault(), void fcMuteToggle();
+  if ((b = t.closest("[data-fc-notes]"))) return e.preventDefault(), void fcNotesOpen(b.dataset.fcNotes, "");
+  if ((b = t.closest("[data-fc-noteopen]"))) return e.preventDefault(), void fcNotesOpen(...b.dataset.fcNoteopen.split("|"));
+  if ((b = t.closest("[data-fc-made]"))) return e.preventDefault(), void fcMadeOpen(...b.dataset.fcMade.split("|"));
+  if ((b = t.closest("[data-fc-rfisend]"))) return e.preventDefault(), void fcRfiSend(b.dataset.fcRfisend);
   // Current Plans opens the project page's Documents (src/fieldproject.js) when it is in the build
   if ((b = t.closest("[data-fc-plans]"))) return e.preventDefault(), fcAtJob(fcT() || {}), void ("function" == typeof fpOpen ? fpOpen(b.dataset.fcPlans, "docs") : faOpenView("plans", "Current Plans"));
   if ((b = t.closest("[data-fc-files]"))) return e.preventDefault(), fcAtJob(fcT() || {}), void faOpenView("files", "Job Files");
@@ -1217,6 +1479,17 @@ body.fa-on.fa-chat #fa-page > section{background:var(--fa-ground)}
 .fc-ir:last-child{border-bottom:0}
 .fc-ir svg{color:var(--fa-ink2);flex:none}
 .fc-irt{flex:1}
+.fc-irn{font-size:14px;color:var(--fa-ink2);flex:none}
+.fc-mute{display:inline-flex;align-items:center;color:var(--fa-ink3);flex:none;margin:0 6px 0 4px}
+.fc-notes{max-height:52vh;overflow-y:auto;gap:8px}
+.fc-note{display:flex;flex-direction:column;gap:4px;border:1px solid var(--fa-rule);border-radius:12px;background:var(--fa-card);padding:10px 12px;min-width:0;overflow-wrap:anywhere;font-size:15px;color:var(--fa-ink)}
+.fc-note.on{border-color:var(--fa-active)}
+.fc-note-h{display:flex;gap:8px;align-items:baseline;justify-content:space-between;font-size:13px;color:var(--fa-ink2)}
+.fc-note-h b{color:var(--fa-ink);font-size:14px}
+.fc-note-p{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--fa-ink2)}
+.fc-note-by{font-size:12px;color:var(--fa-ink3)}
+.fc-f textarea,.fc-f select{min-height:44px;width:100%;box-sizing:border-box;border:1px solid var(--fa-rule);border-radius:10px;background:var(--fa-card);color:var(--fa-ink);font:inherit;font-size:16px;padding:8px 10px}
+.fc-evr .fc-fl.w{width:92px}
 `;
 function fcCss() {
   if (document.getElementById("fc-css")) return;
