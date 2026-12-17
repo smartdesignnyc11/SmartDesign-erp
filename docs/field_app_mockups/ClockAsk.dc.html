@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The app asks, it does not decide</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #1B1F27; font-family: Inter, system-ui, sans-serif; color: #171C28; display: flex; flex-direction: column; overflow: hidden; padding: 28px 14px; gap: 12px">
+<div style="font-size: 13px; font-weight: 600; color: #C9CED6; padding: 0 4px">1:00 PM</div>
+<div style="background: #FFFFFF; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #17613A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></svg></div><div style="flex: 1; font-size: 13px; font-weight: 600; color: #3F4756">Clock</div><div style="font-size: 12px; color: #5B6373">now</div></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><div style="font-size: 17px; font-weight: 700">Lunch, 30 min</div><div style="font-size: 16px; color: #171C28">Still on lunch?</div></div>
+<div style="display: flex; gap: 8px"><button style="flex: 1; height: 48px; border-radius: 12px; border: 1px solid #C9CED6; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 600; padding: 0">Clock In</button><button style="flex: 1; height: 48px; border-radius: 12px; border: 1px solid #C9CED6; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 600; padding: 0">Still on Lunch</button></div>
+</div>
+<div style="height: 8px"></div>
+<div style="font-size: 13px; font-weight: 600; color: #C9CED6; padding: 0 4px">10:20 AM</div>
+<div style="background: #FFFFFF; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #17613A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></svg></div><div style="flex: 1; font-size: 13px; font-weight: 600; color: #3F4756">Clock</div><div style="font-size: 12px; color: #5B6373">now</div></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><div style="font-size: 17px; font-weight: 700">Break, 15 min</div><div style="font-size: 16px; color: #171C28">Still on break?</div></div>
+<div style="display: flex; gap: 8px"><button style="flex: 1; height: 48px; border-radius: 12px; border: 1px solid #C9CED6; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 600; padding: 0">Clock In</button><button style="flex: 1; height: 48px; border-radius: 12px; border: 1px solid #C9CED6; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 600; padding: 0">Still on Break</button></div>
+</div>
+<div style="height: 8px"></div>
+<div style="font-size: 13px; font-weight: 600; color: #C9CED6; padding: 0 4px">4:30 PM</div>
+<div style="background: #FFFFFF; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #17613A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></svg></div><div style="flex: 1; font-size: 13px; font-weight: 600; color: #3F4756">Clock</div><div style="font-size: 12px; color: #5B6373">now</div></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><div style="font-size: 17px; font-weight: 700">Site closed</div><div style="font-size: 16px; color: #171C28">Done for the day?</div></div>
+<div style="display: flex; gap: 8px"><button style="flex: 1; height: 48px; border-radius: 12px; border: 1px solid #C9CED6; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 600; padding: 0">Done for the Day</button><button style="flex: 1; height: 48px; border-radius: 12px; border: 1px solid #C9CED6; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 600; padding: 0">Still Working</button></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
