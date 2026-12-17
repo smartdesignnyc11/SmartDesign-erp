@@ -15318,8 +15318,10 @@ function seedCrew() {
       active: !0,
     },
   ];
+  // the site point and the lot's radius in metres (the line that clocks out is the lot plus 75 feet, tkgLineM); the
+  // demo's other jobs get theirs once they are seeded (tkDemoGeo, src/fieldclock.js). Invented demo coordinates.
   const p = DB.projects.find((x) => "p121" === x.id);
-  p && (p.project.geo = { lat: 40.6907, lng: -73.9929, radius: 250 });
+  p && (p.project.geo = { lat: 40.6907, lng: -73.9929, lot: 15 });
   const mk = (id, em, date, tin, tout, brk, proj, code, ok, note) => {
     const e = {
       id: id,
@@ -15468,21 +15470,15 @@ function timeHoursOf(list, now) {
   });
   return r2(h);
 }
-// A person's paid hours for a day: the clock (timeHoursOf, breaks out, overlaps once) less lunch by the firm's lunch
-// setting (siteHours().lunch) when the day is long enough to carry one (6 h, as timeCloseOut gives a closed punch its
-// break) and the lunch was not already off the clock (a break on a punch, or time between punches). The 8 h 15 question
-// and every day-length check read this (the third walk, 11-17: a 7:00 to 3:30 day read "8.50 h on the clock, past
-// 8 h 15" with lunch counted, and Still Working was asked at 3:20 PM).
+// A person's paid hours for a day: the clock (timeHoursOf, unpaid pauses out, overlaps once). Lunch is never taken off
+// by itself (Alan, 12-17): unpaid time is what the person punched (Clock Out, Lunch), and a long day with no lunch
+// punched is a question to the foreman at approval (timeFlags), not a deduction. An open pause (lunch or a break still
+// running) counts as punched up to `now` (tkPauseUnpaidMin, src/fieldclock.js).
 function timePaidDayH(list, now, p) {
-  const h = timeHoursOf(list, now);
-  if (h < 6) return h;
-  const L = (list || []).filter((t) => t && t.in && !t.forDate && !/^(void|rejected)$/.test(String(t.status || "")) && (t.out ? hoursOf(t) > 0 : !!now && String(now) > String(t.in)));
-  if (!L.length) return h;
-  const a = Math.min(...L.map((t) => new Date(t.in).getTime())),
-    b = Math.max(...L.map((t) => new Date(t.out || now).getTime())),
-    off = Math.max(0, (b - a) / 36e5 - h),
-    lunch = (+siteHours(p || (L[0] && DB.projects.find((x) => x.id === L[0].projectId))).lunch || 0) / 60;
-  return r2(h - Math.max(0, lunch - off));
+  const h = timeHoursOf(list, now),
+    open = (list || []).filter((t) => t && t.in && !t.out && !!now && String(now) > String(t.in));
+  const pause = open.reduce((a, t) => a + ("function" == typeof tkPauseUnpaidMin ? tkPauseUnpaidMin(t, now) : 0), 0);
+  return r2(Math.max(0, h - pause / 60));
 }
 function distM(a, b) {
   if (!a || !b) return null;
@@ -15508,22 +15504,15 @@ function timeFlags(e) {
   const f = [],
     h = hoursClock(e),
     p = DB.projects.find((x) => x.id === e.projectId),
-    rad = p?.project.geo?.radius || 250,
+    rad = "function" == typeof tkgLineM ? tkgLineM(p) : 38,
+    farOf = (g) => null != g?.dist && g.dist - (+g.acc || 0) > rad,
     sh = siteHours(p || S),
     dayH = siteDayHours(p || S);
   // late, short and long are measured against the expected day (siteDayHours), not the window: a start is late only
   // when it leaves too little of the window for a full day (latest start = window end less the day and lunch, with
   // 30 minutes' grace); a day is short only when it is more than an hour short of the expected day
-  const latest = hmToMin(sh.end) - Math.round(dayH * 60) - (+sh.lunch || 0),
-    hmS = (min) => stampTime(`${e.date || today()}T${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}:00`);
-  e.in &&
-    hmToMin(e.in.slice(11, 16)) > latest + 30 &&
-    f.push(
-      sh.own
-        ? `Started ${Math.round(((hmToMin(e.in.slice(11, 16)) - latest) / 60) * 10) / 10} h after site start (${sh.start})`
-        : `Started ${Math.round(((hmToMin(e.in.slice(11, 16)) - latest) / 60) * 10) / 10} h after the latest start for a ${dayH} h day (${hmS(latest)})`,
-    ),
-    e.out &&
+  // a late arrival is said to the foreman as a note (timeNotes), not a flag: the clock starts when he arrives (Alan, 12-17)
+  e.out &&
       h > 0 &&
       h < dayH - 1 &&
       f.push(
@@ -15533,13 +15522,11 @@ function timeFlags(e) {
       ),
     h > dayH + 1 && f.push(`${r2(h - dayH)} h over the site day (${dayH} h)`),
     e.date && !sh.days.includes(parse(e.date).getDay()) && f.push("Not a scheduled site day"),
-    null != e.geoIn?.dist &&
-      e.geoIn.dist > rad &&
+    farOf(e.geoIn) &&
       f.push(
         `Clocked in ${e.geoIn.dist >= 1e3 ? (e.geoIn.dist / 1e3).toFixed(1) + " km" : e.geoIn.dist + " m"} from the site`,
       ),
-    null != e.geoOut?.dist &&
-      e.geoOut.dist > rad &&
+    farOf(e.geoOut) &&
       f.push(
         `Clocked out ${e.geoOut.dist >= 1e3 ? (e.geoOut.dist / 1e3).toFixed(1) + " km" : e.geoOut.dist + " m"} from the site`,
       ),
@@ -15558,6 +15545,10 @@ function timeFlags(e) {
       : timeWorkOk(e) || f.push("No work logged"),
     e.autoClosed && f.push("Forgot to clock out — auto-closed at 10 h"),
     e.notMine && !e.notMine.doneAt && f.push(`${String(empName(e.empId)).split(" ")[0]} says these hours are not his`),
+    // Alan, 12-17: a long day with no lunch punched is asked of the foreman, never deducted; more than 20 minutes past
+    // closing needs the foreman's look (tkPastClose, src/fieldclock.js)
+    "function" == typeof tkNoLunchSay && tkNoLunchSay(e) && f.push(tkNoLunchSay(e)),
+    "function" == typeof tkPastCloseSay && tkPastCloseSay(e) && f.push(tkPastCloseSay(e)),
     timeHeld(e) && f.push(`Held: the app closed it at ${stampTime(e.out)}; waiting for the time they left`),
     timeSpanH(e) > TIME_MAX_H && f.push(`Over ${TIME_MAX_H} hours: correct the times before it can be approved`),
     e.clockFix && f.push("Clock-out read before the clock-in — confirm when they left"),
@@ -15585,11 +15576,14 @@ function timeFlags(e) {
 // A punch that closes, by hand (clockEvent) or by location (tkgPunchOut, src/fieldclock.js): work that adds up to the
 // clock sends the day to the foreman; anything else stays the person's to finish. The automatic clock-out skipped
 // this, so a day whose work was already logged never reached the foreman.
+// Lunch is not taken off by itself (Alan, 12-17): the unpaid minutes are the pauses the person punched (tkPauseSync,
+// src/fieldclock.js), and past closing is recorded for the foreman (tkPastClose).
 function timeCloseOut(e) {
+  "function" == typeof tkPauseSync && tkPauseSync(e);
   (e.work = e.work || []),
     e.work.length || e.work.push({ projectId: e.projectId, code: e.code || "", hours: 0, note: "" }),
-    (e.status = !timeHeld(e) && Math.abs(workHours(e) - hoursClock(e)) <= 0.26 && workHours(e) ? "submitted" : "open"),
-    hoursClock(e) >= 6 && !e.breakMin && (e.breakMin = 30);
+    (e.status = !timeHeld(e) && Math.abs(workHours(e) - hoursClock(e)) <= 0.26 && workHours(e) ? "submitted" : "open");
+  "function" == typeof tkPastClose && tkPastClose(e);
 }
 // A person's own hours not yet approved: on the clock, closed and waiting on their details, or sent. Their own list
 // reads this (it read only what was sent, so a punch the app had just made was not on it).
@@ -15604,7 +15598,8 @@ function fHoursToApprove(p) {
   return {
     overlaps: O,
     entries: (DB.time || [])
-      .filter((t) => p && t.projectId === p.id && !t.payrollId && ("submitted" === t.status || ("open" === t.status && !!t.out)) && !inO.has(t.id))
+      // a day the foreman (or the coordinator) already approved waits on the PM now, not on him
+      .filter((t) => p && t.projectId === p.id && !t.payrollId && ("submitted" === t.status || ("open" === t.status && !!t.out)) && !inO.has(t.id) && !t.fmOk)
       .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.in).localeCompare(String(b.in))),
   };
 }
@@ -15728,8 +15723,10 @@ function timeWordCheck(e, outIso) {
 // a punch taken far from the site (the radius): Approve needs the approver's reason too
 function timeOffSite(e) {
   const p = (DB.projects || []).find((x) => x.id === e.projectId),
-    rad = (p && p.project && p.project.geo && p.project.geo.radius) || 250,
-    far = (g) => g && null != g.dist && g.dist > rad,
+    // the site line (the lot plus 75 feet, Alan 12-17); a reading counts as off site only when even its accuracy leaves
+    // it past the line
+    rad = "function" == typeof tkgLineM ? tkgLineM(p) : 38,
+    far = (g) => g && null != g.dist && g.dist - (+g.acc || 0) > rad,
     km = (d) => (d >= 1e3 ? (d / 1e3).toFixed(1) + " km" : d + " m");
   return far(e.geoIn) ? `Clocked in ${km(e.geoIn.dist)} from the site` : far(e.geoOut) ? `Clocked out ${km(e.geoOut.dist)} from the site` : "";
 }
@@ -15767,7 +15764,12 @@ function timeApproveBlock(e, by, o) {
   const ov = "function" == typeof tkOverlapFor ? tkOverlapFor(e) : null;
   if (ov) return `${String(ov.name || empName(e.empId)).split(" ")[0]}'s ${fmt(ov.date)} punches overlap (${ov.h} h claimed twice). Pick the right one first: nothing is approved or paid twice.`;
   if (by && String(empName(e.empId)).trim().toLowerCase() === String(by).trim().toLowerCase())
-    return "Nobody approves their own time: your hours go to the PM.";
+    return `Nobody approves their own time: your hours go to ${"function" == typeof tkFirstApprover && "coord" === tkFirstApprover(e) && !e.fmOk ? tkCoordName() : "the PM"}.`;
+  // two steps (Alan, 12-17): the foreman (the coordinator for a foreman's own hours), then the PM. A first step already
+  // taken is not taken twice.
+  const r0 = "function" == typeof role ? role() : "";
+  if (["foreman", "coord"].includes(r0) && e.fmOk) return `${String(empName(e.empId)).split(" ")[0]}'s ${fmt(e.date)} hours are already approved by ${e.fmOk.by}. The PM approves them next.`;
+  if ("foreman" === r0 && "function" == typeof tkFirstApprover && "coord" === tkFirstApprover(e)) return `${String(empName(e.empId)).split(" ")[0]} is a foreman: his hours go to ${tkCoordName()}.`;
   if (timeNeedsWhy(e) && !why) return `${timeNeedsWhy(e)} Say why before you approve it.`;
   if (timeNeedsWhy(e) && !timeWhyOk(why)) return `${timeNeedsWhy(e)} ${TIME_WHY_SAY}`;
   // one reason over several (o.group): one man and one kind of problem, never a later end on more than his one day
@@ -15794,7 +15796,11 @@ function timeApprove(e, by, quiet, o) {
     quiet || toast(why, ov ? [{ label: "Pick One", run: () => "function" == typeof tkOverlapPick && tkOverlapPick(ov) }] : void 0);
     return why;
   }
-  (e.status = "approved"), (e.approvedBy = by), (e.approvedAt = appNowIso());
+  // the foreman's step (the coordinator's for a foreman's own hours): the hours stay sent, now with the PM; only the
+  // PM's (or the owner's) approval is final, and only final approval reaches the pay run (status "approved")
+  const step1 = ["foreman", "coord"].includes("function" == typeof role ? role() : "");
+  if (step1) e.fmOk = { by: by, at: appNowIso(), role: role(), why: (o && o.why && String(o.why).trim()) || "" };
+  else (e.status = "approved"), (e.approvedBy = by), (e.approvedAt = appNowIso());
   o && o.why && (e.approveWhy = String(o.why).trim());
   // the approver's word on a later end (by the man's word, or moved by anyone), or a punch off site: who, when, why on the
   // entry and in the audit; the PM (the owner when the PM approved it) is shown it after (Approvals, "timeword")
@@ -15804,7 +15810,7 @@ function timeApprove(e, by, quiet, o) {
     e.word = Object.assign(w0, { okBy: by, okAt: appNowIso(), okWhy: String(o.why).trim(), shown: "" });
   }
   o && o.why && !e.offOk && timeOffSite(e) && (e.offOk = { by: by, at: appNowIso(), why: String(o.why).trim() });
-  audit("time", e.id, "approved", null, { by: by, flags: timeFlags(e), why: (o && o.why) || "" });
+  audit("time", e.id, step1 ? "approved-first-step" : "approved", null, { by: by, flags: timeFlags(e), why: (o && o.why) || "" });
   return "";
 }
 // The PM's look at a later end someone approved (Approvals, "timeword"): both times, who approved it and why; Seen records
@@ -16081,7 +16087,7 @@ function renderTime() {
                   `<option value="${esc(e.name)}">${esc(e.name)}${e.role ? ` — ${esc(e.role)}` : ""}</option>`,
               )
               .join("")}</select></div>`
-      }\n      <div class="geo ${null == d ? "" : d <= (site?.radius || 250) ? "ok" : "far"}" id="geo-line">${geo ? (site ? `Location ${d} m from the site${d > (site.radius || 250) ? " — outside the job radius; the entry will be flagged" : ""}` : "Location captured · no site location set for this project yet") : clockState.err || "Location is captured when you clock in or out."}</div>\n      ${site || (!isOwner() && "pm" !== role()) ? "" : '<button class="btn sm" id="geo-setsite" style="margin-top:6px">Use my current location as the site location</button>'}${clockState.blocked ? '<div class="small muted" style="margin-top:6px">Automatic clock-in/out by location becomes available in the installed app.</div>' : ""}</div>\n    <div class="row">${emp ? (open ? '<button class="btn danger clockbtn" id="clock-out">Clock out</button>' : '<button class="btn primary clockbtn" id="clock-in" style="height:56px;min-width:180px">Clock in</button>') : ""}</div></div>`);
+      }\n      <div class="geo ${null == d ? "" : d <= tkgLineM(S) ? "ok" : "far"}" id="geo-line">${geo ? (site ? `Location ${d} m from the site${d - (+geo.acc || 0) > tkgLineM(S) ? ", past the site line: the entry will be flagged" : ""}` : "Location captured · no site location set for this job yet") : clockState.err || "Location is captured when you clock in or out."}</div>\n      ${site || (!isOwner() && "pm" !== role()) ? "" : '<button class="btn sm" id="geo-setsite" style="margin-top:6px">Use My Location as the Site</button>'}${clockState.blocked ? '<div class="small muted" style="margin-top:6px">Automatic clock-in/out by location becomes available in the installed app.</div>' : ""}</div>\n    <div class="row">${emp ? (open ? '<button class="btn danger clockbtn" id="clock-out">Clock out</button>' : '<button class="btn primary clockbtn" id="clock-in" style="height:56px;min-width:180px">Clock in</button>') : ""}</div></div>`);
   const td = today(),
     [wS, wE] = weekRange(td),
     crewOnly = ["crew", "driver", "foreman"].includes(role());
@@ -16190,7 +16196,7 @@ function renderTime() {
       w: "110px",
       get: (t) => {
         const p = DB.projects.find((x) => x.id === t.projectId),
-          rad = p?.project.geo?.radius || 250,
+          rad = tkgLineM(p),
           dIn = t.geoIn?.dist;
         const auto = t.auto || "geo" === t.source ? " · automatic" : "";
         return null == dIn
@@ -16232,7 +16238,7 @@ function renderTime() {
   ];
   // his week, Monday to Sunday, to the hundredth: the number payroll pays (timeWeekOf)
   const myW = crewOnly && emp ? timeWeekOf(emp.id, td) : null,
-    weekLine = myW ? `<div class="small" data-weektotal="${myW.hours}" style="margin:0 0 8px"><b><span>This week, Monday to Sunday:</span> ${myW.hours.toFixed(2)} h</b>${myW.ot > 0 ? ` <span class="bad-t">${myW.ot.toFixed(2)} h overtime</span>` : ""}</div>` : "";
+    weekLine = myW ? ("function" == typeof tkWeekHtml ? tkWeekHtml(emp, td, myW) : `<div class="small" data-weektotal="${myW.hours}" style="margin:0 0 8px"><b>${myW.hours.toFixed(2)} h</b></div>`) : "";
   ($("#time-table").innerHTML = weekLine + grid({
     id: "time",
     cols: cols,
@@ -16268,7 +16274,7 @@ function renderTime() {
     $("#geo-setsite")?.addEventListener("click", () => {
       getGeo().then((g) => {
         g
-          ? ((S.project.geo = { lat: g.lat, lng: g.lng, radius: 250 }),
+          ? ((S.project.geo = { lat: g.lat, lng: g.lng, lot: (S.project.geo && S.project.geo.lot) || TKG_LOT_M }),
             log(`Site location set (${g.lat.toFixed(4)}, ${g.lng.toFixed(4)})`),
             save(),
             render(),
@@ -16502,7 +16508,7 @@ function timeAction(e, a) {
   const by = S.project.userName || role();
   if ("approve" === a) {
     if (empName(e.empId).toLowerCase() === by.toLowerCase())
-      return void toast("Nobody approves their own time: your hours go to the PM.");
+      return void toast(`Nobody approves their own time: your hours go to ${"function" == typeof tkFirstApprover && "coord" === tkFirstApprover(e) && !e.fmOk ? tkCoordName() : "the PM"}.`);
     let o = null;
     // a day not sent with its work is approved only with the approver's reason, recorded on the entry
     // The reason sheet approves itself through the one door (it used to replay the tap that opened it, and the drawer had
@@ -16528,7 +16534,7 @@ function timeAction(e, a) {
     timeApprove(e, by, !1, o);
   }
   "reject" === a && ((e.status = "rejected"), audit("time", e.id, "rejected")),
-    "unapprove" === a && ((e.status = "submitted"), (e.approvedBy = ""), audit("time", e.id, "unapproved")),
+    "unapprove" === a && ((e.status = "submitted"), (e.approvedBy = ""), delete e.fmOk, audit("time", e.id, "unapproved")),
     closeEditor(),
     save(),
     render();
@@ -22316,6 +22322,7 @@ function wire() {
         (p.tag = $("#p-tag").value.trim().toUpperCase()),
         (p.keywords = $("#p-keys").value),
         (p.contacts = $("#p-contacts").value),
+        "function" == typeof tkGeoFormSave && tkGeoFormSave(),
         log("Project settings saved"),
         save(),
         render(),
@@ -51315,10 +51322,10 @@ function fRenderCrew() {
             .map((w) => ` · ${esc(w.note)}`)
             .join(
               "",
-            )}</span>${held ? `<span class="small bad-t">Held: the app closed it at ${esc(stampTime(t.out))}, ${esc((t.hold && t.hold.why) || "the last reading on site")}. ${esc(String(e?.name || "").split(" ")[0])} confirms when he left, or you correct it with a reason.</span>` : unsent ? `<span class="small bad-t">Not sent yet: ${esc(String(e?.name || "").split(" ")[0])} has not logged the work</span>` : ""}${own ? '<span class="small muted">Your own hours go to the PM.</span>' : ""}${fl.length ? `<span class="small bad-t">${fl.map(timeSaySpans).join(" · ")}</span>` : ""}</div><div class="row" style="gap:4px">${held || own || payNo ? "" : `<button class="btn sm ${fl.length || unsent ? "" : "primary"}" data-fappr="${t.id}">Approve</button>`}${(fl.length || unsent || held) && !own && t.out ? `<button class="btn sm" data-ffix="${t.id}">${held ? "Correct Time" : "Fix"}</button>` : ""}</div></div>`;
+            )}</span>${held ? `<span class="small bad-t">Held: the app closed it at ${esc(stampTime(t.out))}, ${esc((t.hold && t.hold.why) || "the last reading on site")}. ${esc(String(e?.name || "").split(" ")[0])} confirms when he left, or you correct it with a reason.</span>` : unsent ? `<span class="small bad-t">Not sent yet: ${esc(String(e?.name || "").split(" ")[0])} has not logged the work</span>` : ""}${own ? `<span class="small muted">Your own hours go to ${esc("function" == typeof tkCoordName ? tkCoordName() : "the PM")}.</span>` : ""}${"function" == typeof tkNotesHtml ? tkNotesHtml(t) : ""}${fl.length ? `<span class="small bad-t">${fl.map(timeSaySpans).join(" · ")}</span>` : ""}</div><div class="row" style="gap:4px">${held || own || payNo ? "" : `<button class="btn sm ${fl.length || unsent ? "" : "primary"}" data-fappr="${t.id}">Approve</button>`}${(fl.length || unsent || held) && !own && t.out ? `<button class="btn sm" data-ffix="${t.id}">${held ? "Correct Time" : "Fix"}</button>` : ""}</div></div>`;
         })
         .join("") || '<div class="small muted">Nothing waiting.</div>'
-  }\n      <div class="small muted" style="margin-top:6px">You approve hours; the office runs payroll. Anything flagged (late start, far from site, no work logged) needs a look before it goes through.</div></div>\n    <div class="card f-card ${talkDue ? "warn" : ""}"><div class="hd"><h3>Safety</h3><span class="small muted">${lastTalk ? `last toolbox talk ${fmt(lastTalk.date)} — ${esc(lastTalk.topic)}` : "no toolbox talk logged"}</span></div>\n      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm ${talkDue ? "primary" : ""}" id="ftalk">Log toolbox talk</button><button class="btn sm danger" data-fraise="incident">Report an incident</button>${fCall(people.pm)}</div>\n      ${talkDue ? '<div class="small bad-t" style="margin-top:6px">A week since the last talk — five minutes at the start of the day.</div>' : ""}</div>`),
+  }\n      <div class="small muted" style="margin-top:6px">You approve hours, then the PM; the office runs payroll. Anything flagged needs a look before it goes through.</div></div>\n    <div class="card f-card ${talkDue ? "warn" : ""}"><div class="hd"><h3>Safety</h3><span class="small muted">${lastTalk ? `last toolbox talk ${fmt(lastTalk.date)} — ${esc(lastTalk.topic)}` : "no toolbox talk logged"}</span></div>\n      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm ${talkDue ? "primary" : ""}" id="ftalk">Log toolbox talk</button><button class="btn sm danger" data-fraise="incident">Report an incident</button>${fCall(people.pm)}</div>\n      ${talkDue ? '<div class="small bad-t" style="margin-top:6px">A week since the last talk — five minutes at the start of the day.</div>' : ""}</div>`),
     fWireCommon(root);
   "function" == typeof tkOverlapWire && tkOverlapWire(root, OV);
   // every Approve here goes through the one door (timeApprove): it refuses a punch in an overlap, and says why
@@ -51334,10 +51341,10 @@ function fRenderCrew() {
         if (appr(t)) return;
         save(),
           render(),
-          toast(`${empName(t.empId)} · ${fmt(t.date)} — ${hoursOf(t).toFixed(1)} h approved`, {
+          toast(`${empName(t.empId)} · ${fmt(t.date)} — ${hoursOf(t).toFixed(1)} h approved${t.fmOk && "approved" !== t.status ? ", now with the PM" : ""}`, {
             label: "Undo",
             run: () => {
-              (t.status = was), (t.approvedBy = ""), delete t.approvedAt, audit("time", t.id, "approval undone", null, { by: fWho() }), save(), render();
+              (t.status = was), (t.approvedBy = ""), delete t.approvedAt, delete t.fmOk, audit("time", t.id, "approval undone", null, { by: fWho() }), save(), render();
             },
           });
       }),
@@ -51375,7 +51382,7 @@ function fRenderCrew() {
             audit("time", t.id, "edited", before, t);
           const no = appr(t, !1, must ? { why: f.note } : null);
           save(), render();
-          no || toast(`${empName(t.empId)} · ${fmt(t.date)}: ${hoursOf(t).toFixed(1)} h approved`, flowGo.viewOf("time", "fcrew"));
+          no || toast(`${empName(t.empId)} · ${fmt(t.date)}: ${hoursOf(t).toFixed(1)} h approved${t.fmOk && "approved" !== t.status ? ", now with the PM" : ""}`, flowGo.viewOf("time", "fcrew"));
           // the edit is kept either way; when the hours cannot be approved yet, the door said why
         },
       },
@@ -51404,7 +51411,7 @@ function fRenderCrew() {
   const all = $("#fappr-all");
   all &&
     (all.onclick = () => {
-      clean.forEach((t) => appr(t, !0)), save(), render(), toast(`${clean.length} approved`, flowGo.viewOf("time", "fcrew"));
+      clean.forEach((t) => appr(t, !0)), save(), render(), toast(`${clean.length} approved, now with the PM`, flowGo.viewOf("time", "fcrew"));
     }),
     ($("#ftalk").onclick = () =>
       mbModal(
@@ -68132,30 +68139,34 @@ function f3NearestJob(here) {
 }
 if ("function" == typeof clockEvent) {
   const clockEventBase_f3 = clockEvent;
+  // A hand clock-in goes to the job the person is at (Alan, 12-17), never to whichever job is on screen: a reading
+  // inside a job's site line (the lot plus 75 feet, tkgSiteNear) picks that job; no reading, one too coarse to tell
+  // (tkgCoarse), or one inside no site line asks which job, with the nearest one picked.
   clockEvent = async function (kind) {
-    if ("in" !== kind || ("foreman" !== role() && "crew" !== role())) return clockEventBase_f3(kind);
+    if ("in" !== kind || !["foreman", "crew", "driver"].includes(role())) return clockEventBase_f3(kind);
     const emp = "function" == typeof myEmp ? myEmp() : null;
     if (!emp) return clockEventBase_f3(kind);
     if ((DB.time || []).find((t) => t.empId === emp.id && !t.out)) return void toast("Already clocked in");
     toast("Getting your location…");
     const g = "function" == typeof getGeo ? await getGeo() : null,
+      at = g && "function" == typeof tkgSiteNear ? tkgSiteNear(g) : null,
+      usable = !!g && !("function" == typeof tkgCoarse && tkgCoarse(g)),
       near = f3NearestJob(g);
-    if (near && near.dist <= 300 && near.p.id !== S.id)
-      setCurrent(near.p.id), toast(`On site at ${near.p.project.name} — clocking you into that job`);
-    else if (g && (!near || near.dist > 300)) {
-      if (!(await f3AskWhichJob(near))) return;
-    }
+    if (usable && at && at.d <= at.rad) at.p.id !== S.id && (setCurrent(at.p.id), toast(`On site at ${at.p.project.name}: clocking you in to that job`));
+    else if (!(await f3AskWhichJob(near, !g ? "none" : usable ? "far" : "coarse"))) return;
     return clockEventBase_f3("in");
   };
 }
-function f3AskWhichJob(near) {
+function f3AskWhichJob(near, why) {
+  // the job picked first: the nearest site when the reading is coarse or a little outside, else the one on screen
+  const pick = near && why !== "none" && near.dist <= 2e3 ? near.p.id : S.id;
   return new Promise((res) => {
     mbModal(
-      "Which job are you on?",
-      `\n      <p class="small">${near ? `The nearest site we know is <b>${esc(near.p.project.name)}</b>, about ${near.dist > 1e3 ? Math.round(near.dist / 100) / 10 + " km" : near.dist + " m"} away — too far to assume.` : "We could not tell where you are."} Pick the job so the hours land on the right one.</p>\n      <div class="f"><label>Job</label><select data-f="p">${(DB.projects || []).map((p) => `<option value="${p.id}" ${p.id === S.id ? "selected" : ""}>${esc(p.project.name)}</option>`).join("")}</select></div>`,
+      "Which Job Are You At?",
+      `\n      <p class="small">${"none" === why || !near ? "The phone could not tell where you are." : "coarse" === why ? `Your location is not precise enough to tell. The nearest site is <b>${esc(near.p.project.name)}</b>.` : `You are not at a job site. The nearest site is <b>${esc(near.p.project.name)}</b>, about ${near.dist > 1e3 ? Math.round(near.dist / 100) / 10 + " km" : near.dist + " m"} away.`} Pick the job so your hours go to the right one.</p>\n      <div class="f"><label>Job</label><select data-f="p">${(DB.projects || []).filter((p) => !p.archived).map((p) => `<option value="${p.id}" ${p.id === pick ? "selected" : ""}>${esc(p.project.name)}</option>`).join("")}</select></div>`,
       {
-        submit: "Clock in",
-        cancel: "Not yet",
+        submit: "Clock In",
+        cancel: "Not Now",
         onSubmit: (f) => {
           f.p && f.p !== S.id && setCurrent(f.p), res(!0);
         },
@@ -90545,11 +90556,13 @@ const DELEGATION = {
   },
   time: {
     role: "pm",
-    rule: "crew hours are the PM's (the foreman has no Approvals); a PM's own hours go to the owner",
+    rule: "crew hours are approved by the foreman on Crew, then by the PM; a foreman's own hours go to the coordinator first; a PM's own hours go to the owner",
     who: (it) => {
       const t = (DB.time || []).find((x) => x.id === it.id);
       // late time (its pay run already submitted without it) is the controller's adjustment
       if (t && t.forDate) return "controller";
+      // a foreman's own hours wait on the coordinator first (Alan, 12-17), then the PM
+      if (t && !t.fmOk && "function" == typeof tkFirstApprover && "coord" === tkFirstApprover(t)) return "coord";
       return t && "pm" === apprRoleOf("function" == typeof empName ? empName(t.empId) : t.empId) ? "owner" : "pm";
     },
   },
@@ -130963,7 +130976,10 @@ if ("function" == typeof timeAction) {
   const timeActionBase_flow = timeAction;
   timeAction = function (e, a) {
     const before = e && e.status,
+      fm0 = !!(e && e.fmOk),
       r = timeActionBase_flow.apply(this, arguments);
+    // the first step (the foreman's, or the coordinator's for a foreman): approved, and now with the PM
+    if (!flowQuiet && e && !fm0 && e.fmOk && e.status === before) toastDone(`${empName(e.empId)} · ${fmt(e.date)} — ${hoursOf(e).toFixed(1)} h approved, now with the PM`, flowCan("time") ? flowGo.view("time") : null);
     if (!flowQuiet && e && e.status !== before) {
       const word = "approved" === e.status ? "approved" : "rejected" === e.status ? "rejected" : "sent back";
       toastDone(
@@ -168965,7 +168981,7 @@ async function dlSignTry(root, dr, p) {
   // Clock Out and Sign: the signer's own open day is the one blocker it settles, in the same tap
   const nx = root.querySelector("#dl-next");
   if (nx && nx.dataset.clockout && dr.signed && B.length && B.every((g) => g.self)) {
-    await clockEvent("out"), dlSyncSite(dr, p), save();
+    await clockEvent("out", { done: !0 }), dlSyncSite(dr, p), save();
     B = dlSignBlockers(dr, p);
   }
   if (B.length) {
@@ -169424,7 +169440,7 @@ function dlRenderFlow(root) {
 function dlWireClockOut(root, dr, p, b) {
   b &&
     (b.onclick = async () => {
-      await clockEvent("out"), dlSyncSite(dr, p), save(), "flog" === view && dlRenderFlow(root);
+      await clockEvent("out", { done: !0 }), dlSyncSite(dr, p), save(), "flog" === view && dlRenderFlow(root);
     });
 }
 function dlWire(root, dr, p) {
