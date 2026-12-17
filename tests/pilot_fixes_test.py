@@ -98,9 +98,15 @@ async def t_daily_log(c, p):
       view = 'flog'; DB.field.dlDraft = {}; render(); await sleep(200);
       const dr = DB.field.dlDraft['p121|' + today()]; dr.step = 1; render(); await sleep(150);
       const lg = document.querySelector('.dl-body .dl-appr');
-      btn && btn.click(); await sleep(900);
-      return { soFar: (crew.match(/Angel\\n[^\\n]*?([\\d.]+) h so far/) || [])[1], btn: !!btn, today: td ? td.innerText : '', log: lg ? lg.innerText : '',
+      btn && btn.click(); await sleep(400);
+      // Re-based 12-17: Clock Out no longer closes the entry at one press. Since the clock rules (Alan, 12-17: one Clock
+      // Out button asks Lunch, Break or Done for the Day; src/fieldclock.js tkOutAsk, tests/clock_rules_test.py rule 4)
+      // it asks which, and he presses Done for the Day. The check is the same: his own Clock Out on Crew clocks him out.
+      const ask = (document.getElementById('mbm') || {}).innerText || '';
+      const done = document.querySelector('#mbm [data-tko="done"]'); done && done.click(); await sleep(900);
+      return { ask, soFar: (crew.match(/Angel\\n[^\\n]*?([\\d.]+) h so far/) || [])[1], btn: !!btn, today: td ? td.innerText : '', log: lg ? lg.innerText : '',
                out: !DB.time.some(t => t.id === 'tpx2' && !t.out) };""")
+    c.ok(r['btn'] and all(w in r['ask'] for w in ('Lunch', 'Break', 'Done for the Day')), f"crew: Clock Out for the foreman himself on Crew, and it asks Lunch, Break or Done for the Day ({r['btn']}, {r['ask'][:80]!r})")
     c.ok(r['btn'] and r['out'], f"crew: Clock Out for the foreman himself on Crew, and it clocks him out ({r['btn']}, {r['out']})")
     c.ok(r['soFar'] and float(r['soFar']) > 0, f"crew: an open entry shows its hours so far, not 0.0 ({r['soFar']})")
     c.ok('Satish' in r['today'] and 'flagged' in r['today'], f"today: hours waiting on his approval, Satish's flagged entry named ({r['today'][:120]!r})")
@@ -325,8 +331,12 @@ async def t_documents(c, p):
       return { went, view, doc: docOpen, tab: billTab };""")
     c.ok(r['went'] and r['view'] == 'billing' and not r['doc'] and r['tab'] == 'co', f"pm: back from a change order returns to Billing › Change Orders, not Today ({r})")
     r = await js(pg, """
-      docOpen = null; view = 'billing'; billTab = 'est'; render(); await sleep(250);
-      const a = !!document.getElementById('bill-newest');
+      // Re-based 12-17: the check set billTab = 'est', a key no tab has. The tab's key is 'estimates' (BILL_TABS); the
+      // app read 'est' too, so the button drew for this check and never for a person (Pilot 2, S2, fixed in the app:
+      // src/app.js "Billing › Estimates"). The PM presses the Estimates tab, as he would.
+      docOpen = null; view = 'billing'; render(); await sleep(250);
+      const et = document.querySelector('.view.on [data-billtab="estimates"]'); et && et.click(); await sleep(250);
+      const a = (b => !!b && b.getClientRects().length > 0)(document.getElementById('bill-newest'));
       view = 'clients'; clientOpen = 'cl121'; render(); await sleep(250);
       const cp = [...document.querySelectorAll('#v-clients .doc-jobacts button')].map(b => b.innerText.trim());
       const raise = (DB.field.raises || [])[0]; let fb = false;
@@ -380,6 +390,9 @@ async def t_daily_log_day2(c, p):
     r = await js(pg, """
       const rows = CATCH.find(x => x.name === 'dailyLogs').rows();
       view = 'home'; render(); await sleep(300);
+      // Re-based 12-17: the Pulse numbers sit behind Today's quiet line since Today 2 (src/today2.js td2QuietHtml;
+      // tests/today_test.py quiet_open). The PM presses the line to read them; the number checked is the same.
+      const ql = document.querySelector('.view.on [data-td2quiet]'); ql && ql.getAttribute('aria-expanded') !== 'true' && ql.click(); await sleep(250);
       const sq = document.querySelector('.view.on [data-tdpulse="site"]');
       return { rows: rows.map(x => x.what), site: sq ? +sq.dataset.n : null, mine: PRED.siteQuestionsMine.rows().length,
                field: (DB.field.raises || []).filter(x => ['sent', 'seen'].includes(x.status) && DELEGATION.raise.who({ id: x.id }) === 'pm').length };""")
@@ -566,9 +579,18 @@ async def t_one_card_drafts_co(c, p):
     r = await js(pg, """
       view = 'mapprove'; render(); await sleep(400);
       const vis = el => el.getClientRects().length > 0;
-      const shown = [...document.querySelectorAll('.view.on .m-appr, .view.on .rem-row')].filter(vis).filter(e => !e.closest('.m-appr-others') && /WW-2026-118|PO-2026-044/.test(e.innerText)).length;
-      const card = [...document.querySelectorAll('.view.on .m-appr')].find(e => /WW-2026-118/.test(e.innerText));
-      return { shown, card: card ? card.innerText.replace(/\\s+/g, ' ') : '' };""")
+      // Re-based 12-17: the Approvals page is Today's Approvals chip since Your Day (Alan, 11-03: src/yourday.js
+      // ydForward; docs/DECISIONS.md 11-03, 11-05 "Today, Sales and Company deployed"). Its rows are .td-card; the
+      // chosen row's whole line is in the side panel beside the list. The three checks are the same three claims.
+      // The app was wrong behind checks two and three: what was folded into the bill, and the change order its
+      // overrun needs, were written onto the old page's card only (fixed in src/app.js, "The bill's row on Today").
+      const rows = [...document.querySelectorAll('.view.on .td-card')].filter(vis).filter(e => /WW-2026-118|PO-2026-044/.test(e.innerText));
+      const shown = rows.length, on = (document.querySelector('.view.on [data-tdytabbtn].on') || {}).innerText || '';
+      let row = rows.find(e => /WW-2026-118/.test(e.innerText));
+      if (row && row.dataset.td2sel !== undefined && !row.classList.contains('sel')) { row.click(); await sleep(250); row = [...document.querySelectorAll('.view.on .td-card')].find(e => /WW-2026-118/.test(e.innerText)); }
+      const side = row && row.classList.contains('sel') ? document.querySelector('.view.on .td2-aside') : null;
+      return { shown, on, card: row ? (row.innerText + ' ' + (side && vis(side) ? side.innerText : '')).replace(/\\s+/g, ' ') : '' };""")
+    c.ok(r['on'].startswith('Approvals'), f"owner: the old Approvals link lands on Today's Approvals chip ({r['on']!r})")
     c.ok(r['shown'] == 1, f"owner: WW-2026-118 shows once on Approvals, not three times ({r['shown']})")
     c.ok('also on this bill' in r['card'].lower() and 'The Brain' in r['card'], f"owner: the over-PO item and the lesson are folded into the bill's card ({r['card'][-220:]!r})")
     c.ok('change order' in r['card'], f"owner: the bill points to the change order the PM's note asks for ({r['card'][-160:]!r})")

@@ -202910,6 +202910,28 @@ function coSanity(d) {
     }
   };
 }
+// The bill's row on Today says the same (12-17). The render pass below writes what was folded, and where the overrun
+// goes, onto the old Approvals card only; since Approvals became Today's chip (Your Day, 11-03) the owner's row
+// said neither. The row's side panel prints the whole line; the row itself keeps its first words.
+{
+  const base = tdCard;
+  tdCard = function (it) {
+    const c = base.apply(this, arguments);
+    try {
+      if (it && c && "bill" === it.kind) {
+        const b = (DB.bills || []).find((x) => x.id === it.id),
+          N = b ? billCoNeed(b) : null,
+          more = [];
+        N && more.push(N.co ? `${N.co.number} bills the ${money(N.over)} extra to the client` : `the ${money(N.over)} over the PO goes on a change order to the client`);
+        (it.also || []).forEach((x) => more.push(`also on this bill: ${"learn" === x.kind ? `the lesson “${String(x.title || "").replace(/^Lesson:\s*/, "")}”, approved in The Brain` : clipWords(x.title || "", 120)}`));
+        more.length && (c.why = [c.why].concat(more.map((t) => esc(t))).filter(Boolean).join(" · "));
+      }
+    } catch (e) {
+      console.warn("one bill one row", e);
+    }
+    return c;
+  };
+}
 // The same fold on Home's Needs Your Hand: a row folded into a bill's card in the person's queue is that card's "also
 // on this bill", not a row of its own. The owner's Home listed the over-PO lesson on WW-2026-118 as a Needs Your Hand
 // row while Do Now and Approvals had folded it into the bill (20 rows against 19: one question, two numbers). The
