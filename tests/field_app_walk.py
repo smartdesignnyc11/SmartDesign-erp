@@ -140,11 +140,12 @@ async def main():
         if job:
             await tap(pg, f'#fa-home [data-fa-thread="{job["key"]}"]')
             s = await pg.evaluate(SCREEN)
-            step(s['view'] == 'chat' and s['back'] and s['host'], f'foreman: a chat opens the chat screen inside the frame, with Back ({s})')
-            await pg.locator('#chat-text').tap()
+            # lane FA2: the frame opens its own chat screen (src/fieldchat.js), no longer the platform's chat it hosted
+            step(s['own'] == 'chat' and s['back'] and not s['host'], f'foreman: a chat opens the chat screen inside the frame, with Back ({s})')
+            await pg.locator('#fc-text').tap()
             await pg.keyboard.type(line)
-            await tap(pg, '#chat-send')
-            seen = await pg.evaluate("() => document.getElementById('chat-list').innerText")
+            await tap(pg, '[data-fc-send]')
+            seen = await pg.evaluate("() => document.getElementById('fc-list').innerText")
             step(line in seen, 'foreman: the line typed and sent is in the thread')
             await shot(pg, 'chat_foreman')
             await tap(pg, '#fa-top [data-fa-back]')
