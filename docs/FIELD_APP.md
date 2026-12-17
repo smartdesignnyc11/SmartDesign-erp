@@ -496,6 +496,9 @@ Alan: "when you hold a message down - it should give you the option to create a 
 - **Remind Me** is the person's own reminder about the message: a dated task in their own list, flagged `reminder`. One a person a message; another day moves it; Remove Reminder takes it off. Nobody else sees it and the message is not marked as a task.
 - **Calendar Event**: the form is filled from the message's own words (the day and hour it names, in English or Spanish; tomorrow at 10:00 when it names neither), the job as the place, the writer picked. Saved in the app's one calendar (`DB.calendar.external`). A tagged line in the chat tells the people invited; the event comes up on their Home; the message and that line carry Open Event; the person who made it can cancel it, and the people invited are told. Where that person's Google is connected it goes to Google Calendar with invitations (`gaBook`, the call Book It uses), and the pull from Google does not add it a second time.
 - Foremen, PMs, the coordinator and the owner may add an outside email; the crew invite people in the chat only (my default; Alan's to change).
+- In a client's conversation the event is saved and no line is posted: what a client reads is written and sent by a person. The toast says nothing was posted.
+- The day guess: a day said in words wins over a number with a slash, and 3/4, 1/2 or 12/2 wire are sizes, never dates.
+- Every Google hold and booking carries the firm's time zone (`gaWhen`). Before 12-17 they were sent with none, which Google refuses, and the holds swallowed the refusal. Not proven against the real Google from here: the test uses the invented workspace.
 
 **Not built, and what it rests on:**
 - Google Calendar is only on the hosted copy, per person, once they connect Google. The test site has no Google connection: there an event is saved in the app, the firm's people are told in the app, and an outside address is kept but not invited (the toast says so).
