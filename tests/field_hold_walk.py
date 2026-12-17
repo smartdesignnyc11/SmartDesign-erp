@@ -12,6 +12,7 @@ records are read only to know what the screen must show. One PASS or FAIL line p
 
     python3 build.py && cd tests && ./slot.sh python3 field_hold_walk.py
     FH_SHOTS=/some/folder/outside/the/repo  saves the screenshots
+    FH_SCALE=2  takes them at twice the pixels, for a person to read
 """
 import asyncio, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -103,7 +104,7 @@ L_EVENT = 'Tino can meet us Friday at 10 to look at the oak floor'
 
 async def main():
     async with async_playwright() as p:
-        b, pg, errs = await open_app(p, phone=True)
+        b, pg, errs = await open_app(p, phone=True, scale=int(os.environ.get('FH_SCALE', '0')) or None)
         await pg.evaluate("() => { try { localStorage.setItem('sd.fieldapp', '1'); } catch (e) {} }")
         days = await pg.evaluate("() => { const td = parse(today()), d = n => iso(addDays(td, n)); return {today: today(), tom: d(1), week: d(7), fri: d((5 - td.getDay() + 7) % 7 || 7), tomSay: fmt(d(1)), weekSay: fmt(d(7))}; }")
 
@@ -186,6 +187,7 @@ async def main():
         await tap(pg, '#fc-sheet [data-fc-act="remind"]')
         txt = await pg.evaluate(SHEET_TEXT)
         step('Remind Me' in txt and 'Tomorrow' in txt and 'Next Week' in txt and 'Pick a Date' in txt and 'Remove Reminder' not in txt, 'foreman: Remind Me asks the day')
+        await shot(pg, '4_remind_day')
         await tap(pg, f'#fc-sheet [data-fc-remind="{days["tom"]}"]')
         toast = await pg.evaluate(TOAST)
         await pg.wait_for_timeout(400)
@@ -350,9 +352,11 @@ async def main():
         await tap(pg, '#fc-sheet [data-fc-act="event"]')
         await pg.evaluate("() => { document.getElementById('fc-ev-out').value = 'engineer@example.com'; }")
         n_before = await pg.evaluate("() => DB.calendar.external.length")
-        await tap(pg, '#fc-sheet [data-fc-evsave]')
-        await pg.wait_for_timeout(900)
-        toast = await pg.evaluate(TOAST)
+        # The save's toast is read in the tick of the press: connecting the workspace also starts the mail watcher, and in
+        # the demo (no assistant) its own notice replaces whatever toast is up within the second. Save Event is tapped
+        # as a person taps it in step 5; here the press and the read are one call so the read cannot lose that race.
+        toast = await pg.evaluate("() => { document.querySelector('#fc-sheet [data-fc-evsave]').click(); return (document.getElementById('toast') || {}).innerText || ''; }")
+        await pg.wait_for_timeout(600)
         e2 = await pg.evaluate("""async (t) => { const u = msgMe(), T = msgThread('job:p121', u), m = T.all().find(x => x.text === t), e = fcEvent(m.eventId), W = demoWsFor(u.id);
             const g = (W.events || []).find(x => x.id === e.gcalId) || {};
             const n1 = DB.calendar.external.length; await gsCal(); const n2 = DB.calendar.external.length;

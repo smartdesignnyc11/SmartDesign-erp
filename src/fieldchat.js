@@ -1047,7 +1047,7 @@ document.addEventListener("keydown", (e) => {
       timer = setTimeout(() => {
         timer = 0;
         held = !0;
-        fcHeldAt = Date.now();
+        fcHeldAt = Date.now(); // wall clock: a press timer (the release of a long press is not a tap on the sheet)
         fcSheetOpen(line.dataset.mid);
         try {
           navigator.vibrate && navigator.vibrate(10);
@@ -1072,7 +1072,7 @@ document.addEventListener("keydown", (e) => {
     const line = e.target && e.target.closest && e.target.closest("#fc-list .cm[data-mid]");
     if (!line) return;
     e.preventDefault();
-    document.getElementById("fc-sheet") || ((fcHeldAt = Date.now()), fcSheetOpen(line.dataset.mid));
+    document.getElementById("fc-sheet") || ((fcHeldAt = Date.now()), fcSheetOpen(line.dataset.mid)); // wall clock: a press timer
   });
 }
 // the signal comes back (or goes): the lines say so by themselves
