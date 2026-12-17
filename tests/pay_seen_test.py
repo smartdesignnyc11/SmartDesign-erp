@@ -31,7 +31,7 @@ SHOTS = os.environ.get('T1_SHOTS') or os.path.join(ROOT, 'review', 'pay_seen')
 os.makedirs(SHOTS, exist_ok=True)
 NY = ZoneInfo('America/New_York')
 E = """d => DB.time.filter(t => t.empId === 'em2' && t.date === d && !/void/.test(t.status)).map(t => ({ id: t.id, src: t.source, in: (t.in || '').slice(11, 16),
-  out: (t.out || '').slice(11, 16), st: t.status, h: hoursOf(t), seen: (timeSeenEnd(t) || '').slice(11, 16), how: t.seenHow || '', pay: timePayBlock(t),
+  out: (t.out || '').slice(11, 16), st: t.status, fm: (t.fmOk || {}).by || '', h: hoursOf(t), seen: (timeSeenEnd(t) || '').slice(11, 16), how: t.seenHow || '', pay: timePayBlock(t),
   word: timeWordOf(t) ? { say: timeWordSay(t), okBy: timeWordOf(t).okBy || '', okWhy: timeWordOf(t).okWhy || '' } : null }))"""
 RUNS = """who => DB.payroll.filter(r => r.fromTime).map(r => { const d = (r.detail || []).find(x => x.name === who) || {};
   return { id: r.id, period: r.period, from: r.from, to: r.to, st: r.status, ot: d.ot, hours: d.hours, weeks: d.weeks || [], trail: (r.approvals || []).map(a => a.action).join(' | '),
@@ -140,7 +140,8 @@ async def fix(pg, tid, out, why):
 
 
 async def approve_all(pg, who):
-    """the foreman approves the man's rows on Crew, one tap each; a row that opens a sheet is left"""
+    """the foreman approves the man's rows on Crew, one tap each; a row that opens a sheet is left. Then the PM approves
+    them on his Approvals (Alan, 12-17: foreman, then PM; only the PM's approval reaches the pay run)"""
     await sign_in(pg, 'u_angel'); await go(pg, 'fcrew')
     for _ in range(12):
         ids = await pg.evaluate("w => [...document.querySelectorAll('[data-fhrs]')].filter(r => r.innerText.startsWith(w) && r.querySelector('[data-fappr]')).map(r => r.dataset.fhrs)", who)
@@ -148,6 +149,26 @@ async def approve_all(pg, who):
         await must(pg, f'[data-fappr="{ids[0]}"]')
         if await pg.evaluate("() => !!document.getElementById('mbm')"):
             await close_sheet(pg); break
+    await pm_approve(pg, who)
+
+
+PM_ROWS = """w => [...document.querySelectorAll('.view.on .td-card[data-kind="time"], .view.on .m-appr[data-mk="time"]')]
+  .filter(r => r.getClientRects().length && (r.innerText || '').trim().startsWith(w)).map(r => r.dataset.id || r.dataset.mid)
+  .filter(id => { const t = DB.time.find(x => x.id === id); return t && t.fmOk && t.status === 'submitted'; })"""
+
+
+async def pm_approve(pg, who):
+    """the PM approves, finally, the rows the foreman approved: Approve on each, on his Approvals (his Today)"""
+    await sign_in(pg, 'u_alan'); await go(pg, 'mapprove')
+    for _ in range(16):
+        ids = await pg.evaluate(PM_ROWS, who)
+        if not ids: break
+        sel = f'.view.on .td-card[data-kind="time"][data-id="{ids[0]}"] button, .view.on .m-appr[data-mk="time"][data-mid="{ids[0]}"] [data-myes]'
+        if not await tap(pg, sel, 'Approve'): break
+        await pg.wait_for_timeout(300)
+        if await pg.evaluate("() => !!document.getElementById('mbm')"):
+            await close_sheet(pg); break
+        await go(pg, 'mapprove')
 
 
 async def build(pg):
@@ -166,6 +187,7 @@ async def clock_day(pg, day, out_hm):
     await sign_in(pg, 'u_alberto'); await day_at(pg, day, '07:00'); await go(pg, 'time'); await must(pg, '#clock-in')
     await pg.wait_for_timeout(500)
     await day_at(pg, day, out_hm); await go(pg, 'time'); await must(pg, '#clock-out'); await pg.wait_for_timeout(600)
+    await tap(pg, '#mbm [data-tko="done"]'); await pg.wait_for_timeout(500)   # Alan 12-17: Clock Out asks; Done for the Day
     await tap(pg, 'button', 'That Is My Day')
     await close_sheet(pg)
 
@@ -246,11 +268,12 @@ async def s_still(pg, c):
         c.ok(e2['st'] != 'approved' and e2['out'] == '15:30', f'still: Fix to 11:00 PM with {why!r} is refused and changes nothing ({e2["st"]} {e2["out"]} {t[:140]!r})')
     t = await fix(pg, e['id'], '23:00', 'Stayed to finish the tub deck blocking with me')
     e2 = (await pg.evaluate(E, day))[0]
-    c.ok(e2['st'] == 'approved' and e2['h'] == 15.5 and e2['word'] and e2['word']['okBy'] == 'Angel' and 'tub deck' in e2['word']['okWhy'] and '3:30 PM' in e2['word']['say'],
-         f'still: with a reason in words it is approved, both times and the reason on the entry ({e2})')
+    # Alan 12-17: the foreman's approval is the first step (rule 9); no lunch is taken off unpunched, 7:00 to 11:00 PM is 16 h (rule 4)
+    c.ok(e2['st'] == 'submitted' and e2['fm'] == 'Angel' and e2['h'] == 16 and e2['word'] and e2['word']['okBy'] == 'Angel' and 'tub deck' in e2['word']['okWhy'] and '3:30 PM' in e2['word']['say'],
+         f'still: with a reason in words the foreman approves it, on to the PM, both times and the reason on the entry ({e2})')
     await sign_in(pg, 'u_alan')
-    r = await pg.evaluate("id => mApprovals().filter(x => x.kind === 'timeword' && x.id === id).map(x => [x.who, x.detail])", e['id'])
-    c.ok(len(r) == 1 and 'tub deck' in r[0][1], f'still: the PM is shown it on Approvals ({r})')
+    r = await pg.evaluate("id => mApprovals().filter(x => x.kind === 'time' && x.id === id).map(x => [x.who, x.detail])", e['id'])
+    c.ok(len(r) == 1 and '3:30 PM' in r[0][1], f'still: the PM has it on Approvals to approve, with what the app saw ({r})')
     await all_seen(pg, c, 'still')
 
 
@@ -318,14 +341,14 @@ async def s_added(pg, c):
     for why, ok in (('ok', False), ('He stayed with me to finish the tub deck', True)):
         await fill(pg, '#mbm [data-f=note]', why); await must(pg, '#mbm-ok')
         e = [x for x in await pg.evaluate(E, '2026-09-04') if x['id'] == tid][0]
-        c.ok((e['st'] == 'approved') == ok, f'added: the foreman\'s reason {why!r}: {"approved" if ok else "refused"} ({e["st"]}, {e["word"]})')
+        c.ok((e['st'] == 'submitted' and e['fm'] == 'Angel') == ok, f'added: the foreman\'s reason {why!r}: {"approved, on to the PM" if ok else "refused"} ({e["st"]}, {e["fm"]}, {e["word"]})')
         if not ok and not await pg.evaluate("() => !!document.getElementById('mbm')"):
             await must(pg, f'[data-fappr="{tid}"]')
     await close_sheet(pg)
     c.ok(e['word'] and e['word']['okBy'] == 'Angel' and 'tub deck' in e['word']['okWhy'], f'added: who and why on the entry ({e["word"]})')
     await sign_in(pg, 'u_alan')
-    r = await pg.evaluate("id => mApprovals().filter(x => x.kind === 'timeword' && x.id === id).map(x => [x.who, x.detail])", tid)
-    c.ok(len(r) == 1 and 'tub deck' in r[0][1], f'added: the PM is shown it on Approvals ({r})')
+    r = await pg.evaluate("id => mApprovals().filter(x => x.kind === 'time' && x.id === id).map(x => [x.who, x.detail])", tid)
+    c.ok(len(r) == 1 and '3:35 PM' in r[0][1], f'added: the PM has it on Approvals to approve, with what the app saw ({r})')
     # the office's Add Time Entry on the same day: the same rule
     await pg.set_viewport_size({'width': 1440, 'height': 900})
     await sign_in(pg, 'u_controller'); await go(pg, 'time')
@@ -490,6 +513,7 @@ async def s_logdraft(pg, c):
     await must(pg, '#clock-in'); await pg.wait_for_timeout(800)
     if await pg.evaluate("() => !!document.getElementById('mbm')"): await must(pg, '#mbm-ok')
     await day_at(pg, '2026-09-03', '13:00'); await go(pg, 'time'); await must(pg, '#clock-out'); await pg.wait_for_timeout(500)
+    await tap(pg, '#mbm [data-tko="done"]'); await pg.wait_for_timeout(500)   # Alan 12-17: Clock Out asks; Done for the Day
     await tap(pg, 'button', 'That Is My Day'); await close_sheet(pg)
     r = await pg.evaluate("""() => { const p = DB.projects.find(x => x.id === 'p121'); setCurrent(p.id); const L = DB.time.filter(t => t.empId === 'em2' && t.date === today() && t.projectId === p.id);
       return { n: L.length, sum: L.reduce((a, t) => a + hoursOf(t), 0), log: (dlClockFor(p, today()).find(x => x.empId === 'em2') || {}).hours, draft: (fLogDraft(today()).crew.find(x => x.name === 'Alberto') || {}).hours, once: timeHoursOf(L) } }""")

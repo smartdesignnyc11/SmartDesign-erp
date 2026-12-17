@@ -15712,9 +15712,9 @@ function timeWordCheck(e, outIso) {
     later = (new Date(outIso) - new Date(last)) / 6e4 > allow,
     also = [];
   String(outIso) > `${e.date}T${W.end}:00` && also.push(`past the end of the work day (${stampTime(`${e.date}T${W.end}:00`)})`);
-  // paid hours, lunch out (timePaidDayH): the 8 h 15 question's own measure
+  // paid hours (timePaidDayH: a lunch or break punched is out, nothing taken off unpunched, Alan 12-17): the 8 h 15 question's own measure
   const dayH = timePaidDayH((DB.time || []).filter((t) => t.empId === e.empId && t.date === e.date && t.id !== e.id).concat([Object.assign({}, e, { out: outIso, hold: null, autoClosed: !1, breakMin: 0 })]));
-  dayH > 8.25 && also.push(`${dayH.toFixed(2)} h paid that day, lunch out, past 8 h 15`);
+  dayH > 8.25 && also.push(`${dayH.toFixed(2)} h paid that day, past 8 h 15`);
   // one rule for an automatic punch and a hand punch (the third walk, 11-17: an automatic 8:00 to 4:30 day confirmed at
   // its last reading needed an override for "past the end of the work day" while the same hours by hand did not): only
   // a time later than the app saw needs the approver's word; the end of the day and 8 h 15 are said with it
@@ -15799,7 +15799,8 @@ function timeApprove(e, by, quiet, o) {
   // the foreman's step (the coordinator's for a foreman's own hours): the hours stay sent, now with the PM; only the
   // PM's (or the owner's) approval is final, and only final approval reaches the pay run (status "approved")
   const step1 = ["foreman", "coord"].includes("function" == typeof role ? role() : "");
-  if (step1) e.fmOk = { by: by, at: appNowIso(), role: role(), why: (o && o.why && String(o.why).trim()) || "" };
+  // a day not sent, approved with the foreman's reason, is sent on by that step: it now waits on the PM
+  if (step1) (e.fmOk = { by: by, at: appNowIso(), role: role(), why: (o && o.why && String(o.why).trim()) || "" }), "open" === e.status && e.out && (e.status = "submitted");
   else (e.status = "approved"), (e.approvedBy = by), (e.approvedAt = appNowIso());
   o && o.why && (e.approveWhy = String(o.why).trim());
   // the approver's word on a later end (by the man's word, or moved by anyone), or a punch off site: who, when, why on the
@@ -16087,7 +16088,7 @@ function renderTime() {
                   `<option value="${esc(e.name)}">${esc(e.name)}${e.role ? ` — ${esc(e.role)}` : ""}</option>`,
               )
               .join("")}</select></div>`
-      }\n      <div class="geo ${null == d ? "" : d <= tkgLineM(S) ? "ok" : "far"}" id="geo-line">${geo ? (site ? `Location ${d} m from the site${d - (+geo.acc || 0) > tkgLineM(S) ? ", past the site line: the entry will be flagged" : ""}` : "Location captured · no site location set for this job yet") : clockState.err || "Location is captured when you clock in or out."}</div>\n      ${site || (!isOwner() && "pm" !== role()) ? "" : '<button class="btn sm" id="geo-setsite" style="margin-top:6px">Use My Location as the Site</button>'}${clockState.blocked ? '<div class="small muted" style="margin-top:6px">Automatic clock-in/out by location becomes available in the installed app.</div>' : ""}</div>\n    <div class="row">${emp ? (open ? '<button class="btn danger clockbtn" id="clock-out">Clock out</button>' : '<button class="btn primary clockbtn" id="clock-in" style="height:56px;min-width:180px">Clock in</button>') : ""}</div></div>`);
+      }\n      <div class="geo ${null == d ? "" : d <= tkgLineM(S) ? "ok" : "far"}" id="geo-line">${geo ? (site ? `Location ${d} m from the site${d - (+geo.acc || 0) > tkgLineM(S) ? ", past the site line: the entry will be flagged" : ""}` : "Location captured · no site location set for this job yet") : clockState.err || "Location is captured when you clock in or out."}</div>\n      ${site || (!isOwner() && "pm" !== role()) ? "" : '<button class="btn sm" id="geo-setsite" style="margin-top:6px">Use My Location as the Site</button>'}${clockState.blocked ? '<div class="small muted" style="margin-top:6px">Automatic clock-in/out by location becomes available in the installed app.</div>' : ""}</div>\n    <div class="row">${emp ? (open ? '<button class="btn danger clockbtn" id="clock-out">Clock out</button>' : '<button class="btn primary clockbtn" id="clock-in" style="height:56px;min-width:180px">Clock in</button>') : ""}</div>${emp && open ? '<div class="small muted" style="margin-top:6px" data-tkouthint>Clock Out asks: Lunch, Break or Done for the Day.</div>' : ""}</div>`);
   const td = today(),
     [wS, wE] = weekRange(td),
     crewOnly = ["crew", "driver", "foreman"].includes(role());
@@ -90568,11 +90569,14 @@ const DELEGATION = {
   },
   timeword: {
     role: "pm",
-    rule: "a day approved with an end later than the app saw is shown to the PM after; the owner sees the ones the PM approved",
+    rule: "a day approved with an end later than the app saw is shown after to the one above the final approver: the owner sees the ones the PM approved",
     who: (it) => {
       const t = (DB.time || []).find((x) => x.id === it.id),
-        by = (t && t.word && t.word.okBy) || "";
-      return by && "pm" === apprRoleOf(by) ? "owner" : "pm";
+        by = (t && t.word && t.word.okBy) || "",
+        fin = (t && t.approvedBy) || "";
+      // the PM gives the final approval after the foreman (Alan, 12-17), seeing the reason as he approves: the owner is
+      // shown it after whenever the PM was the final approver
+      return (by && "pm" === apprRoleOf(by)) || "pm" === apprRoleOf(fin) ? "owner" : "pm";
     },
   },
   raise: {

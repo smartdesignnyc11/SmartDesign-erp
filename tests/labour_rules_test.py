@@ -187,6 +187,11 @@ async def s_offline(pg, c, phone_pg):
     await sign_in(ph, 'u_alberto'); await go(ph, 'time')
     await ph.evaluate("() => { window.getGeo = async () => null; const e = myEmp(); DB.time = DB.time.filter(t => !(t.empId === e.id && t.date === today())); save(); render(); }")
     await tap(ph, '#clock-in', phone=True)
+    await ph.wait_for_timeout(300)
+    # with no reading a hand Clock In asks which job first (Alan, 12-17, rule 8): he takes the job it offers
+    asked = await ph.evaluate("() => /Which Job Are You At/.test((document.getElementById('mbm') || {}).innerText || '')")
+    asked and await tap(ph, '#mbm #mbm-ok', phone=True)
+    c.ok(asked, 'offline: with no reading, Clock In asks which job before it punches')
     await ph.wait_for_timeout(500)
     r = await ph.evaluate("""() => { const box = document.querySelector('.view.on .lab-pick'); const e = DB.time.find(t => t.empId === myEmp().id && !t.out);
       const chips = box ? [...box.querySelectorAll('[data-labline]')].filter(b => b.getClientRects().length) : [];

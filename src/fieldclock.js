@@ -562,7 +562,7 @@ const TKG_STILL_H = ("undefined" != typeof TIME_DAY_H ? TIME_DAY_H : 8) + 0.25,
 const tkgIsoAt = (ms) => appIso(new Date(ms));
 const tkgHmin = (h) => `${Math.floor(h + 1e-6)} h ${Math.round((h - Math.floor(h + 1e-6)) * 60)} min`;
 // the day's time on the clock up to `at` (a punch whose recorded end is later counts only to `at`)
-// paid time (timePaidDayH, src/app.js): lunch out by the firm's lunch setting, so a 7:00 start is asked at 3:45 PM, not 3:15
+// paid time (timePaidDayH, src/app.js): a lunch or break punched is out; nothing is taken off unpunched (Alan 12-17)
 function tkStillDayH(t, at) {
   return timePaidDayH((DB.time || []).filter((x) => x.empId === t.empId && x.date === t.date && String(x.in) <= String(at)).map((x) => (x.out && String(x.out) > String(at) ? Object.assign({}, x, { out: at }) : x)), at, tkgJob(t.projectId));
 }
@@ -728,7 +728,7 @@ function tkStillAnswer(t, how) {
 function tkStillHtml() {
   const emp = tkgEmp(),
     t = emp && (DB.time || []).find((x) => x.empId === emp.id && !x.out && x.still && x.still.askedAt);
-  if (t) return `<div class="card f-card tkh-card warn" data-tkstill="${esc(t.id)}"><div class="small"><b>${esc(tkStillSay(t))}</b></div><div class="tkh-acts">${tkStillOpts(t).map(([v, l]) => `<button type="button" class="btn" data-tksa="${v}">${esc(l)}</button>`).join("")}</div></div>`;
+  if (t) return `<div class="card f-card tkh-card warn" data-tkstill="${esc(t.id)}"><div class="small"><b>${esc(tkStillSay(t))}</b></div><div class="tkh-acts">${tkStillOpts(t).map(([v, l], i) => `<button type="button" class="btn${i ? "" : " primary"}" data-tksa="${v}">${esc(l)}</button>`).join("")}</div></div>`;
   // on lunch or a break and not asked yet: where he is, and the one way back (Clock In)
   const o = emp && (DB.time || []).find((x) => x.empId === emp.id && !x.out && tkPauseOpen(x));
   if (!o) return "";
@@ -743,7 +743,7 @@ function tkStillCrewSay(t) {
   if (s.askedAt) return s.foremanAt ? `No answer to "${tkStillSay(t)}" since ${stampTime(s.askedAt)}, after a reminder` : `Asked "${tkStillSay(t)}" at ${stampTime(s.askedAt)}, no answer yet`;
   if (P) return `${"lunch" === P.kind ? "On lunch" : "On a break"} since ${stampTime(P.from)}`;
   const last = s.answers && s.answers.length ? s.answers[s.answers.length - 1] : null;
-  return last && "yes" !== last.said && ("long" === last.why || "end" === last.why) ? `Still working (said ${stampTime(last.at)})` : "";
+  return last && "yes" !== last.said && ("long" === last.why || "end" === last.why) ? `${"end" === last.why ? "past closing" : "past 8 h 15"}, still working (said ${stampTime(last.at)})` : "";
 }
 // ---- today already sent: three answers, asked on the Clock page until one is given ------------------------------------
 function tkSentAnswer(how) {
@@ -1842,9 +1842,10 @@ function tkNotes(e) {
     W = tkgWindowOf(p),
     openIso = `${e.date}T${W.start}:00`;
   if (p && W.days.includes(new Date(`${e.date}T12:00:00`).getDay())) {
-    const first = (DB.time || []).filter((t) => t.empId === e.empId && t.date === e.date && !/^(void|rejected)$/.test(String(t.status || "")) && t.in && !t.forDate).sort((a, b) => String(a.in).localeCompare(String(b.in)))[0];
-    const late = first === e ? tkMinBetween(openIso, e.in) : 0;
-    late > TKG_LATE_GRACE_MIN && String(e.in) > openIso && out.push(`Arrived ${late} min late (the site opens ${stampTime(openIso)})`);
+    // the day's first punch only: a punch after lunch or a break is not a late arrival
+    const earlier = (DB.time || []).some((t) => t !== e && t.id !== e.id && t.empId === e.empId && t.date === e.date && !/^(void|rejected)$/.test(String(t.status || "")) && t.in && !t.forDate && String(t.in) < String(e.in));
+    const late = earlier ? 0 : tkMinBetween(openIso, e.in);
+    late > TKG_LATE_GRACE_MIN && String(e.in) > openIso && out.push(`Arrived ${late >= 60 ? tkHm(late / 60) : late + " min"} late (the site opens ${stampTime(openIso)})`);
   }
   (e.pauses || []).forEach((x) => {
     if (!x.to) return;
