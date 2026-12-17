@@ -2,6 +2,16 @@
 
 The chief of staff keeps this board current. A lane is one build agent in its own git worktree (`.claude/worktrees/<name>`, branch `lane-<name>`). Lanes never push or merge. The main session merges them one at a time and runs the full net after each.
 
+## 2026-12-17: the field app (Alan: "Let's start building what we can")
+Two agents, never the same files. Starts from master at the 12-17 "Running Late and Report Done stay" commit.
+
+| Lane | Worktree | Scope | Design gate (what it extends) | Status |
+|---|---|---|---|---|
+| **Stage 0 walk** | main checkout, adds two files only | Walks each piece the field app reuses (messages, a message into a task, the clock, Spanish, the daily log, notifications, saving with no signal) as the person at 390 px. Verdict per piece: reuse, repair or rebuild. Hands back `tests/field_stage0_walk.py` and `docs/FIELD_APP_STAGE0.md` | Nothing built | Running since 12-17. Not reported |
+| **FA1, the frame** | its own worktree, branch `lane-fa1` | The field app's frame behind a switch, so the main platform is unchanged when it is off: Home (assistant pinned first, then the person's chats), the five-item bottom bar, the menu by role, the three looks as named colors. New files `src/fieldapp.js` and `tests/field_app_walk.py`; one entry in `build.py`; its Spanish words appended to `src/field_es_words.js`; one row in `docs/ARCHITECTURE.md` | The message thread list (`msgThreadsFor`, `msgUnread`), the job list, the existing chat, clock and task pages. **One new menu, with the reason:** Alan's 12-16 and 12-17 decisions give the field app a fixed bar and a menu per role (`FA_BAR`, `FA_MENU`), used only while the switch is on; `MENU[role]` stays the main platform's one menu. No new store | Started 12-17. Not reported |
+
+Merge plan: FA1 is reviewed against the mock-ups (`docs/field_app_mockups/`: Main, Menu, MenuCrew, Projects, ColorM_Main) and the stage 0 verdicts before it is merged. Nothing ships to the live site from either until Alan has opened the link.
+
 ## 2026-11-12: the all-out hour (Alan), eleven lanes
 Expert reviews came first (15 reports, 124 findings: BACKLOG §11). Nine lanes started the same hour and two more (A, B) when wave 3 came in. Every lane starts from master f99e946, the live build.
 

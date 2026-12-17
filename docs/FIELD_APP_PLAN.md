@@ -159,6 +159,19 @@ Same account on both links: a person who starts on the web link signs in to the 
 
 603 Bergen and 140 Prospect Place start at stage 1 and get each later stage as it lands.
 
+## Build order (started 12-17 on Alan's go: "Let's start building what we can")
+
+Each piece is written against a walk that fails first, at 390 px, as the person. Nothing is removed from the main platform: the field app is a front that turns on by a switch, and with the switch off the platform is unchanged.
+
+| Piece | What it is | Rests on |
+|---|---|---|
+| Stage 0 walk | Each reused piece done as the person; reuse, repair or rebuild | Running |
+| FA1, the frame | Home with the assistant pinned first and the person's chats; the five-item bar; the menu by role; the three looks | Running. Mock-ups 1, 6a, 19, 19a |
+| FA2, the chat | The chat screen as drawn (2 to 5f, 12, 12a): read receipts, hold a message, the plus sheet, tagging | The stage 0 verdict on messages |
+| FA3, the project | Today, Documents, Photos, People, Schedule, Tasks; a task on a phase | Mock-ups 6 to 6i |
+| FA4, the first day and To Do | The walkthrough (20 to 20j), To Do, My Hours | Mock-ups 9d, 10, 20 |
+| Then | Translation and the assistant (needs the Anthropic key), sign-in by text code (needs the text-message account), the installed shell (needs the Apple and Google accounts) | Alan |
+
 ## What it costs
 
 **Usage.** Less than the first version, because less is written from nothing. My estimate is 8 to 15 points of the weekly allowance each week for about five weeks, plus about a third more while the job-cost fixes run in parallel. Not measured. Stage 0 gives the first real number and I report it before going on.
