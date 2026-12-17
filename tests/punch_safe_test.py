@@ -76,6 +76,15 @@ async def shot(pg, name):
         pass
 
 
+async def through(pg, tid, why='He worked through lunch on it, I was there'):
+    """the review of 12-18, item 1: no lunch punched on a long day, the foreman answers first: Worked Through, and why"""
+    await tap(pg, f'#fcrew-body [data-tklunch="through"][data-tkid="{tid}"]')
+    await pg.evaluate("w => { const i = document.querySelector('#mbm [data-f=why]'); i && (i.value = w); }", why)
+    await tap(pg, '#mbm #mbm-ok')
+    await pg.wait_for_timeout(200)
+    return await pg.evaluate("id => (DB.time.find(t => t.id === id).lunchQ || {}).ok || ''", tid)
+
+
 async def pin(pg, hm):
     """the app's time of day: the pinned demo day maps the wall clock onto 07:30-17:30"""
     h, m = map(int, hm.split(':')); t = h * 3600 + m * 60
@@ -171,6 +180,11 @@ async def s_home(pg, c):
     e = await pg.evaluate(E, pid)
     t = await pg.evaluate(TOAST)
     c.ok(e and not e['held'] and e['out'] == '2026-09-03T16:30:00' and abs(e['h'] - 9.47) < 0.02, f"home: confirmed, the day is 7:02 AM to 4:30 PM, 9.47 h (no lunch punched, none taken off: Alan 12-17), not 11.55 h ({e and e['h']})")
+    # the review of 12-18, item 1: 9.47 h is never paid by one tap: the lunch is a question, and every approve waits on it
+    await sign_in(pg, 'u_angel')
+    lq = await pg.evaluate("id => { const t = DB.time.find(x => x.id === id); return [tkNoLunchSay(t), timeApproveBlock(t, 'Angel')]; }", pid)
+    await sign_in(pg, 'u_alberto'); await go(pg, 'time')
+    c.ok('No lunch punched' in lq[0] and 'Took Lunch' in lq[1], f'home: no lunch punched on the 9.47 h day: asked, and approve waits for the answer ({lq})')
     hd = (e or {}).get('hold') or {}
     c.ok(hd.get('doneBy') == 'Alberto' and hd.get('doneAt') and hd.get('before') == '2026-09-03T16:30:00' and hd.get('after') == '2026-09-03T16:30:00', f'home: the confirmation records who, when, the time before and after ({hd})')
     c.ok('7:02 AM to 4:30 PM' in t and 'Open' in t, f'home: the confirmation toasts what happened, with Open ({t[:100]!r})')
@@ -349,40 +363,40 @@ async def s_still(pg, c):
     await pg.evaluate(PUNCH, ['te_still', '2026-09-03T07:00:00', ''])
     # paid time, lunch out (the third walk, 11-17: it was asked at 3:20 PM with lunch counted): from 7:00 with the firm's
     # 30-minute lunch, 8 h 15 paid is 3:45 PM
-    # Alan 12-17 rule 4: no lunch is taken off unless punched, so 8 h 15 paid from 7:00 is 3:15 PM
-    await pin(pg, '15:10')
+    # the review of 12-18, item 4: for asking only, a 30-minute lunch is assumed when none is punched; pay never assumes one
+    await pin(pg, '15:40')
     e = await pg.evaluate(E, 'te_still')
-    c.ok(not (e['still'] or {}).get('askedAt'), f'still: at 8 h 10 min paid (3:10 PM, no lunch punched) nothing is asked ({e["still"]})')
-    await pin(pg, '15:16')
+    c.ok(not (e['still'] or {}).get('askedAt'), f'still: at 8 h 10 min (3:40 PM, lunch out) nothing is asked ({e["still"]})')
+    await pin(pg, '15:46')
     await go(pg, 'time')
     card = await text(pg, '.view.on [data-tkstill]')
     await shot(pg, 'still_question')
     e = await pg.evaluate(E, 'te_still')
-    c.ok('Are you still working?' in card and 'You have worked 8 h 1' in card and (e['still'] or {}).get('n') == 1, f'still: at 8 h 15 paid the Clock page asks, once ({card[:100]!r}, {e["still"]})')
+    c.ok('Are you still working?' in card and 'You have worked 8 h 1' in card and 'today, lunch out' in card and (e['still'] or {}).get('n') == 1, f'still: at 8 h 15 paid the Clock page asks, once ({card[:100]!r}, {e["still"]})')
     blue = await pg.evaluate("() => { const b = document.querySelector('.view.on [data-tksa=yes]'); return b ? [b.classList.contains('primary'), Math.round(b.getBoundingClientRect().height)] : null; }")
     c.ok(blue and blue[0] and blue[1] >= 44, f'still: Still Working is the blue 44px button ({blue})')
-    await pin(pg, '15:20')
+    await pin(pg, '15:50')
     e = await pg.evaluate(E, 'te_still')
     c.ok((e['still'] or {}).get('n') == 1, f'still: asked once, not again four minutes later ({e["still"]})')
     await go(pg, 'time')
     await tap(pg, '.view.on [data-tksa=yes]')
     e = await pg.evaluate(E, 'te_still')
     a = (e['still'] or {}).get('answers') or []
-    c.ok(a and a[-1]['by'] == 'Alberto' and a[-1]['at'].startswith('2026-09-03T15:2') and not e['still']['askedAt'], f'still: Still Working is recorded with who and when ({e["still"]})')
+    c.ok(a and a[-1]['by'] == 'Alberto' and a[-1]['at'].startswith('2026-09-03T15:5') and not e['still']['askedAt'], f'still: Still Working is recorded with who and when ({e["still"]})')
     t = await pg.evaluate(TOAST)
     c.ok('Still working, recorded at' in t and 'Open' in t, f'still: it toasts what was recorded ({t[:90]!r})')
     await sign_in(pg, 'u_angel'); await go(pg, 'fcrew')
     t = await text(pg, '#fcrew-body [data-fstill]')
     c.ok('still working' in t, f"still: the foreman's crew list shows who is past 8 h 15 and what they said ({t!r})")
     await sign_in(pg, 'u_alberto')
-    await pin(pg, '16:00')
+    await pin(pg, '16:30')
     e = await pg.evaluate(E, 'te_still')
     c.ok(not e['still']['askedAt'], 'still: not asked again inside the hour')
-    await pin(pg, '16:22')
+    await pin(pg, '16:52')
     e = await pg.evaluate(E, 'te_still')
     c.ok(e['still']['askedAt'] and e['still']['n'] == 2, f'still: asked again an hour after Still Working ({e["still"]})')
-    await pin(pg, '16:55')
-    await pin(pg, '17:26')
+    await pin(pg, '17:25')
+    await pg.evaluate("() => { tkStillCheck('2026-09-03T17:56:00'); render(); }")   # past the pinned day's last wall minute
     e = await pg.evaluate(E, 'te_still')
     # Alan 12-17 rule 5: silence is reminded once, then goes to the foreman; nothing closes the punch on the hour
     s1 = e['still'] or {}
@@ -657,6 +671,8 @@ async def s_word(pg, c):
       const keep = t.status; t.status = 'approved'; const run = payrollFromTime({ quiet: true }); const inRun = !!run && (run.timeIds || []).includes(id); t.status = keep; if (run) { DB.time.forEach(x => x.payrollId === run.id && delete x.payrollId); DB.payroll = DB.payroll.filter(x => x.id !== run.id); }
       return { a, b, inRun, st: t.status }; }""", pid)
     c.ok(r['a'] and r['b'] and not r['inRun'] and r['st'] != 'approved', f'word: no reason, or the man himself, or the pay run with the status forced: none passes it ({r})')
+    lq = await through(pg, pid, 'He worked the pour straight through, I was there')
+    c.ok(lq == 'through', f'word: the foreman answers the lunch question first: Worked Through ({lq!r})')
     await tap(pg, f'#fcrew-body [data-ffix={pid}]')
     await pg.evaluate("() => { const i = document.querySelector('#mbm [data-f=note]'); i.value = 'He stayed to cover the pour, I called him at 10 PM'; }")
     await tap(pg, '#mbm #mbm-ok')
@@ -697,8 +713,10 @@ async def s_later(pg, c):
     await pg.evaluate("id => { const t = DB.time.find(x => x.id === id); t.work = [{ projectId: 'p121', code: '12', hours: hoursClock(t), note: 'framing' }]; t.status = 'submitted'; save(); }", pid)
     e = await pg.evaluate(E, pid)
     c.ok(e['st'] == 'submitted' and not e['pay'], f'later: sent, nothing held ({e["st"]}, {e["pay"]!r})')
-    # (a) the foreman's Fix: Out 11:00 PM with no reason, then "ok", then words
+    # (a) the foreman's Fix: Out 11:00 PM with no reason, then "ok", then words (the lunch question answered first)
     await sign_in(pg, 'u_angel'); await go(pg, 'fcrew')
+    lq = await through(pg, pid, 'He framed through lunch to make the inspection')
+    c.ok(lq == 'through', f'later: the foreman answers the lunch question first: Worked Through ({lq!r})')
     await tap(pg, f'#fcrew-body [data-ffix={pid}]')
     await pg.evaluate("() => { document.querySelector('#mbm [data-f=out]').value = '23:00'; }")
     await tap(pg, '#mbm #mbm-ok')
@@ -720,7 +738,7 @@ async def s_later(pg, c):
     # the PM approves it finally, on his Approvals, seeing both times (Alan 12-17 rule 9); the owner is shown it after
     await sign_in(pg, 'u_alan')
     r = await pg.evaluate("id => mApprovals().filter(x => x.kind === 'time' && x.id === id).map(x => [x.who, x.title, x.detail])", pid)
-    c.ok(len(r) == 1 and r[0][0] == 'pm' and '3:35 PM' in r[0][2], f"later: the PM's Approvals shows the day, both times, for his approval ({r})")
+    c.ok(len(r) == 1 and r[0][0] == 'pm' and '3:35 PM' in r[0][2] and 'Approved by Angel' in r[0][2] and 'riser' in r[0][2], f"later: the PM's Approvals shows the day, both times, who and why ({r})")
     await go(pg, 'mapprove')
     await tap(pg, f'.view.on .td-card[data-kind="time"][data-id="{pid}"] button, .view.on .m-appr[data-mk="time"][data-mid="{pid}"] [data-myes]', 'Approve')
     await pg.wait_for_timeout(300)
@@ -807,21 +825,23 @@ async def s_walk3(pg, c):
     await tick(pg, FAR, '2026-09-03T15:53:00')   # 3 minutes past the line (Alan 12-17)
     await pg.evaluate("id => timeHoldConfirm(DB.time.find(t => t.id === id), '2026-09-03T15:30:00', 'Alberto', 'confirmed by Alberto')", k1)
     w = await pg.evaluate("id => { const t = DB.time.find(x => x.id === id); return { h: hoursOf(t), say: timeWordSay(t), also: (t.word || {}).also || [] }; }", k1)
-    # Alan 12-17 rule 4: no lunch punched, none taken off: 8.50 h, and the foreman is asked about the lunch
-    c.ok(w['h'] == 8.5 and '12:00 PM' in w['say'], f'walk3: a 7:00 to 3:30 day confirmed after the phone slept reads 8.50 h (no lunch punched), with what the app saw ({w})')
+    # Alan 12-17 rule 4: no lunch punched, none taken off: 8.50 h paid, and the lunch is a question; the review of 12-18,
+    # item 4: the past-8 h 15 note assumes the lunch out, as the question does, so it is not past 8 h 15
+    lq = await pg.evaluate("id => tkNoLunchSay(DB.time.find(t => t.id === id))", k1)
+    c.ok(w['h'] == 8.5 and not w['also'] and '8 h 15' not in w['say'] and '12:00 PM' in w['say'] and 'No lunch punched' in lq, f'walk3: a 7:00 to 3:30 day confirmed after the phone slept reads 8.50 h paid, not past 8 h 15, and the lunch is asked ({w}, {lq!r})')
     # the 10-hour day: no answer to Still Working, held; still on site, no second automatic punch; the truth makes no overlap
     await pin(pg, '07:40')
     await pg.evaluate(CLEAR)
     r = await tick(pg, SITE, '2026-09-03T07:00:00'); k3 = r.get('id')
     for hm in ('10:00', '13:00', '15:40'): await tick(pg, SITE, f'2026-09-03T{hm}:00')
-    # Alan 12-17 rule 4: no lunch taken off unpunched, so 8 h 15 paid from 7:00 is 3:15 PM
-    await pin(pg, '15:14')
+    # the review of 12-18, item 4: asking assumes the lunch out, so from 7:00 it is asked at 3:45 PM
+    await pin(pg, '15:44')
     e = await pg.evaluate(E, k3)
-    c.ok(not (e['still'] or {}).get('askedAt'), f'walk3: at 3:14 PM (8 h 14 paid, no lunch punched) Still Working is not asked yet ({e["still"]})')
-    await pin(pg, '15:16')
-    await tick(pg, SITE, '2026-09-03T15:16:00')
+    c.ok(not (e['still'] or {}).get('askedAt'), f'walk3: at 3:44 PM (8 h 14, lunch out) Still Working is not asked yet ({e["still"]})')
+    await pin(pg, '15:46')
+    await tick(pg, SITE, '2026-09-03T15:46:00')
     e = await pg.evaluate(E, k3)
-    c.ok((e['still'] or {}).get('askedAt'), f'walk3: at 3:16 PM it is asked ({e["still"]})')
+    c.ok((e['still'] or {}).get('askedAt'), f'walk3: at 3:46 PM it is asked ({e["still"]})')
     await pin(pg, '16:20')
     await tick(pg, SITE, '2026-09-03T16:20:00')
     e = await pg.evaluate(E, k3)
@@ -848,15 +868,17 @@ async def s_walk3(pg, c):
     # the owner's day 6:30 to 4:00: an automatic 8:00 to 4:30 day confirmed at its last reading approves like the same
     # hours by hand
     await pg.evaluate("() => { DB.company.autoClock = { days: [1, 2, 3, 4, 5], start: '06:30', end: '16:00', allowMin: 15 }; DB.time = DB.time.filter(t => !/^te_w3/.test(t.id) && !(t.empId === 'em2' && t.date === '2026-09-03')); save(); }")
-    # no lunch punched on either (Alan 12-17 rule 4: nothing taken off unpunched)
-    mk = """([id, src]) => { const t = { id, empId: 'em2', date: '2026-09-03', in: '2026-09-03T08:00:00', out: '2026-09-03T16:30:00', breakMin: 0, projectId: 'p121', code: '12', notes: '', status: 'submitted', approvedBy: '', source: src, geoIn: { lat: 0, lng: 0, acc: 10, dist: 5 }, geoOut: { lat: 0, lng: 0, acc: 10, dist: 5 }, work: [{ projectId: 'p121', code: '12', hours: 8, note: 'x' }] };
+    # a 30-minute lunch on both (the review of 12-18: a day with none is a question, never one tap)
+    mk = """([id, src]) => { const t = { id, empId: 'em2', date: '2026-09-03', in: '2026-09-03T08:00:00', out: '2026-09-03T16:30:00', breakMin: 30, projectId: 'p121', code: '12', notes: '', status: 'submitted', approvedBy: '', source: src, geoIn: { lat: 0, lng: 0, acc: 10, dist: 5 }, geoOut: { lat: 0, lng: 0, acc: 10, dist: 5 }, work: [{ projectId: 'p121', code: '12', hours: 8, note: 'x' }] };
       if (src === 'geo') Object.assign(t, { auto: {}, out: '2026-09-03T16:30:00', lastOnSite: '2026-09-03T16:30:00', hold: { at: '2026-09-03T17:00:00', out: '2026-09-03T16:30:00', why: 'no answer to Still Working' } });
       DB.time.push(t); if (src === 'geo') { t.out = t.hold.out; timeHoldConfirm(t, '2026-09-03T16:30:00', 'Alberto', 'confirmed'); t.status = 'submitted'; t.work = [{ projectId: 'p121', code: '12', hours: 8, note: 'x' }]; }
       return { block: timeApproveBlock(t, 'Angel'), h: hoursOf(t) }; }"""
+    await sign_in(pg, 'u_angel')   # the foreman's door (the review of 12-18, item 5: the approver is the person signed in)
     a = await pg.evaluate(mk, ['te_w3c', 'geo'])
     await pg.evaluate("() => { DB.time = DB.time.filter(t => t.id !== 'te_w3c'); }")
     h = await pg.evaluate(mk, ['te_w3d', 'phone'])
-    c.ok(a['block'] == '' and h['block'] == '' and a['h'] == h['h'] == 8.5, f'walk3: 8:00 to 4:30 by location and by hand, no lunch punched: one rule, both approve in one tap ({a}, {h})')
+    await sign_in(pg, 'u_alberto')
+    c.ok(a['block'] == '' and h['block'] == '' and a['h'] == h['h'] == 8, f'walk3: 8:00 to 4:30 by location and by hand, with a lunch: one rule, both approve in one tap ({a}, {h})')
     await pg.evaluate("() => { delete DB.company.autoClock; DB.time = DB.time.filter(t => !/^te_w3/.test(t.id)); save(); }")
     # his own week, Monday to Sunday, to the hundredth; late time shown as late time, never a punch from midnight
     await pin(pg, '12:10')
@@ -922,6 +944,8 @@ async def s_offsite(pg, c):
     """round 2, item 5: Satish's 4.2 km punch had a one-tap Approve"""
     await pin(pg, '12:00')
     await sign_in(pg, 'u_angel'); await go(pg, 'fcrew')
+    lq = await through(pg, 'te10', 'He was at the supply house over lunch, then on site')
+    c.ok(lq == 'through', f'offsite: the foreman answers the lunch question first ({lq!r})')
     r = await pg.evaluate("() => { const t = DB.time.find(x => x.id === 'te10'); return { need: timeNeedsWhy(t), block: timeApproveBlock(t, 'Angel') }; }")
     c.ok('Clocked in 4.2 km from the site' in r['need'] and 'Say why' in r['block'], f'offsite: a punch 4.2 km off site needs the approver\'s reason ({r})')
     await tap(pg, '#fcrew-body [data-fappr=te10]')
@@ -997,7 +1021,7 @@ async def s_fullday(pg, c):
     still flags; a job with its own hours keeps them"""
     await pin(pg, '07:40')
     await sign_in(pg, 'u_alan'); await go(pg, 'time')
-    r = await pg.evaluate("""() => { const mk = (id, inn, out, brk, src, emp) => ({ id, empId: emp, date: '2026-08-31', in: '2026-08-31T' + inn + ':00', out: '2026-08-31T' + out + ':00', breakMin: brk, projectId: 'p121', code: '05', notes: '', status: 'submitted', approvedBy: '', source: src, geoIn: { lat: 0, lng: 0, acc: 10, dist: 5 }, geoOut: { lat: 0, lng: 0, acc: 10, dist: 5 }, work: [{ projectId: 'p121', code: '05', hours: 0, note: 'x' }] });
+    r = await pg.evaluate("""() => { const mk = (id, inn, out, brk, src, emp) => ({ id, empId: emp, date: '2026-08-31', in: '2026-08-31T' + inn + ':00', out: '2026-08-31T' + out + ':00', breakMin: brk, projectId: 'p121', code: '05', notes: '', status: 'submitted', approvedBy: '', fmOk: { by: 'Angel', at: '2026-08-31T17:00:00', role: 'foreman', why: '' }, source: src, geoIn: { lat: 0, lng: 0, acc: 10, dist: 5 }, geoOut: { lat: 0, lng: 0, acc: 10, dist: 5 }, work: [{ projectId: 'p121', code: '05', hours: 0, note: 'x' }] });
       const L = [mk('te_fd1', '07:00', '15:30', 30, 'manual', 'em3'), mk('te_fd2', '07:30', '16:00', 30, 'phone', 'em4'), mk('te_fd3', '08:00', '16:30', 30, 'geo', 'em2'), mk('te_fd4', '07:00', '13:30', 30, 'phone', 'em7'), mk('te_fd5', '09:30', '17:00', 30, 'phone', 'em6')];
       L.forEach(t => (t.work[0].hours = hoursClock(t))); L[2].auto = { how: 'automatic, by location' };
       DB.time = DB.time.filter(t => !(t.date === '2026-08-31' && ['em2', 'em3', 'em4', 'em6', 'em7'].includes(t.empId))); DB.time.push(...L); save(); render();
@@ -1009,7 +1033,7 @@ async def s_fullday(pg, c):
     late = dict((x[0], x[3]) for x in r)
     # Alan 12-17 rule 1: the late arrival is shown against the site's opening (7:00 AM)
     c.ok(any('Arrived 2 h 30 min late (the site opens 7:00 AM)' in f for f in late['te_fd5']), f"fullday: a 9:30 start shows the foreman how late, against the 7:00 AM opening ({late['te_fd5']})")
-    # Approve All Shown approves the full days with no override sheet
+    # Approve All Shown approves the full days with no override sheet (the foreman approved them first: the review of 12-18)
     # Approve All Shown: the full days are not among the ones it asks about, and Approve Only the Clean takes them
     await pg.evaluate("() => { DB.time = DB.time.filter(t => !['te_fd4', 'te_fd5'].includes(t.id)); timeFilter = 'all'; render(); const b = document.getElementById('time-approve-all'); b && b.click(); }")
     await pg.wait_for_timeout(400)

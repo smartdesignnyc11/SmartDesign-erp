@@ -273,7 +273,7 @@ async def s_still(pg, c):
          f'still: with a reason in words the foreman approves it, on to the PM, both times and the reason on the entry ({e2})')
     await sign_in(pg, 'u_alan')
     r = await pg.evaluate("id => mApprovals().filter(x => x.kind === 'time' && x.id === id).map(x => [x.who, x.detail])", e['id'])
-    c.ok(len(r) == 1 and '3:30 PM' in r[0][1], f'still: the PM has it on Approvals to approve, with what the app saw ({r})')
+    c.ok(len(r) == 1 and '3:30 PM' in r[0][1] and 'Approved by Angel' in r[0][1] and 'tub deck' in r[0][1], f'still: the PM has it on Approvals to approve, with what the app saw and the foreman\'s reason ({r})')
     await all_seen(pg, c, 'still')
 
 
@@ -348,7 +348,7 @@ async def s_added(pg, c):
     c.ok(e['word'] and e['word']['okBy'] == 'Angel' and 'tub deck' in e['word']['okWhy'], f'added: who and why on the entry ({e["word"]})')
     await sign_in(pg, 'u_alan')
     r = await pg.evaluate("id => mApprovals().filter(x => x.kind === 'time' && x.id === id).map(x => [x.who, x.detail])", tid)
-    c.ok(len(r) == 1 and '3:35 PM' in r[0][1], f'added: the PM has it on Approvals to approve, with what the app saw ({r})')
+    c.ok(len(r) == 1 and '3:35 PM' in r[0][1] and 'Approved by Angel' in r[0][1] and 'tub deck' in r[0][1], f'added: the PM has it on Approvals to approve, with what the app saw and the foreman\'s reason ({r})')
     # the office's Add Time Entry on the same day: the same rule
     await pg.set_viewport_size({'width': 1440, 'height': 900})
     await sign_in(pg, 'u_controller'); await go(pg, 'time')

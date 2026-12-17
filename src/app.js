@@ -15713,7 +15713,13 @@ function timeWordCheck(e, outIso) {
     also = [];
   String(outIso) > `${e.date}T${W.end}:00` && also.push(`past the end of the work day (${stampTime(`${e.date}T${W.end}:00`)})`);
   // paid hours (timePaidDayH: a lunch or break punched is out, nothing taken off unpunched, Alan 12-17): the 8 h 15 question's own measure
-  const dayH = timePaidDayH((DB.time || []).filter((t) => t.empId === e.empId && t.date === e.date && t.id !== e.id).concat([Object.assign({}, e, { out: outIso, hold: null, autoClosed: !1, breakMin: 0 })]));
+  const me2 = Object.assign({}, e, { out: outIso, hold: null, autoClosed: !1, pauses: (e.pauses || []).map((p) => Object.assign({}, p)) });
+  "function" == typeof tkPauseSync && tkPauseSync(me2);
+  const D2 = (DB.time || []).filter((t) => t.empId === e.empId && t.date === e.date && t.id !== e.id && !/^(void|rejected)$/.test(String(t.status || ""))).concat([me2]),
+    clock2 = D2.reduce((a, t) => a + (t.out ? timeSpanH(t) : 0), 0),
+    lunch2 = "function" == typeof tkHasLunch && D2.some(tkHasLunch),
+    // a note, not pay: a day with no lunch punched is measured as if lunch was out, as the 8 h 15 question is
+    dayH = r2(timePaidDayH(D2) - (clock2 >= 6 && !lunch2 ? 0.5 : 0));
   dayH > 8.25 && also.push(`${dayH.toFixed(2)} h paid that day, past 8 h 15`);
   // one rule for an automatic punch and a hand punch (the third walk, 11-17: an automatic 8:00 to 4:30 day confirmed at
   // its last reading needed an override for "past the end of the work day" while the same hours by hand did not): only
@@ -15763,13 +15769,20 @@ function timeApproveBlock(e, by, o) {
     return `${String(empName(e.empId)).split(" ")[0]} says these ${fmt(e.date)} hours are not his. Check them with him, then fix them and say why.`;
   const ov = "function" == typeof tkOverlapFor ? tkOverlapFor(e) : null;
   if (ov) return `${String(ov.name || empName(e.empId)).split(" ")[0]}'s ${fmt(ov.date)} punches overlap (${ov.h} h claimed twice). Pick the right one first: nothing is approved or paid twice.`;
-  if (by && String(empName(e.empId)).trim().toLowerCase() === String(by).trim().toLowerCase())
+  const meU = "function" == typeof currentUser ? currentUser() : null;
+  if ((by && String(empName(e.empId)).trim().toLowerCase() === String(by).trim().toLowerCase()) || (meU && meU.employeeId && meU.employeeId === e.empId))
     return `Nobody approves their own time: your hours go to ${"function" == typeof tkFirstApprover && "coord" === tkFirstApprover(e) && !e.fmOk ? tkCoordName() : "the PM"}.`;
   // two steps (Alan, 12-17): the foreman (the coordinator for a foreman's own hours), then the PM. A first step already
   // taken is not taken twice.
   const r0 = "function" == typeof role ? role() : "";
   if (["foreman", "coord"].includes(r0) && e.fmOk) return `${String(empName(e.empId)).split(" ")[0]}'s ${fmt(e.date)} hours are already approved by ${e.fmOk.by}. The PM approves them next.`;
   if ("foreman" === r0 && "function" == typeof tkFirstApprover && "coord" === tkFirstApprover(e)) return `${String(empName(e.empId)).split(" ")[0]} is a foreman: his hours go to ${tkCoordName()}.`;
+  // no lunch punched on a long day: answered before any approve, single or bulk; the app never takes lunch off itself
+  if ("function" == typeof tkLunchOpen && tkLunchOpen(e))
+    return `${String(empName(e.empId)).split(" ")[0]}'s ${fmt(e.date)}: no lunch punched on a ${tkHm(tkDayClockH(e))} day. Answer Took Lunch or Worked Through first.`;
+  // a PM, the owner or the controller approving before the foreman (the coordinator for a foreman's own): with a reason
+  if ("function" == typeof tkSkipsFirstStep && tkSkipsFirstStep(e) && !timeWhyOk(why || ""))
+    return `${tkFirstStepSay(e)}. Say why you approve it before ${tkFirstWho(e)} does.`;
   if (timeNeedsWhy(e) && !why) return `${timeNeedsWhy(e)} Say why before you approve it.`;
   if (timeNeedsWhy(e) && !timeWhyOk(why)) return `${timeNeedsWhy(e)} ${TIME_WHY_SAY}`;
   // one reason over several (o.group): one man and one kind of problem, never a later end on more than his one day
@@ -15792,10 +15805,24 @@ function timeApproveBlock(e, by, o) {
 function timeApprove(e, by, quiet, o) {
   const why = timeApproveBlock(e, by, o);
   if (why) {
-    const ov = "function" == typeof tkOverlapFor ? tkOverlapFor(e) : null;
-    quiet || toast(why, ov ? [{ label: "Pick One", run: () => "function" == typeof tkOverlapPick && tkOverlapPick(ov) }] : void 0);
+    const ov = "function" == typeof tkOverlapFor ? tkOverlapFor(e) : null,
+      lunch = "function" == typeof tkLunchOpen && tkLunchOpen(e) && tkLunchCanAnswer(e);
+    quiet ||
+      toast(
+        why,
+        ov
+          ? [{ label: "Pick One", run: () => "function" == typeof tkOverlapPick && tkOverlapPick(ov) }]
+          : lunch
+            ? [
+                { label: "Took Lunch", run: () => tkLunchAsk(e, "took") },
+                { label: "Worked Through", run: () => tkLunchAsk(e, "through") },
+              ]
+            : void 0,
+      );
     return why;
   }
+  // approved before the first step: who, when and why, on the entry and in the audit
+  "function" == typeof tkSkipsFirstStep && tkSkipsFirstStep(e) && (e.skipFirst = { by: by, at: appNowIso(), role: role(), why: String((o && o.why) || "").trim() });
   // the foreman's step (the coordinator's for a foreman's own hours): the hours stay sent, now with the PM; only the
   // PM's (or the owner's) approval is final, and only final approval reaches the pay run (status "approved")
   const step1 = ["foreman", "coord"].includes("function" == typeof role ? role() : "");
@@ -15811,7 +15838,7 @@ function timeApprove(e, by, quiet, o) {
     e.word = Object.assign(w0, { okBy: by, okAt: appNowIso(), okWhy: String(o.why).trim(), shown: "" });
   }
   o && o.why && !e.offOk && timeOffSite(e) && (e.offOk = { by: by, at: appNowIso(), why: String(o.why).trim() });
-  audit("time", e.id, step1 ? "approved-first-step" : "approved", null, { by: by, flags: timeFlags(e), why: (o && o.why) || "" });
+  audit("time", e.id, step1 ? "approved-first-step" : e.skipFirst && e.skipFirst.at === appNowIso() ? "approved-before-first-step" : "approved", null, { by: by, flags: timeFlags(e), why: (o && o.why) || "" });
   return "";
 }
 // The PM's look at a later end someone approved (Approvals, "timeword"): both times, who approved it and why; Seen records
@@ -16482,7 +16509,8 @@ function saveTime() {
     if (e.payrollId) e.notes = o.notes;
     else {
       const before = JSON.parse(JSON.stringify(e));
-      Object.assign(e, o),
+      Object.assign(e, "function" == typeof tkBreakTyped && (e.pauses || []).length ? Object.assign({}, o, { breakMin: e.breakMin }) : o),
+        "function" == typeof tkBreakTyped && (e.pauses || []).length && o.breakMin !== before.breakMin && tkBreakTyped(e, o.breakMin, ((("function" == typeof currentUser && currentUser()) || {}).name) || ""),
         "approved" !== e.status ||
           (before.in === e.in && before.out === e.out && before.breakMin === e.breakMin) ||
           ((e.status = "submitted"), (e.approvedBy = "")),
@@ -16506,23 +16534,28 @@ function saveTime() {
   closeEditor(), save(), render();
 }
 function timeAction(e, a) {
-  const by = S.project.userName || role();
+  // the approver is the person signed in, by id (a blank name once compared against a role word)
+  const me = "function" == typeof currentUser ? currentUser() : null,
+    by = (me && me.name) || "";
+  if (["approve", "unapprove", "reject"].includes(a) && !(me && me.id && by)) return void toast("Sign in to approve or reject hours");
   if ("approve" === a) {
-    if (empName(e.empId).toLowerCase() === by.toLowerCase())
+    if (empName(e.empId).toLowerCase() === by.toLowerCase() || (me.employeeId && me.employeeId === e.empId))
       return void toast(`Nobody approves their own time: your hours go to ${"function" == typeof tkFirstApprover && "coord" === tkFirstApprover(e) && !e.fmOk ? tkCoordName() : "the PM"}.`);
     let o = null;
     // a day not sent with its work is approved only with the approver's reason, recorded on the entry
     // The reason sheet approves itself through the one door (it used to replay the tap that opened it, and the drawer had
     // redrawn by then, so the PM's reason approved nothing: the third walk, 11-17).
-    if (!timePayBlock(e, !0) && ("submitted" !== e.status || timeNeedsWhy(e)) && !(("function" == typeof tkOverlapFor && tkOverlapFor(e)) || null)) {
-      const need = timeNeedsWhy(e);
+    const skip = "function" == typeof tkSkipsFirstStep && tkSkipsFirstStep(e) && !(("function" == typeof tkLunchOpen && tkLunchOpen(e)) || false);
+    if (!timePayBlock(e, !0) && ("submitted" !== e.status || timeNeedsWhy(e) || skip) && !(("function" == typeof tkOverlapFor && tkOverlapFor(e)) || null)) {
+      const need = timeNeedsWhy(e) || (skip ? `${tkFirstStepSay(e)}.` : "");
       mbModal(
-        need ? "Approve With a Reason" : "Approve Before It Is Sent",
+        need ? (skip && !timeNeedsWhy(e) ? "Approve Before the Foreman" : "Approve With a Reason") : "Approve Before It Is Sent",
         `${askText(need ? `${need} Why approve it?` : `${empName(e.empId)}'s ${fmt(e.date)} day is not sent yet. Why approve it now?`)}<div class="f" style="margin-top:10px"><label>Reason</label><input data-f="v" value="" enterkeyhint="done"></div>`,
         {
           submit: "Approve",
           onSubmit: (v) => {
             if (!v.v) return toast("Fill this in first"), !1;
+            if (skip && !timeWhyOk(v.v)) return toast(TIME_WHY_SAY), !1;
             if (timeApprove(e, by, !1, { why: v.v })) return !1;
             closeEditor(), save(), render();
             toast(`${empName(e.empId)} · ${fmt(e.date)} — ${hoursOf(e).toFixed(2)} h approved with your reason`, [{ label: "Open", run: () => openTime(e.id) }]);
@@ -51376,7 +51409,7 @@ function fRenderCrew() {
             if (bad) return toast(bad), !1;
           } else f.out && (t.out = `${t.date}T${f.out}:00`);
           (t.in = `${t.date}T${f.in}:00`),
-            (t.breakMin = +f.brk || 0),
+            "function" == typeof tkBreakTyped ? tkBreakTyped(t, +f.brk || 0, fWho()) : (t.breakMin = +f.brk || 0),
             f.note && (t.notes = `${t.notes ? t.notes + " · " : ""}${fWho()}: ${f.note}`),
             (t.foremanFixed = !0),
             t.notMine && !t.notMine.doneAt && Object.assign(t.notMine, { doneAt: appNowIso(), doneBy: fWho(), why: f.note }),
@@ -90357,7 +90390,7 @@ function mApprovals() {
         sev: fl.length ? "warn" : "",
         n: `${("function" == typeof hoursOf ? hoursOf(t) : t.hours || 0).toFixed(1)} h`,
         title: `${nm} · ${t.date || ""}`,
-        detail: [p ? p.project.name : "", "function" == typeof timePayBlock && timePayBlock(t) ? "held: fix it before it can be approved" : "", fl.join("; ")].filter(Boolean).join(" · "),
+        detail: [p ? p.project.name : "", "function" == typeof tkFirstStepSay ? tkFirstStepSay(t) : "", "function" == typeof timePayBlock && timePayBlock(t) ? "held: fix it before it can be approved" : "", fl.join("; ")].filter(Boolean).join(" · "),
         // a punch the one guard refuses (held, open, over 16 hours) offers Open, never Approve
         yes: "function" == typeof timePayBlock && timePayBlock(t) ? "Open" : "Approve",
         no: "Reject",
@@ -131473,7 +131506,8 @@ if (
       by = ((("function" == typeof currentUser && currentUser()) || {}).name || DB.me || "").toLowerCase(),
       T = (DB.time || []).filter((t) => "submitted" === t.status && empName(t.empId).toLowerCase() !== by);
     if (tabs && T.length && ["all", "time"].includes(kind) && !tabs.querySelector("#mappr-allhours")) {
-      const clean = T.filter((t) => !(timeFlags(t) || []).length),
+      // only hours the first step approved (the foreman's, the coordinator's): the PM never skips it in bulk
+      const clean = T.filter((t) => !(timeFlags(t) || []).length && (t.fmOk || !("function" == typeof tkNeedsFirstStep && tkNeedsFirstStep(t)))),
         b = document.createElement("button");
       (b.type = "button"),
         (b.className = "btn sm"),

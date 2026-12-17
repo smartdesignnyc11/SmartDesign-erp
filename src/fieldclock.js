@@ -563,6 +563,12 @@ const tkgIsoAt = (ms) => appIso(new Date(ms));
 const tkgHmin = (h) => `${Math.floor(h + 1e-6)} h ${Math.round((h - Math.floor(h + 1e-6)) * 60)} min`;
 // the day's time on the clock up to `at` (a punch whose recorded end is later counts only to `at`)
 // paid time (timePaidDayH, src/app.js): a lunch or break punched is out; nothing is taken off unpunched (Alan 12-17)
+// for asking only: a day of 6 h or more with no lunch punched is asked as if lunch was out (a 7:00 start at 3:45 PM)
+function tkAskDayH(t, at) {
+  const h = tkStillDayH(t, at),
+    clock = (DB.time || []).filter((x) => x.empId === t.empId && x.date === t.date && !x.forDate && String(x.in) <= String(at) && !/^(void|rejected)$/.test(String(x.status || ""))).reduce((a, x) => a + timeSpanH(x.out && String(x.out) < String(at) ? x : Object.assign({}, x, { out: at })), 0);
+  return r2(Math.max(0, h - (clock >= TK_LUNCH_ASK_H && !tkDayLunch(t) ? TKG_LUNCH_MIN / 60 : 0)));
+}
 function tkStillDayH(t, at) {
   return timePaidDayH((DB.time || []).filter((x) => x.empId === t.empId && x.date === t.date && String(x.in) <= String(at)).map((x) => (x.out && String(x.out) > String(at) ? Object.assign({}, x, { out: at }) : x)), at, tkgJob(t.projectId));
 }
@@ -628,7 +634,7 @@ function tkStillCheck(now) {
         n++;
         return;
       }
-      const h = tkStillDayH(t, at);
+      const h = tkAskDayH(t, at);
       if (h >= TKG_STILL_H && (!s || !s.next || String(at) >= String(s.next)) && !(s && s.endAsked && !s.next)) {
         tkStillAsk(t, "long", at, h);
         n++;
@@ -643,7 +649,7 @@ function tkStillSay(t) {
   if ("lunch" === why) return "Lunch, 30 min. Still on lunch?";
   if ("break" === why) return "Break, 15 min. Still on break?";
   if ("end" === why) return "Site closed. Done for the day?";
-  return `You have worked ${tkgHmin(Math.max(TKG_STILL_H, (s && s.h) || TKG_STILL_H))} today. Are you still working?`;
+  return `You have worked ${tkgHmin(Math.max(TKG_STILL_H, (s && s.h) || TKG_STILL_H))} today, lunch out. Are you still working?`;
 }
 // the two answers of each question: [value, label]
 function tkStillOpts(t) {
@@ -813,7 +819,7 @@ function tkHoldMount() {
   document.querySelectorAll(".tkh-card").forEach((c) => c.remove());
   if (!host || !host.parentNode) return;
   const L = (DB.time || []).filter((t) => t.empId === emp.id && timeHeld(t) && !t.payrollId),
-    html = tkStillHtml() + tkHoldHtml(L) + tkSentAskHtml() + tkLateHtml(emp);
+    html = tkStillHtml() + tkHoldHtml(L) + tkSentAskHtml() + tkLateHtml(emp) + tkLunchSelfHtml(emp);
   if (!html) return;
   "time" === view ? host.insertAdjacentHTML("beforebegin", html) : host.insertAdjacentHTML("afterend", html);
   document.querySelectorAll("[data-tkhok]").forEach((b) => (b.onclick = () => tkHoldSheet((DB.time || []).find((t) => t.id === b.dataset.tkhok))));
@@ -821,6 +827,7 @@ function tkHoldMount() {
   document.querySelectorAll("[data-tksa]").forEach((b) => (b.onclick = () => tkStillAnswer((DB.time || []).find((t) => t.id === b.closest("[data-tkstill]").dataset.tkstill), b.dataset.tksa)));
   document.querySelectorAll("[data-tkpin]").forEach((b) => (b.onclick = () => tkPauseEnd((DB.time || []).find((t) => t.id === b.dataset.tkpin))));
   document.querySelectorAll("[data-tklate]").forEach((b) => (b.onclick = () => tkLateAnswer((DB.time || []).find((t) => t.id === b.dataset.tklate), b.closest("[data-tklatec]"))));
+  document.querySelectorAll("[data-tklsa]").forEach((b) => (b.onclick = () => tkLunchSelf((DB.time || []).find((t) => t.id === b.closest("[data-tklself]").dataset.tklself), b.dataset.tklsa)));
 }
 // The watch itself is startGeofence (src/app.js): one watch, every reading to tkGeoTick. It runs for a person with an
 // employee record who accepted the notice, and for nobody else (one person's phone, one person's choice).
@@ -1813,9 +1820,11 @@ function tkLateAnswer(t, card) {
     hm = String((card.querySelector("[data-tklt]") || {}).value || "").trim();
   if (!what) return toast("Say what you were working on");
   const said = /^\d\d:\d\d$/.test(hm) ? `${t.date}T${hm}:00` : t.out,
-    by = tkgMe().name || "";
-  // an earlier time is taken as said; a later one is kept for the foreman to decide
-  if (String(said) < String(t.out) && String(said) > String(t.in)) {
+    by = tkgMe().name || "",
+    locked = "approved" === t.status || !!t.payrollId;
+  // an earlier time is taken as said; a later one is kept for the foreman to decide. Approved hours never change by an
+  // answer: the time he gives is kept for the foreman, who changes it only through Fix with a reason
+  if (!locked && String(said) < String(t.out) && String(said) > String(t.in)) {
     t.out = said;
     timeSeen(t, said, "asked");
     timeCloseOut(t);
@@ -1828,12 +1837,175 @@ function tkLateAnswer(t, card) {
   toast(`Thanks. Your day is ${tkHm(hoursOf(t))}. ${t.pastClose.min > TKG_PAST_FREE_MIN ? "Your foreman confirms the time after closing." : ""}`.trim(), [{ label: "Open", run: () => setView(tkgHome()) }]);
 }
 // ---- what the foreman (and the PM) sees with the hours, needing no tap -------------------------------------------------
+// ---- lunch is asked, never assumed (Alan, 12-17; the review, 12-18) -----------------------------------------------------
+// The question is the person's whole day, across punches and jobs (4 h on one job and 4.5 h on another is asked). A
+// lunch is a lunch pause, punched or recorded by an answer; a 20-minute break does not answer it. A day entered by hand
+// with a lunch of 30 minutes or more and no pauses (the office's Break field, before pauses existed) counts as a lunch.
+const TK_LUNCH_ASK_H = 6;
+function tkClockDay(e) {
+  return (DB.time || []).filter((t) => t.empId === e.empId && t.date === e.date && t.in && !t.forDate && !/^(void|rejected)$/.test(String(t.status || "")));
+}
+function tkDayClockH(e) {
+  return r2(tkClockDay(e).reduce((a, t) => a + (t.out ? timeSpanH(t) : 0), 0));
+}
+function tkHasLunch(t) {
+  return (t.pauses || []).some((p) => "lunch" === p.kind) || (!(t.pauses || []).length && +t.breakMin >= 30);
+}
+const tkDayLunch = (e) => tkClockDay(e).some(tkHasLunch);
+const tkLunchOk = (e) => tkClockDay(e).map((t) => t.lunchQ).find((q) => q && q.ok) || null;
+const tkLunchSaid = (e) => tkClockDay(e).map((t) => t.lunchQ).find((q) => q && q.said) || null;
+// the day needs the answer: closed, 6 h or more on the clock, no lunch, nobody answered for the approver
+function tkLunchOpen(e) {
+  if (!e || !e.in || e.forDate || /^(void|rejected)$/.test(String(e.status || ""))) return !1;
+  const D = tkClockDay(e);
+  if (!D.length || D.some((t) => !t.out)) return !1;
+  return tkDayClockH(e) >= TK_LUNCH_ASK_H && !tkDayLunch(e) && !tkLunchOk(e);
+}
 function tkNoLunchSay(e) {
-  if (!e || !e.out || e.forDate || hoursClock(e) < 6 || +e.breakMin > 0) return "";
-  if ((e.pauses || []).some((p) => "lunch" === p.kind)) return "";
-  const D = (DB.time || []).filter((t) => t !== e && t.empId === e.empId && t.date === e.date && !/^(void|rejected)$/.test(String(t.status || "")));
-  if (D.some((t) => (t.pauses || []).some((p) => "lunch" === p.kind) || +t.breakMin >= 30)) return "";
-  return `No lunch punched on a ${tkHm(hoursClock(e))} day: did ${tkFirst2(e)} take one?`;
+  if (!tkLunchOpen(e)) return "";
+  const s = tkLunchSaid(e),
+    who = tkFirst2(e);
+  return `No lunch punched on a ${tkHm(tkDayClockH(e))} day: did ${who} take one?${s ? ` ${who} says: ${"yes" === s.said ? "took lunch" : "worked through"}.` : ""}`;
+}
+// who may answer for the approver: anyone who approves hours, never the person himself
+function tkLunchCanAnswer(e) {
+  const me = ("function" == typeof currentUser && currentUser()) || {};
+  return !!me.id && ["foreman", "coord", "pm", "owner", "controller"].includes(role()) && me.employeeId !== e.empId;
+}
+// a typed or legacy lunch (a raw breakMin, no pauses) becomes a pause before any pause is added, so a sync never wipes it
+function tkPausesFromRaw(t) {
+  if (!t || (t.pauses || []).length || !(+t.breakMin > 0) || !t.in || !t.out) return t;
+  t.pauses = [tkPauseAt(t, +t.breakMin, { kind: +t.breakMin >= 30 ? "lunch" : "unpaid", manual: !0, by: "", at: "" })];
+  return t;
+}
+function tkPauseAt(t, min, o) {
+  const a = tkgMs(t.in),
+    b = tkgMs(t.out || t.in),
+    mid = Math.max(a, (a + b) / 2 - (min * 6e4) / 2);
+  return Object.assign({ from: tkgIsoAt(mid), to: tkgIsoAt(mid + min * 6e4) }, o);
+}
+// the foreman's (or the office's) Break field: it goes in as a pause, never a raw breakMin a later sync could wipe
+function tkBreakTyped(t, min, by) {
+  if (!t) return t;
+  min = Math.max(0, Math.round(+min || 0));
+  if (!(t.pauses || []).length) return (t.breakMin = min), t;
+  t.pauses = t.pauses.filter((p) => !p.manual);
+  tkPauseSync(t);
+  const rest = t.pauses.reduce((a, p) => a + (+p.unpaid || 0), 0),
+    want = min - rest;
+  want > 0 && t.out && t.pauses.push(tkPauseAt(t, want, { kind: want >= 30 ? "lunch" : "unpaid", manual: !0, by: by || "", at: appNowIso() }));
+  return tkPauseSync(t), t;
+}
+function tkLunchAnswer(e, how, why) {
+  if (!e) return !1;
+  const me = ("function" == typeof currentUser && currentUser()) || {},
+    who = tkFirst2(e);
+  if (!tkLunchCanAnswer(e)) return toast(me.employeeId === e.empId ? "Your own day's lunch is answered by whoever approves your hours" : "Sign in as the one who approves these hours"), !1;
+  const D = tkClockDay(e);
+  if (D.some((t) => "approved" === t.status || t.payrollId)) return toast(`${who}'s ${fmt(e.date)} is already approved: change it only through Fix with a reason`), !1;
+  if ("through" === how && !timeWhyOk(why)) return toast(TIME_WHY_SAY), !1;
+  if ("took" === how) {
+    const t = D.filter((x) => x.out).sort((a, b) => timeSpanH(b) - timeSpanH(a))[0];
+    if (!t) return !1;
+    const h0 = hoursClock(t);
+    tkPausesFromRaw(t);
+    (t.pauses = t.pauses || []).push(tkPauseAt(t, TKG_LUNCH_MIN, { kind: "lunch", answered: !0, by: me.name || "", at: appNowIso() }));
+    tkPauseSync(t);
+    // the task lines shrink with the paid hours, so they still add up to the day and job cost carries the lunch out too
+    const h1 = hoursClock(t);
+    (t.work || []).length && Math.abs(workHours(t) - h0) <= 0.26 && t.work.forEach((w) => (w.hours = Math.round((+w.hours || 0) * (h1 / (h0 || h1)) * 100) / 100));
+  }
+  const q = { ok: how, by: me.name || "", uid: me.id, role: role(), at: appNowIso(), why: String(why || "").trim() };
+  D.forEach((t) => {
+    t.lunchQ = Object.assign({}, t.lunchQ || {}, q);
+    try {
+      audit("time", t.id, "lunch-answered", null, q);
+    } catch (x) {}
+  });
+  save(), render();
+  toast(`${who} · ${fmt(e.date)}: ${"took" === how ? "lunch recorded, 30 min not paid" : "worked through lunch, paid"} (${tkHm(timeHoursOf(D))})`, [{ label: "Open", run: () => ("function" == typeof openTime ? openTime(e.id) : setView("time")) }]);
+  return !0;
+}
+function tkLunchAsk(e, how) {
+  if (!e) return;
+  if ("took" === how) return tkLunchAnswer(e, "took");
+  const s = tkLunchSaid(e);
+  mbModal(
+    "Worked Through Lunch",
+    `<p class="small" style="margin:0 0 8px">${esc(tkFirst2(e))} was on the clock ${esc(tkHm(tkDayClockH(e)))} on ${esc(fmt(e.date))} with no lunch punched${s ? `, and says: ${"yes" === s.said ? "took lunch" : "worked through"}` : ""}. Say why the day is paid in full.</p><div class="f"><label>Why</label><input data-f="why" placeholder="e.g. The pour ran through lunch, I was there" enterkeyhint="done"></div>`,
+    {
+      submit: "Worked Through",
+      onSubmit: (v) => {
+        if (!timeWhyOk(v.why)) return toast(TIME_WHY_SAY), !1;
+        tkLunchAnswer(e, "through", v.why);
+      },
+    },
+  );
+}
+// the two answers, wherever the entry can be approved: the foreman's Crew row, the PM's Approvals, the PM's Today
+const tkLunchBtns = (e) =>
+  `<span class="tk-lunchq" data-tklq="${esc(e.id)}"><button type="button" class="btn sm" data-tklunch="took" data-tkid="${esc(e.id)}">Took Lunch</button><button type="button" class="btn sm" data-tklunch="through" data-tkid="${esc(e.id)}">Worked Through</button></span>`;
+function tkLunchMount() {
+  document.querySelectorAll('#fcrew-body [data-fhrs], .m-appr[data-mk="time"], .td-card[data-kind="time"]').forEach((row) => {
+    const id = row.dataset.fhrs || row.dataset.mid || row.dataset.id,
+      e = id && (DB.time || []).find((t) => t.id === id);
+    // the review of 12-18, item 2: on a Today card, what the foreman did, in full under the row's words (the meta line
+    // keeps the date; Approvals carries it in the detail)
+    const txt = e && row.classList.contains("td-card") && row.querySelector(".td2-txt"),
+      first = txt && !txt.querySelector("[data-tkfirst]") && tkFirstStepSay(e);
+    first && txt.insertAdjacentHTML("beforeend", `<span class="td2-note" data-tkfirst>${esc(first)}</span>`);
+    if (!e || row.querySelector("[data-tklq]") || !tkLunchOpen(e) || !tkLunchCanAnswer(e)) return;
+    // under the row's words, on a line of its own: two answers the thumb can reach at 390 px
+    const host = row.querySelector(".td2-txt") || row.querySelector(".m-appr-a") || row.querySelector(".row") || row;
+    host.insertAdjacentHTML(host.classList.contains("td2-txt") ? "beforeend" : "afterbegin", tkLunchBtns(e));
+  });
+}
+// the person is asked first, on his own Clock page, once his day is done; his answer shows to the foreman, never deducts
+function tkLunchSelfHtml(emp) {
+  if (!emp) return "";
+  const e = (DB.time || []).filter((t) => t.empId === emp.id && t.out && dayDiff(t.date, today()) <= 1 && dayDiff(t.date, today()) >= 0).sort((a, b) => String(b.out).localeCompare(String(a.out)))[0];
+  if (!e || !tkLunchOpen(e) || tkLunchSaid(e)) return "";
+  return `<div class="card f-card tkh-card" data-tklself="${esc(e.id)}"><div class="small"><b>Did you take lunch ${e.date === today() ? "today" : `on ${esc(fmt(e.date))}`}?</b> No lunch was punched. Your foreman sees your answer.</div><div class="tkh-acts"><button type="button" class="btn" data-tklsa="yes">Yes</button><button type="button" class="btn" data-tklsa="no">No</button></div></div>`;
+}
+function tkLunchSelf(e, said) {
+  if (!e) return;
+  const me = ("function" == typeof currentUser && currentUser()) || {};
+  if (me.employeeId !== e.empId) return;
+  tkClockDay(e).forEach((t) => (t.lunchQ = Object.assign({}, t.lunchQ || {}, { said: said, saidBy: me.name || "", saidAt: appNowIso() })));
+  try {
+    audit("time", e.id, "lunch-said", null, { said: said });
+  } catch (x) {}
+  save(), render();
+  toast(`Thanks. ${"yes" === said ? "Your foreman records the lunch" : "Your foreman confirms you worked through"} for ${fmt(e.date)}.`, [{ label: "Open", run: () => setView(tkgHome()) }]);
+}
+document.addEventListener(
+  "click",
+  (ev) => {
+    const b = ev.target && ev.target.closest && ev.target.closest("[data-tklunch]");
+    if (!b) return;
+    ev.preventDefault(), ev.stopPropagation(), ev.stopImmediatePropagation();
+    tkLunchAsk((DB.time || []).find((t) => t.id === b.dataset.tkid), b.dataset.tklunch);
+  },
+  !0,
+);
+// ---- the first step: the foreman's (the coordinator's for a foreman's own hours) ---------------------------------------
+// A field person's hours (a foreman, crew or driver; an employee with no login is crew) wait on that step; office hours
+// (a PM's, the coordinator's) go straight to their approver.
+function tkNeedsFirstStep(e) {
+  if (!e || e.forDate) return !1;
+  const u = (DB.users || []).find((x) => x.employeeId === e.empId);
+  return !u || TK_FIELD_ROLES.includes(u.role);
+}
+const tkFirstWho = (e) => ("function" == typeof tkFirstApprover && "coord" === tkFirstApprover(e) ? tkCoordName() : "the foreman");
+// a PM, the owner or the controller approving before that step: only with a reason (timeApproveBlock)
+const tkSkipsFirstStep = (e) => ["pm", "owner", "controller"].includes(role()) && !e.fmOk && tkNeedsFirstStep(e);
+function tkFirstStepSay(e) {
+  if (!tkNeedsFirstStep(e)) return "";
+  if (!e.fmOk) return `Not yet seen by ${tkFirstWho(e)}`;
+  // the foreman's own words: his reason on the approve, or the one he gave for a time past the work day or 8 h 15
+  const w = "function" == typeof timeWordOf ? timeWordOf(e) : null,
+    why = e.fmOk.why || (w && w.okBy === e.fmOk.by && w.okWhy) || "";
+  return `Approved by ${e.fmOk.by}${why ? `: ${why}` : ""}`;
 }
 function tkNotes(e) {
   const out = [];
@@ -1975,9 +2147,34 @@ if ("function" == typeof clockEvent) {
   };
 }
 // ---- Caught for You: a job with no site location; hours not approved after a day (the PM), two days (the owner) -------
-const tkWaitingHours = (t) => !t.payrollId && !t.forDate && ("submitted" === t.status || ("open" === t.status && !!t.out)) && !timeHeld(t);
+// Hours waiting are the set the rail badge and "time sheets to approve" read: status submitted (not approved). A held
+// punch is its own row, so it cannot sit unpaid with nobody chasing it. Age is business days from when the hours were
+// sent (e.sentAt, stamped the first time the app sees them submitted; an entry already submitted from an earlier day is
+// taken as sent at the end of that day).
+function tkSentStamp() {
+  const td = today();
+  (DB.time || []).forEach((t) => "submitted" === t.status && !t.sentAt && (t.sentAt = t.date && t.date < td ? `${t.date}T23:59:00` : appNowIso()));
+}
+function tkBizDays(fromIso) {
+  const a = String(fromIso || "").slice(0, 10),
+    td = today();
+  if (!a || a >= td) return 0;
+  let n = 0;
+  for (let d = addDays(parse(a), 1); iso(d) <= td; d = addDays(d, 1)) [1, 2, 3, 4, 5].includes(d.getDay()) && n++;
+  return n;
+}
 function tkUnapproved(pid, days) {
-  return (DB.time || []).filter((t) => (!pid || t.projectId === pid) && tkWaitingHours(t) && dayDiff(t.date, today()) >= days);
+  return (DB.time || []).filter((t) => (!pid || t.projectId === pid) && "submitted" === t.status && tkBizDays(t.sentAt || `${t.date}T23:59:00`) >= days);
+}
+function tkHeldWaiting(pid, days) {
+  return (DB.time || []).filter((t) => (!pid || t.projectId === pid) && !t.payrollId && timeHeld(t) && tkBizDays(`${t.date}T23:59:00`) >= days);
+}
+// a job with field work: a field person on its team, or hours logged by one (a design-only job has neither)
+const TK_FIELD_ROLES = ["foreman", "crew", "driver"];
+function tkFieldJob(p) {
+  const U = DB.users || [];
+  if ((p.team || []).some((id) => TK_FIELD_ROLES.includes((U.find((u) => u.id === id) || {}).role))) return !0;
+  return (DB.time || []).some((t) => t.projectId === p.id && TK_FIELD_ROLES.includes((U.find((u) => u.employeeId === t.empId) || {}).role));
 }
 CATCH.push({
   name: "noSiteLocation",
@@ -1985,7 +2182,7 @@ CATCH.push({
   rows() {
     if (!["pm", "owner"].includes(role())) return [];
     return (DB.projects || [])
-      .filter((p) => !p.archived && !(p.project && p.project.geo) && labMine(p))
+      .filter((p) => !p.archived && !(p.project && p.project.geo) && labMine(p) && tkFieldJob(p))
       .map((p) => ({
         key: "nogeo:" + p.id,
         what: `No site location: ${labJobName(p)}`,
@@ -2003,24 +2200,37 @@ CATCH.push({
     const r = role(),
       days = "owner" === r ? 2 : 1;
     if (!["pm", "owner"].includes(r)) return [];
-    return (DB.projects || [])
+    const out = [];
+    (DB.projects || [])
       .filter((p) => !p.archived && ("owner" === r || labMine(p)))
-      .map((p) => ({ p: p, L: tkUnapproved(p.id, days) }))
-      .filter((x) => x.L.length)
-      .map(({ p, L }) => {
-        const h = r2(L.reduce((a, t) => a + hoursClock(t), 0)),
-          old = L.map((t) => t.date).sort()[0],
-          fore = L.filter((t) => !t.fmOk).length;
-        return {
-          key: `hrsna:${days}:${p.id}`,
-          // Today shows seven words of a row: the job first, so the row says where
-          what: `${labJobName(p)}: hours not approved`,
-          sub: `${tkHm(h)} since ${fmt(old)} · ${[...new Set(L.map((t) => tkFirst2(t)))].join(", ")} · ${fore ? `${fore} still with the foreman` : "with the PM"} · missing from job cost until approved`,
-          amount: 0,
-          verb: "Review",
-          run: () => ("function" == typeof setCurrent && setCurrent(p.id), setView("time")),
-        };
+      .forEach((p) => {
+        const L = tkUnapproved(p.id, days),
+          H = tkHeldWaiting(p.id, days);
+        if (L.length) {
+          const h = r2(L.reduce((a, t) => a + hoursOf(t), 0)),
+            old = L.map((t) => String(t.sentAt || t.date).slice(0, 10)).sort()[0],
+            fore = L.filter((t) => !t.fmOk && "function" == typeof tkNeedsFirstStep && tkNeedsFirstStep(t)).length;
+          out.push({
+            key: `hrsna:${days}:${p.id}`,
+            // Today shows seven words of a row: the job first, so the row says where
+            what: `${labJobName(p)}: hours not approved`,
+            sub: `${L.length} ${1 === L.length ? "entry" : "entries"}, ${tkHm(h)}, sent ${fmt(old)} · ${[...new Set(L.map((t) => tkFirst2(t)))].join(", ")} · ${fore ? `${fore} still with the foreman` : "with the PM"} · missing from job cost until approved`,
+            amount: 0,
+            verb: "Review",
+            run: () => ("function" == typeof setCurrent && setCurrent(p.id), setView("time")),
+          });
+        }
+        H.length &&
+          out.push({
+            key: `hrsheld:${days}:${p.id}`,
+            what: `${labJobName(p)}: hours held, not paid`,
+            sub: `${[...new Set(H.map((t) => tkFirst2(t)))].join(", ")} · since ${fmt(H.map((t) => t.date).sort()[0])} · the app closed a punch it could not see end: he confirms when he left, or the foreman corrects it with a reason`,
+            amount: 0,
+            verb: "Review",
+            run: () => ("function" == typeof setCurrent && setCurrent(p.id), setView("time")),
+          });
       });
+    return out;
   },
 });
 // Every active demo job has a site location (Alan, 12-17). The demo seeds its jobs in several places; once they are all
@@ -2033,6 +2243,8 @@ const TK_DEMO_GEO = [
 ];
 function tkDemoGeo() {
   if (!DB || !DB.projects || (DB.company && DB.company.demoGeo)) return;
+  // the demo only: its first job is there (a cheap gate; a real firm's data has no p121 "121 State")
+  if (!DB.projects.some((x) => "p121" === x.id && /121 State/.test((x.project && x.project.name) || ""))) return;
   let n = 0;
   TK_DEMO_GEO.forEach(([id, re, lat, lng]) => {
     const p = DB.projects.find((x) => x.id === id && re.test((x.project && x.project.name) || ""));
@@ -2045,8 +2257,14 @@ function tkDemoGeo() {
   render = function () {
     try {
       tkDemoGeo();
+      tkSentStamp();
     } catch (e) {}
     const r = base.apply(this, arguments);
+    try {
+      tkLunchMount();
+    } catch (e) {
+      console.warn("lunch question", e);
+    }
     try {
       tkMoveMount();
     } catch (e) {
@@ -2141,6 +2359,8 @@ if ("function" == typeof renderProj) {
 .tkh-card{margin:0 0 10px;display:flex;flex-direction:column;gap:8px}
 .tkh-acts{display:flex;flex-wrap:wrap;gap:8px}
 .tkh-acts .btn{min-height:44px}
+.tk-lunchq{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0}
+.tk-lunchq .btn{min-height:44px}
 .tko-list{display:flex;flex-direction:column;gap:10px}
 .tko-b{min-height:56px;width:100%;justify-content:space-between;display:flex;align-items:center;padding:0 16px;font-size:16px}
 .tkh-card .f{margin:0}

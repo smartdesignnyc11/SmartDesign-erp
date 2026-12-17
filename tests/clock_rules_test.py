@@ -65,7 +65,8 @@ async def tap(pg, sel, text=None):
     h = await pg.evaluate_handle("([s, t]) => [...document.querySelectorAll(s)].find(e => e.getClientRects().length && (!t || (e.innerText || e.value || '').includes(t))) || null", [sel, text])
     el = h.as_element()
     if not el: return False
-    await el.scroll_into_view_if_needed()
+    # to the middle of the screen, as a thumb would bring it: clear of the bottom bar
+    await el.evaluate("e => e.scrollIntoView({ block: 'center' })")
     # a toast still showing from the last step is let go first, as a person would wait for it
     await pg.evaluate("() => document.querySelectorAll('#toast, .toast').forEach(t => (t.style.pointerEvents = 'none'))")
     await el.tap()
@@ -264,8 +265,13 @@ async def s_day(p):
     ok(6, True, f'(the foreman\'s bulk approve reads {clean!r}; the 25-minute day is not in it)')
     ok(9, 'go to Chen' in rows.get('em1', ''), f'the foreman\'s own hours say they go to Chen ({rows.get("em1", "")[-60:]!r})')
     ok(0, await side(pg) <= 0, 'the foreman\'s Crew page does not scroll sideways at 390 px')
-    # the foreman approves Satish's day
-    await tap(pg, f'#fcrew-body [data-fappr="{(await entry(pg, "em4"))["id"]}"]')
+    # the foreman approves Satish's day: first he answers the lunch question (review 1: no approve passes it)
+    sid = (await entry(pg, "em4"))["id"]
+    await tap(pg, f'#fcrew-body [data-tklunch="through"][data-tkid="{sid}"]')
+    await pg.evaluate("() => { const i = document.querySelector('#mbm [data-f=why]'); i && (i.value = 'He set the tub deck through lunch, I saw it'); }"); await tap(pg, '#mbm #mbm-ok')
+    lq = await pg.evaluate("id => DB.time.find(t => t.id === id).lunchQ || null", sid)
+    ok(9, lq and lq.get('ok') == 'through' and lq.get('by') == 'Angel' and 'tub deck' in lq.get('why', ''), f'the foreman answers Worked Through, with who and why ({lq})')
+    await tap(pg, f'#fcrew-body [data-fappr="{sid}"]')
     s = await entry(pg, 'em4')
     ok(9, s and s['fm'] and s['status'] == 'submitted', f'the foreman\'s approval is a first step: sent on to the PM ({s and (s["fm"], s["status"])})')
     # the controller builds the pay run: the foreman's approval alone does not reach it
@@ -289,6 +295,8 @@ async def s_day(p):
     await sign_in(pg, 'u_chen'); await go(pg, 'mapprove')
     chen_has = await has_row(pg, a['id'])
     ok(9, chen_has and not pm_has, f'a foreman\'s own hours wait for the coordinator, not the PM (Chen {chen_has}, PM {pm_has})')
+    if await pg.evaluate("id => !!tkLunchOpen(DB.time.find(t => t.id === id))", a['id']):
+        await tap(pg, f'.view.on [data-tklunch="took"][data-tkid="{a["id"]}"]')
     await approve_row(pg, a['id'])
     a = await entry(pg, 'em1')
     ok(9, a and a['fm'] and a['fmBy'].startswith('Chen') and a['status'] == 'submitted', f'Chen approves Angel\'s day; it goes on to the PM ({a and (a["fmBy"], a["status"])})')
@@ -388,10 +396,111 @@ async def s_jobs(p):
     await b.close()
 
 
+# ---------------------------------------------------------------------------------------------------------- the review
+MK = """([id, emp, pid, inn, out, st, extra]) => { DB.time = DB.time.filter(t => t.id !== id);
+  const t = Object.assign({ id, empId: emp, date: '2026-09-03', in: '2026-09-03T' + inn + ':00', out: out ? '2026-09-03T' + out + ':00' : '', breakMin: 0, projectId: pid, code: '05', notes: '', status: st, approvedBy: '', source: 'phone', geoIn: { lat: 0, lng: 0, acc: 10, dist: 5 }, geoOut: null, work: [] }, extra || {});
+  t.out && (t.work = [{ projectId: pid, code: '05', hours: hoursClock(t), note: 'framing' }]); DB.time.push(t); save(); render(); return id; }"""
+ROWT = "id => { const r = document.querySelector(`#fcrew-body [data-fhrs=\"${id}\"], .view.on .m-appr[data-mid=\"${id}\"], .view.on .td-card[data-id=\"${id}\"]`); return r ? r.innerText.replace(/\\s+/g, ' ') : ''; }"
+
+
+async def s_review(p):
+    """the review of 12-18: the controls around pay (one check per item, R1 to R7)"""
+    b, ctx, pg, errs = await new_phone(p)
+    await at(pg, '17:00')
+    # R1 the lunch leak: Satish 8:00 to 3:00, no lunch punched, sent
+    await pg.evaluate(MK, ['te_r1', 'em4', 'p121', '08:00', '15:00', 'submitted', None])
+    await sign_in(pg, 'u_angel'); await go(pg, 'fcrew')
+    row = await pg.evaluate(ROWT, 'te_r1')
+    ok('R1', 'Took Lunch' in row and 'Worked Through' in row, f"the foreman's row asks the lunch question with two answers ({row[-140:]!r})")
+    await tap(pg, '#fcrew-body [data-fappr="te_r1"]')
+    e = await pg.evaluate("() => { const t = DB.time.find(x => x.id === 'te_r1'); return { fm: !!t.fmOk, st: t.status, h: hoursOf(t) }; }")
+    ok('R1', not e['fm'] and e['st'] == 'submitted' and e['h'] == 7, f'Approve on a 7 h day with no lunch punched is refused: nothing approved, 7 h unpaid-lunch not paid by a tap ({e})')
+    await pg.evaluate(CLOSE_M)
+    await tap(pg, '#fcrew-body [data-tklunch="took"][data-tkid="te_r1"]')
+    e = await pg.evaluate("() => { const t = DB.time.find(x => x.id === 'te_r1'); const p = (t.pauses || []).find(x => x.kind === 'lunch'); return { h: hoursOf(t), by: p && p.by, q: t.lunchQ || null }; }")
+    ok('R1', e['h'] == 6.5 and e['by'] == 'Angel' and e['q'] and e['q']['ok'] == 'took' and e['q']['at'], f'Took Lunch records a 30-minute lunch on the entry, who and when: 6.5 h ({e})')
+    await tap(pg, '#fcrew-body [data-fappr="te_r1"]')
+    ok('R1', (await entry(pg, 'em4'))['fm'], 'answered, the foreman approves it')
+    # a day across two jobs, 4 h and 4.5 h, with a 20-minute break: still asked
+    await pg.evaluate(MK, ['te_r1a', 'em2', 'p121', '07:00', '11:00', 'submitted', {'pauses': [{'kind': 'break', 'from': '2026-09-03T09:00:00', 'to': '2026-09-03T09:20:00', 'unpaid': 5}], 'breakMin': 5}])
+    await pg.evaluate(MK, ['te_r1b', 'em2', 'p206', '11:30', '16:00', 'submitted', None])
+    q = await pg.evaluate("() => ['te_r1a', 'te_r1b'].map(id => tkNoLunchSay ? tkNoLunchSay(DB.time.find(t => t.id === id)) : '')") if await pg.evaluate("() => typeof tkNoLunchSay === 'function'") else ['', '']
+    ok('R1', all('No lunch punched' in x for x in q), f'4 h on one job and 4.5 h on another, with a 20-minute break, is asked ({q})')
+    # the person is asked first, on his Clock page; his answer shows to the foreman
+    await sign_in(pg, 'u_alberto'); await go(pg, 'time')
+    card = await text(pg, '.view.on [data-tklself]')
+    await tap(pg, '.view.on [data-tklsa="yes"]')
+    await sign_in(pg, 'u_angel'); await go(pg, 'fcrew')
+    row = await pg.evaluate(ROWT, 'te_r1a')
+    ok('R1', 'Did you take lunch today?' in card and 'says: took lunch' in row and 'Took Lunch' in row, f'the person is asked "Did you take lunch today?"; his Yes shows to the foreman, who confirms ({card[:60]!r}, {row[-120:]!r})')
+    # the PM's Approvals carry the same two answers, and no approve passes the question
+    await sign_in(pg, 'u_alan'); await go(pg, 'mapprove')
+    row = await pg.evaluate(ROWT, 'te_r1b')
+    blk = await pg.evaluate("() => timeApproveBlock(DB.time.find(t => t.id === 'te_r1b'), 'Alan', { why: 'He was with me all day' })")
+    ok('R1', 'Took Lunch' in row and 'Took Lunch' in blk, f"the PM's Approvals row offers the two answers, and his approve with a reason is still refused until answered ({row[-100:]!r}, {blk[:90]!r})")
+    # R2 the PM cannot skip the foreman: Alex 7:00 to 11:00, sent, not seen by the foreman
+    await pg.evaluate(MK, ['te_r2', 'em3', 'p121', '07:00', '11:00', 'submitted', None])
+    await go(pg, 'mapprove')
+    row = await pg.evaluate(ROWT, 'te_r2'); row1 = await pg.evaluate(ROWT, 'te_r1')
+    ok('R2', 'Not yet seen by the foreman' in row and 'Approved by Angel' in row1, f"each PM row says what the foreman did ({row[:110]!r} / {row1[:110]!r})")
+    await tap(pg, '.view.on .td-card[data-id="te_r2"] button, .view.on .m-appr[data-mid="te_r2"] [data-myes]', 'Approve')
+    m = await mbm(pg)
+    st0 = (await pg.evaluate("() => DB.time.find(t => t.id === 'te_r2').status"))
+    ok('R2', 'Approve Before the Foreman' in m and st0 == 'submitted', f'the PM approving before the foreman is asked why first ({st0}, {m[:80]!r})')
+    await pg.evaluate("() => { const i = document.querySelector('#mbm [data-f=v]'); i && (i.value = 'ok'); }"); await tap(pg, '#mbm #mbm-ok')
+    st1 = await pg.evaluate("() => DB.time.find(t => t.id === 'te_r2').status")
+    await pg.evaluate("() => { const i = document.querySelector('#mbm [data-f=v]'); i && (i.value = 'Alex drove the panels for me all morning'); }"); await tap(pg, '#mbm #mbm-ok')
+    e = await pg.evaluate("() => { const t = DB.time.find(x => x.id === 'te_r2'); return { st: t.status, why: (t.skipFirst || {}).why || '', au: (DB.audit || DB.auditLog || []).some(a => JSON.stringify(a).includes('te_r2') && JSON.stringify(a).includes('approved-before-first-step')) }; }")
+    ok('R2', st1 == 'submitted' and e['st'] == 'approved' and 'panels' in e['why'] and e['au'], f'"ok" is not a reason; with one in words it is approved, the reason on the entry and in the audit ({st1}, {e})')
+    clean = await pg.evaluate("() => DB.time.filter(t => t.status === 'submitted' && !timeFlags(t).length && (t.fmOk || !(typeof tkNeedsFirstStep === 'function' && tkNeedsFirstStep(t)))).map(t => t.id)")
+    ok('R2', 'te_r1b' not in clean and all(await pg.evaluate("ids => ids.map(id => { const t = DB.time.find(x => x.id === id); return !!t.fmOk || !tkNeedsFirstStep(t); })", clean)), f'Approve All Hours takes only hours the foreman approved ({len(clean)} entries)')
+    # R3 approved hours do not change by an answer; a typed lunch is never wiped
+    await pg.evaluate(MK, ['te_r3', 'em4', 'p206', '08:00', '16:55', 'approved', {'approvedBy': 'Alan', 'pastClose': {'min': 25, 'out': '2026-09-03T16:55:00', 'close': '2026-09-03T16:30:00'}}])
+    await pg.evaluate("() => { const p = DB.projects.find(x => x.id === 'p206'); p.project.hours = { days: [1, 2, 3, 4, 5], start: '08:00', end: '16:30', lunch: 30, own: 'Project Settings' }; save(); }")
+    await sign_in(pg, 'u_satish'); await go(pg, 'time')
+    await pg.evaluate("() => { const c = document.querySelector('[data-tklatec=\"te_r3\"]'); if (c) { c.querySelector('[data-tklt]').value = '16:40'; c.querySelector('[data-tklw]').value = 'Cleaning up the hall'; } }")
+    await tap(pg, '.view.on [data-tklate="te_r3"]')
+    o = await pg.evaluate("() => DB.time.find(t => t.id === 'te_r3').out.slice(11, 16)")
+    ok('R3', o == '16:55', f'an answer never changes approved hours: still out 4:55 PM ({o})')
+    await sign_in(pg, 'u_alan')
+    r = await pg.evaluate("""() => { const t = DB.time.find(x => x.id === 'te_r1a'); openTime(t.id); document.getElementById('e-break').value = '45'; saveTime(); try { closeEditor(); } catch (e) {} tkPauseSync(t); return { brk: t.breakMin, h: hoursOf(t) }; }""")
+    ok('R3', r['brk'] == 45, f"a break the office types survives the next pause sync: 45 min, not wiped to the pauses' 5 ({r})")
+    # R4 asking assumes lunch out; pay never does; a punched lunch counts in the past-8 h 15 note
+    await pg.evaluate(MK, ['te_r4', 'em6', 'p121', '07:00', '', 'open', None])
+    sh = await pg.evaluate("() => { const t = DB.time.find(x => x.id === 'te_r4'); return [tkAskDayH ? tkAskDayH(t, '2026-09-03T15:20:00') : tkStillDayH(t, '2026-09-03T15:20:00'), tkStillDayH(t, '2026-09-03T15:20:00')]; }") if await pg.evaluate("() => typeof tkAskDayH === 'function'") else [8.33, 8.33]
+    ok('R4', sh[0] < 8.25 and sh[1] > 8.25, f'at 3:20 PM from 7:00 the 8 h 15 question is not yet asked (7.83 h, lunch assumed out), while pay counts 8.33 h ({sh})')
+    w = await pg.evaluate("""() => { const t = { id: 'x4', empId: 'em7', date: '2026-09-03', in: '2026-09-03T07:00:00', out: '2026-09-03T12:00:00', seenOut: '2026-09-03T12:00:00', breakMin: 30, pauses: [{ kind: 'lunch', from: '2026-09-03T11:00:00', to: '2026-09-03T11:30:00', unpaid: 30 }], projectId: 'p121', source: 'phone', status: 'submitted', work: [] };
+      const w = timeWordCheck(t, '2026-09-03T15:40:00'); return w ? w.also : null; }""")
+    ok('R4', w is not None and not any('8 h 15' in x for x in w), f'7:00 to 3:40 PM with a lunch punched is 8.17 h: not past 8 h 15 ({w})')
+    # R5 the approver is the person signed in, by id
+    await pg.evaluate(MK, ['te_r5', 'em5', 'p121', '08:00', '12:00', 'submitted', None])
+    await sign_in(pg, 'u_chen')
+    r = await pg.evaluate("() => { S.project.userName = 'Office'; const t = DB.time.find(x => x.id === 'te_r5'); try { timeAction(t, 'approve'); } catch (e) {} const out = { st: t.status, fm: !!t.fmOk }; S.project.userName = ''; return out; }")
+    ok('R5', r['st'] == 'submitted' and not r['fm'], f'Chen cannot approve her own hours under another name on the job ({r})')
+    # R6 one number for hours waiting; a held punch is its own row
+    await pg.evaluate("() => { DB.time.push({ id: 'te_r6', empId: 'em3', date: '2026-09-01', in: '2026-09-01T07:00:00', out: '2026-09-01T12:00:00', breakMin: 0, projectId: 'p121', code: '', notes: '', status: 'open', approvedBy: '', source: 'geo', auto: {}, lastOnSite: '2026-09-01T12:00:00', hold: { at: '2026-09-01T18:00:00', out: '2026-09-01T12:00:00', why: 'the last reading on site' }, work: [] }); save(); }")
+    await pg.evaluate("() => { DB.time.push({ id: 'te_r6s', empId: 'em2', date: '2026-09-01', in: '2026-09-01T08:00:00', out: '2026-09-01T12:00:00', breakMin: 0, projectId: 'p121', code: '05', notes: '', status: 'submitted', approvedBy: '', source: 'phone', work: [] }); save(); }")
+    n = await pg.evaluate("() => DB.time.filter(t => t.projectId === 'p121' && t.status === 'submitted' && t.date <= '2026-09-02').length")
+    await sign_in(pg, 'u_alan'); await go(pg, 'home')
+    rowh = await caught(pg, 'hoursNotApproved')
+    ok('R6', f'{n} entries' in rowh or (n == 1 and '1 entry' in rowh), f'the row counts the entries the badge counts, sent a business day ago or more: {n} ({rowh[:140]!r})')
+    ok('R6', 'hours held' in rowh, f'a held punch is its own row ({rowh[-140:]!r})')
+    # R7 no site location only where there is field work
+    await pg.evaluate("() => { ['p45', 'p206'].forEach(id => delete DB.projects.find(p => p.id === id).project.geo); DB.projects.find(p => p.id === 'p45').project.pm = 'Alan'; save(); }")
+    await sign_in(pg, 'u_alan'); await go(pg, 'home')
+    rowg = await caught(pg, 'noSiteLocation')
+    ok('R7', '206 Lenox' in rowg and 'Cranberry' not in rowg, f'a field job with no location is raised, a design-only job is not ({rowg[:160]!r})')
+    ok(0, not errs, f'review: no page errors ({errs[:2]})')
+    await b.close()
+
+
+CLOSE_M = "() => { try { mbCloseModal(); } catch (e) {} document.querySelectorAll('#mbm').forEach(e => e.remove()); }"
+
+
 async def main():
     async with async_playwright() as p:
         want = sys.argv[1:]
-        for fn in (s_location, s_day, s_jobs):
+        for fn in (s_location, s_day, s_jobs, s_review):
             if want and fn.__name__[2:] not in want: continue
             try:
                 await fn(p)
@@ -401,14 +510,18 @@ async def main():
              3: 'a site location on every job', 4: 'Clock Out asks Lunch, Break or Done; lunch punched, not deducted; breaks',
              5: 'asks, never acts on the hour', 6: 'past closing: 20 minutes free, more to the foreman',
              7: 'clock starts at the opening', 8: 'hand clock-in goes to the job he is at', 9: 'foreman then PM; coordinator; reminders',
-             10: 'week of, Monday to Sunday, day by day', 0: 'no sideways scroll at 390 px, no page errors'}
+             10: 'week of, Monday to Sunday, day by day', 0: 'no sideways scroll at 390 px, no page errors',
+             'R1': 'review 1: the lunch question, answered before any approve', 'R2': 'review 2: the PM cannot skip the foreman',
+             'R3': 'review 3: approved hours do not change by an answer; a typed lunch is kept', 'R4': 'review 4: asking assumes lunch out, pay never',
+             'R5': 'review 5: the approver by id', 'R6': 'review 6: one number for hours waiting; held is its own row',
+             'R7': 'review 7: no site location only on a field job'}
     bad = 0
     print()
-    for r in sorted(names):
+    for r in names:
         L = RULES.get(r, [])
         good = bool(L) and all(c for c, _ in L)
         bad += 0 if good else 1
-        print(f"{'PASS' if good else 'FAIL'} rule {r if r else '-'}: {names[r]} ({sum(c for c, _ in L)} of {len(L)})")
+        print(f"{'PASS' if good else 'FAIL'} {('rule ' + str(r)) if isinstance(r, int) and r else ('rule -' if r == 0 else r)}: {names[r]} ({sum(c for c, _ in L)} of {len(L)})")
     print('ALL PASS' if not bad else f'{bad} FAILED', f'({sum(len(v) for v in RULES.values())} checks)')
     return 1 if bad else 0
 
