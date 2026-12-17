@@ -15784,12 +15784,15 @@ function timeApproveBlock(e, by, o) {
   const r0 = "function" == typeof role ? role() : "";
   if (["foreman", "coord"].includes(r0) && e.fmOk) return `${String(empName(e.empId)).split(" ")[0]}'s ${fmt(e.date)} hours are already approved by ${e.fmOk.by}. The PM approves them next.`;
   if ("foreman" === r0 && "function" == typeof tkFirstApprover && "coord" === tkFirstApprover(e)) return `${String(empName(e.empId)).split(" ")[0]} is a foreman: his hours go to ${tkCoordName()}.`;
+  // a day is judged whole: none of it is approved while the person is still on the clock that day
+  if ("function" == typeof tkDayRunning && tkDayRunning(e))
+    return `${String(empName(e.empId)).split(" ")[0]} is still on the clock on ${fmt(e.date)}. Approve the day once it is clocked out.`;
   // no lunch punched on a long day: answered before any approve, single or bulk; the app never takes lunch off itself
   if ("function" == typeof tkLunchOpen && tkLunchOpen(e))
     return `${String(empName(e.empId)).split(" ")[0]}'s ${fmt(e.date)}: no lunch punched on a ${tkHm(tkDayClockH(e))} day. Answer Took Lunch or Worked Through first.`;
   // a PM, the owner or the controller approving before the foreman (the coordinator for a foreman's own): with a reason
   if ("function" == typeof tkSkipsFirstStep && tkSkipsFirstStep(e) && !timeWhyOk(why || ""))
-    return `${tkFirstStepSay(e)}. Say why you approve it before ${tkFirstWho(e)} does.`;
+    return `${tkFirstStepSay(e)}. Say why you approve it ${"coord" === role() ? "in the foreman's place" : `before ${tkFirstWho(e)} does`}.`;
   if (timeNeedsWhy(e) && !why) return `${timeNeedsWhy(e)} Say why before you approve it.`;
   if (timeNeedsWhy(e) && !timeWhyOk(why)) return `${timeNeedsWhy(e)} ${TIME_WHY_SAY}`;
   // one reason over several (o.group): one man and one kind of problem, never a later end on more than his one day
@@ -15829,12 +15832,14 @@ function timeApprove(e, by, quiet, o) {
     return why;
   }
   // approved before the first step: who, when and why, on the entry and in the audit
-  "function" == typeof tkSkipsFirstStep && tkSkipsFirstStep(e) && (e.skipFirst = { by: by, at: appNowIso(), role: role(), why: String((o && o.why) || "").trim() });
+  const skipNow = "function" == typeof tkSkipsFirstStep && tkSkipsFirstStep(e),
+    standIn = skipNow && "coord" === role();
+  skipNow && !standIn && (e.skipFirst = { by: by, at: appNowIso(), role: role(), why: String((o && o.why) || "").trim() });
   // the foreman's step (the coordinator's for a foreman's own hours): the hours stay sent, now with the PM; only the
   // PM's (or the owner's) approval is final, and only final approval reaches the pay run (status "approved")
   const step1 = ["foreman", "coord"].includes("function" == typeof role ? role() : "");
   // a day not sent, approved with the foreman's reason, is sent on by that step: it now waits on the PM
-  if (step1) (e.fmOk = { by: by, at: appNowIso(), role: role(), why: (o && o.why && String(o.why).trim()) || "" }), "open" === e.status && e.out && (e.status = "submitted");
+  if (step1) (e.fmOk = { by: by, at: appNowIso(), role: role(), why: (o && o.why && String(o.why).trim()) || "" }), standIn && (e.fmOk.standIn = !0), "open" === e.status && e.out && (e.status = "submitted");
   else (e.status = "approved"), (e.approvedBy = by), (e.approvedAt = appNowIso());
   o && o.why && (e.approveWhy = String(o.why).trim());
   // the approver's word on a later end (by the man's word, or moved by anyone), or a punch off site: who, when, why on the
@@ -15845,7 +15850,7 @@ function timeApprove(e, by, quiet, o) {
     e.word = Object.assign(w0, { okBy: by, okAt: appNowIso(), okWhy: String(o.why).trim(), shown: "" });
   }
   o && o.why && !e.offOk && timeOffSite(e) && (e.offOk = { by: by, at: appNowIso(), why: String(o.why).trim() });
-  audit("time", e.id, step1 ? "approved-first-step" : e.skipFirst && e.skipFirst.at === appNowIso() ? "approved-before-first-step" : "approved", null, { by: by, flags: timeFlags(e), why: (o && o.why) || "" });
+  audit("time", e.id, step1 ? (standIn ? "approved-first-step-stand-in" : "approved-first-step") : skipNow ? "approved-before-first-step" : "approved", null, { by: by, flags: timeFlags(e), why: (o && o.why) || "" });
   return "";
 }
 // The PM's look at a later end someone approved (Approvals, "timeword"): both times, who approved it and why; Seen records
@@ -16521,8 +16526,11 @@ function saveTime() {
         "function" == typeof tkBreakTyped && (e.pauses || []).length && o.breakMin !== before.breakMin && tkBreakTyped(e, o.breakMin, ((("function" == typeof currentUser && currentUser()) || {}).name) || ""),
         "approved" !== e.status ||
           (before.in === e.in && before.out === e.out && before.breakMin === e.breakMin) ||
-          ((e.status = "submitted"), (e.approvedBy = "")),
-        audit("time", e.id, "edited", before, e);
+          ((e.status = "submitted"), (e.approvedBy = ""));
+      // changed times are hours the foreman never saw: his step (and a recorded skip of it) is taken again
+      (before.in === e.in && before.out === e.out && before.breakMin === e.breakMin) ||
+        ("function" == typeof tkFirstStepRedo && tkFirstStepRedo(e, ((("function" == typeof currentUser && currentUser()) || {}).name) || ""));
+      audit("time", e.id, "edited", before, e);
     }
   } else {
     const e = Object.assign(
@@ -16557,7 +16565,7 @@ function timeAction(e, a) {
     if (!timePayBlock(e, !0) && ("submitted" !== e.status || timeNeedsWhy(e) || skip) && !(("function" == typeof tkOverlapFor && tkOverlapFor(e)) || null)) {
       const need = timeNeedsWhy(e) || (skip ? `${tkFirstStepSay(e)}.` : "");
       mbModal(
-        need ? (skip && !timeNeedsWhy(e) ? "Approve Before the Foreman" : "Approve With a Reason") : "Approve Before It Is Sent",
+        need ? (skip && !timeNeedsWhy(e) ? ("coord" === role() ? "Approve for the Foreman" : "Approve Before the Foreman") : "Approve With a Reason") : "Approve Before It Is Sent",
         `${askText(need ? `${need} Why approve it?` : `${empName(e.empId)}'s ${fmt(e.date)} day is not sent yet. Why approve it now?`)}<div class="f" style="margin-top:10px"><label>Reason</label><input data-f="v" value="" enterkeyhint="done"></div>`,
         {
           submit: "Approve",

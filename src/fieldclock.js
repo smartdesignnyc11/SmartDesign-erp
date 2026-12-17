@@ -1828,6 +1828,8 @@ function tkLateAnswer(t, card) {
     t.out = said;
     timeSeen(t, said, "asked");
     timeCloseOut(t);
+    // the foreman approved the longer day: he sees the shorter one before the PM does
+    tkFirstStepRedo(t, by);
   }
   Object.assign((t.pastClose = t.pastClose || {}), { what: what, said: said, answeredAt: appNowIso(), by: by });
   try {
@@ -1852,6 +1854,10 @@ function tkHasLunch(t) {
   return (t.pauses || []).some((p) => "lunch" === p.kind) || (!(t.pauses || []).length && +t.breakMin >= 30);
 }
 const tkDayLunch = (e) => tkClockDay(e).some(tkHasLunch);
+// the person is still on the clock that day (another punch running): the day is judged whole, so none of it is
+// approved yet (the second review, 12-18: a morning punch approved alone locked the lunch answer for the afternoon's)
+const tkDayRunning = (e) => !!e && tkClockDay(e).some((t) => !t.out && t.id !== e.id);
+const tkLocked = (t) => "approved" === t.status || !!t.payrollId;
 const tkLunchOk = (e) => tkClockDay(e).map((t) => t.lunchQ).find((q) => q && q.ok) || null;
 const tkLunchSaid = (e) => tkClockDay(e).map((t) => t.lunchQ).find((q) => q && q.said) || null;
 // the day needs the answer: closed, 6 h or more on the clock, no lunch, nobody answered for the approver
@@ -1901,12 +1907,14 @@ function tkLunchAnswer(e, how, why) {
   const me = ("function" == typeof currentUser && currentUser()) || {},
     who = tkFirst2(e);
   if (!tkLunchCanAnswer(e)) return toast(me.employeeId === e.empId ? "Your own day's lunch is answered by whoever approves your hours" : "Sign in as the one who approves these hours"), !1;
-  const D = tkClockDay(e);
-  if (D.some((t) => "approved" === t.status || t.payrollId)) return toast(`${who}'s ${fmt(e.date)} is already approved: change it only through Fix with a reason`), !1;
+  // approved hours, and hours in a pay run, are never touched: the answer is for the punches still to be approved
+  const D = tkClockDay(e).filter((t) => !tkLocked(t));
+  if (!D.length) return toast(`${who}'s ${fmt(e.date)} is already approved: change it only through Fix with a reason`), !1;
   if ("through" === how && !timeWhyOk(why)) return toast(TIME_WHY_SAY), !1;
   if ("took" === how) {
     const t = D.filter((x) => x.out).sort((a, b) => timeSpanH(b) - timeSpanH(a))[0];
     if (!t) return !1;
+    if (timeSpanH(t) * 60 <= TKG_LUNCH_MIN) return toast(`The lunch does not fit ${who}'s hours still to approve on ${fmt(e.date)}: correct the day through Fix with a reason`), !1;
     const h0 = hoursClock(t);
     tkPausesFromRaw(t);
     (t.pauses = t.pauses || []).push(tkPauseAt(t, TKG_LUNCH_MIN, { kind: "lunch", answered: !0, by: me.name || "", at: appNowIso() }));
@@ -1923,7 +1931,7 @@ function tkLunchAnswer(e, how, why) {
     } catch (x) {}
   });
   save(), render();
-  toast(`${who} · ${fmt(e.date)}: ${"took" === how ? "lunch recorded, 30 min not paid" : "worked through lunch, paid"} (${tkHm(timeHoursOf(D))})`, [{ label: "Open", run: () => ("function" == typeof openTime ? openTime(e.id) : setView("time")) }]);
+  toast(`${who} · ${fmt(e.date)}: ${"took" === how ? "lunch recorded, 30 min not paid" : "worked through lunch, paid"} (${tkHm(timeHoursOf(tkClockDay(e)))})`, [{ label: "Open", run: () => ("function" == typeof openTime ? openTime(e.id) : setView("time")) }]);
   return !0;
 }
 function tkLunchAsk(e, how) {
@@ -1996,16 +2004,30 @@ function tkNeedsFirstStep(e) {
   const u = (DB.users || []).find((x) => x.employeeId === e.empId);
   return !u || TK_FIELD_ROLES.includes(u.role);
 }
+// Changed times are hours the first approver never saw: that step (and a recorded skip of it) is taken again. The one
+// place it is cleared for a change of times: the office's edit (saveTime) and the person's own earlier end (tkLateAnswer).
+function tkFirstStepRedo(t, by) {
+  if (!t || !(t.fmOk || t.skipFirst)) return !1;
+  const was = t.fmOk || t.skipFirst;
+  delete t.fmOk, delete t.skipFirst;
+  try {
+    audit("time", t.id, "first-step-cleared", null, { by: by || "", was: was.by || "" });
+  } catch (x) {}
+  return !0;
+}
 const tkFirstWho = (e) => ("function" == typeof tkFirstApprover && "coord" === tkFirstApprover(e) ? tkCoordName() : "the foreman");
-// a PM, the owner or the controller approving before that step: only with a reason (timeApproveBlock)
-const tkSkipsFirstStep = (e) => ["pm", "owner", "controller"].includes(role()) && !e.fmOk && tkNeedsFirstStep(e);
+// a PM, the owner or the controller approving before that step: only with a reason (timeApproveBlock). The coordinator
+// takes the step herself only on a foreman's own hours; on anyone else's she stands in for the foreman, with a reason
+// (the second review, 12-18: her tap with no reason let the PM pass hours no foreman had seen).
+const tkStandsIn = (e) => "coord" === role() && !e.fmOk && tkNeedsFirstStep(e) && "coord" !== tkFirstApprover(e);
+const tkSkipsFirstStep = (e) => (["pm", "owner", "controller"].includes(role()) && !e.fmOk && tkNeedsFirstStep(e)) || tkStandsIn(e);
 function tkFirstStepSay(e) {
   if (!tkNeedsFirstStep(e)) return "";
   if (!e.fmOk) return `Not yet seen by ${tkFirstWho(e)}`;
   // the foreman's own words: his reason on the approve, or the one he gave for a time past the work day or 8 h 15
   const w = "function" == typeof timeWordOf ? timeWordOf(e) : null,
     why = e.fmOk.why || (w && w.okBy === e.fmOk.by && w.okWhy) || "";
-  return `Approved by ${e.fmOk.by}${why ? `: ${why}` : ""}`;
+  return `Approved by ${e.fmOk.by}${e.fmOk.standIn ? " for the foreman" : ""}${why ? `: ${why}` : ""}`;
 }
 function tkNotes(e) {
   const out = [];
@@ -2178,14 +2200,14 @@ function tkWaitWhere(pid) {
   (DB.time || []).filter((t) => t.projectId === pid && timeAwaiting(t)).forEach((t) => {
     const h = hoursOf(t);
     if (!h) return;
-    "open" === t.status ? (W.unsent += h) : tkNeedsFirstStep(t) && !t.fmOk ? (/Chen/.test(tkFirstWho(t)) ? (W.chen += h) : (W.first += h)) : (W.pm += h);
+    "open" === t.status ? (W.unsent += h) : tkNeedsFirstStep(t) && !t.fmOk ? ("coord" === tkFirstApprover(t) ? (W.chen += h) : (W.first += h)) : (W.pm += h);
   });
   const say = (h) => `${Math.round(h * 10) / 10} h`,
     fm = "foreman" === role() ? "you" : "the foreman";
   return [
     W.unsent && `${say(W.unsent)} not sent yet`,
     W.first && `${say(W.first)} with ${fm}`,
-    W.chen && `${say(W.chen)} with ${"coord" === role() && /Chen/.test(me.name || "") ? "you" : "Chen"}`,
+    W.chen && `${say(W.chen)} with ${"coord" === role() ? "you" : tkCoordName()}`,
     W.pm && `${say(W.pm)} with the PM`,
   ]
     .filter(Boolean)

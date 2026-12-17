@@ -495,13 +495,68 @@ async def s_review(p):
     await b.close()
 
 
+async def s_review2(p):
+    """the second review of 12-18: R8 the coordinator in the foreman's place, R9 a day in two punches, R10 an edit after
+    the foreman's step"""
+    b, ctx, pg, errs = await new_phone(p)
+    await at(pg, '17:00')
+    has = await pg.evaluate("() => typeof tkDayRunning === 'function'")
+    # R8 Chen on a crew member's hours: no silent first step; with a reason she stands in, and the PM is told
+    await pg.evaluate(MK, ['te_r8', 'em2', 'p121', '08:00', '12:00', 'submitted', None])
+    await sign_in(pg, 'u_chen')
+    r = await pg.evaluate("() => { const t = DB.time.find(x => x.id === 'te_r8'); const why = timeApprove(t, 'Chen Biron', true); return { why, fm: !!t.fmOk, st: t.status }; }")
+    ok('R8', r['why'] and not r['fm'] and r['st'] == 'submitted', f"Chen's approve of Alberto's hours with no reason is refused, bulk included: no first step taken ({r})")
+    await pg.evaluate("() => timeAction(DB.time.find(x => x.id === 'te_r8'), 'approve')")
+    m = await mbm(pg)
+    ok('R8', 'Approve for the Foreman' in m and 'Not yet seen by the foreman' in m, f'her Approve asks why she approves in the foreman\'s place ({m[:110]!r})')
+    await pg.evaluate("() => { const i = document.querySelector('#mbm [data-f=v]'); i && (i.value = 'Angel is out sick today, Alberto showed me the framing'); }"); await tap(pg, '#mbm #mbm-ok')
+    e = await pg.evaluate("() => { const t = DB.time.find(x => x.id === 'te_r8'); const f = t.fmOk || {}; return { st: t.status, by: f.by || '', why: f.why || '', standIn: !!f.standIn, au: (DB.audit || DB.auditLog || []).some(a => JSON.stringify(a).includes('te_r8') && JSON.stringify(a).includes('approved-first-step-stand-in')) }; }")
+    ok('R8', e['st'] == 'submitted' and 'Chen' in e['by'] and 'sick' in e['why'] and e['standIn'] and e['au'], f'with a reason in words it is her step for the foreman, on the entry and in the audit; the hours still wait on the PM ({e})')
+    await sign_in(pg, 'u_alan'); await go(pg, 'mapprove')
+    row = await pg.evaluate(ROWT, 'te_r8')
+    ok('R8', 'Approved by Chen' in row and 'for the foreman' in row and 'sick' in row, f"the PM's row says Chen approved for the foreman, and why ({row[:160]!r})")
+    await pg.evaluate(MK, ['te_r8f', 'em1', 'p121', '08:00', '12:00', 'submitted', None])
+    await sign_in(pg, 'u_chen')
+    r = await pg.evaluate("() => { const t = DB.time.find(x => x.id === 'te_r8f'); const why = timeApprove(t, 'Chen Biron', true); return { why, fm: !!t.fmOk, standIn: !!(t.fmOk || {}).standIn }; }")
+    ok('R8', not r['why'] and r['fm'] and not r['standIn'], f"a foreman's own hours are still Chen's step, with no reason needed ({r})")
+    # R9 a day in two punches: nothing approved while the second runs; the answer lands on what is not yet approved
+    await pg.evaluate(MK, ['te_r9a', 'em3', 'p121', '07:00', '11:00', 'submitted', {'fmOk': {'by': 'Angel', 'at': '2026-09-03T11:05:00', 'role': 'foreman', 'why': ''}}])
+    await pg.evaluate(MK, ['te_r9b', 'em3', 'p206', '11:00', '', 'open', None])
+    await sign_in(pg, 'u_alan')
+    blk = await pg.evaluate("() => timeApproveBlock(DB.time.find(t => t.id === 'te_r9a'), 'Alan')")
+    ok('R9', 'still on the clock' in blk, f'the morning punch is not approved while the afternoon one is still running ({blk[:100]!r})')
+    # the lock the review found: a first punch already approved (a day approved in pieces before this rule, or logged hours)
+    await pg.evaluate(MK, ['te_r9a', 'em3', 'p121', '07:00', '11:00', 'approved', {'approvedBy': 'Alan'}])
+    await pg.evaluate(MK, ['te_r9b', 'em3', 'p206', '11:00', '15:30', 'submitted', None])
+    await sign_in(pg, 'u_angel')
+    r = await pg.evaluate("() => { const a = DB.time.find(t => t.id === 'te_r9a'), b = DB.time.find(t => t.id === 'te_r9b'); const open0 = tkLunchOpen(b); const done = tkLunchAnswer(b, 'through', 'The pour ran through lunch, I was there'); return { open0, done, okB: (b.lunchQ || {}).ok || '', qA: !!a.lunchQ, open1: tkLunchOpen(b), hA: hoursOf(a), hB: hoursOf(b), blk: timeApproveBlock(b, 'Angel') }; }")
+    ok('R9', r['open0'] and r['done'] and r['okB'] == 'through' and not r['qA'] and not r['open1'] and r['hA'] == 4 and r['hB'] == 4.5 and not r['blk'],
+       f'Worked Through is answered on the afternoon punch with the morning one approved: paid in full, the approved punch untouched, and it can be approved ({r})')
+    await pg.evaluate(MK, ['te_r9c', 'em4', 'p121', '07:00', '11:00', 'approved', {'approvedBy': 'Alan'}])
+    await pg.evaluate(MK, ['te_r9d', 'em4', 'p206', '11:00', '15:30', 'submitted', None])
+    r = await pg.evaluate("() => { const a = DB.time.find(t => t.id === 'te_r9c'), b = DB.time.find(t => t.id === 'te_r9d'); const done = tkLunchAnswer(b, 'took'); return { done, hA: hoursOf(a), pA: (a.pauses || []).length, hB: hoursOf(b), open1: tkLunchOpen(b) }; }")
+    ok('R9', r['done'] and r['hA'] == 4 and r['pA'] == 0 and r['hB'] == 4 and not r['open1'], f'Took Lunch comes off the punch not yet approved (4.5 h to 4 h); the approved 4 h do not change ({r})')
+    # R10 the office changes the times after the foreman's step: the step is taken again
+    await sign_in(pg, 'u_alan')
+    r = await pg.evaluate("""() => { const t = DB.time.find(x => x.id === 'te_r8'); const had = !!t.fmOk; openTime(t.id); document.getElementById('e-break').value = '20'; saveTime(); try { closeEditor(); } catch (e) {}
+      return { had, fm: !!t.fmOk, brk: t.breakMin, st: t.status, blk: timeApproveBlock(t, 'Alan'), au: (DB.audit || DB.auditLog || []).some(a => JSON.stringify(a).includes('te_r8') && JSON.stringify(a).includes('first-step-cleared')) }; }""")
+    ok('R10', r['had'] and not r['fm'] and r['brk'] == 20 and 'Not yet seen' in r['blk'] and r['au'], f"a break changed after the first step clears it, in the audit; the PM's approve again needs the foreman or a reason ({r})")
+    # the same class: the person's own earlier end, said after the foreman's step
+    await pg.evaluate(MK, ['te_r10b', 'em6', 'p121', '08:00', '16:55', 'submitted', {'fmOk': {'by': 'Angel', 'at': '2026-09-03T16:58:00', 'role': 'foreman', 'why': ''}, 'pauses': [{'kind': 'lunch', 'from': '2026-09-03T12:00:00', 'to': '2026-09-03T12:30:00', 'unpaid': 30}], 'breakMin': 30}])
+    r = await pg.evaluate("""() => { const t = DB.time.find(x => x.id === 'te_r10b'); const c = document.createElement('div'); c.innerHTML = '<input data-tklt value="16:40"><input data-tklw value="Cleaning up the hall">';
+      typeof tkFirstStepRedo === 'function' && tkLateAnswer(t, c); return { out: t.out.slice(11, 16), fm: !!t.fmOk }; }""")
+    ok('R10', r['out'] == '16:40' and not r['fm'], f"the person's own earlier end after the foreman's step goes back to the foreman ({r})")
+    ok(0, has and not errs, f'second review: the rules are in the build, no page errors ({errs[:2]})')
+    await b.close()
+
+
 CLOSE_M = "() => { try { mbCloseModal(); } catch (e) {} document.querySelectorAll('#mbm').forEach(e => e.remove()); }"
 
 
 async def main():
     async with async_playwright() as p:
         want = sys.argv[1:]
-        for fn in (s_location, s_day, s_jobs, s_review):
+        for fn in (s_location, s_day, s_jobs, s_review, s_review2):
             if want and fn.__name__[2:] not in want: continue
             try:
                 await fn(p)
@@ -515,7 +570,10 @@ async def main():
              'R1': 'review 1: the lunch question, answered before any approve', 'R2': 'review 2: the PM cannot skip the foreman',
              'R3': 'review 3: approved hours do not change by an answer; a typed lunch is kept', 'R4': 'review 4: asking assumes lunch out, pay never',
              'R5': 'review 5: the approver by id', 'R6': 'review 6: one number for hours waiting; held is its own row',
-             'R7': 'review 7: no site location only on a field job'}
+             'R7': 'review 7: no site location only on a field job',
+             'R8': 'second review 1: the coordinator stands in for the foreman only with a reason',
+             'R9': 'second review 2: a day in two punches is judged whole and never locks',
+             'R10': 'second review 3: changed times go back to the first step'}
     bad = 0
     print()
     for r in names:

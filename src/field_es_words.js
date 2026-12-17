@@ -1520,6 +1520,12 @@ esAdd({
   "{n} h with the foreman": "{n} h con el capataz",
   "{n} h with Chen": "{n} h con Chen",
   "{n} h not sent yet": "{n} h sin enviar todavía",
+  // the second review of 12-18: the coordinator in the foreman's place, a day judged whole
+  "{n} h with {x}": "{n} h con {x}",
+  "Approve for the Foreman": "Aprobar por el Capataz",
+  "Approved by {x} for the foreman: {x}": "Aprobado por {x} en lugar del capataz: {x}",
+  "Approved by {x} for the foreman": "Aprobado por {x} en lugar del capataz",
+  "{x} is still on the clock on {d}. Approve the day once it is clocked out.": "{x} sigue en el reloj el {d}. Aprueba el día cuando marque salida.",
 });
 
 // ---- the field app's frame (src/fieldapp.js, lane FA1, 12-17): the header, Home, the bar, the menu, Create, Settings
