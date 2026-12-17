@@ -39,29 +39,63 @@ async def sec_fin(p, c):
           win: line('Windows').over, mill: line('Millwork').over, millDep: line('Millwork').deposit,
           ytd: companyPL(['2026-01-01', today()]).income, aug: companyPL(['2026-08-01', '2026-08-31']).income,
           over: DB.projects.map(wipRow).reduce((a, w) => a + w.over, 0), other: other,
-          aug31: jobFin(p, ['', '2026-08-31']).eac }} }}""")
+          aug31: jobFin(p, ['', '2026-08-31']).eac,
+          contract: J.contract, actual: J.actual, labor: J.laborCost, pre: J.prepaidNotProgress, billed: J.billed, held: !!J.pctHeld,
+          waitH: J.hoursNotApproved, wait: J.laborNotApproved,
+          c12: DB.time.filter(t => t.projectId === p.id && t.code === '12').map(t => [t.status, hoursOf(t)]) }} }}""")
     # lane F (11-12, an approved design: one EAC for a job): the $1,466.05 (37.92 crew hours clocked to code 12, Paint & restoration) on a cost code no estimate line
     # carries is in the estimate at completion, so every figure below that follows from it moved by what that implies
     # (EAC +$1,466.05; earned -$460.55; over-billing and backlog +$460.55; YTD revenue -$460.55).
-    c.ok(r['eac'] == 390353.55, f"121 State EAC {r['eac']} (target $390,353.55: $388,887.50 by line + $1,466.05 on no estimate line)")
+    # Re-based 2026-12-17 (the red-suite repair, docs/DECISIONS.md 12-17). The app is right and these pins were stale:
+    # Alan's 12-16 rule, built 12-17 (commit 831d73e, "only approved hours post to job cost; hours not approved shown
+    # beside it", docs/DECISIONS.md 12-16/12-17, process rule 8) took 121 State's four submitted 9/3 days (30.07 h,
+    # $1,365.27) out of its cost until they are approved. Two of them (Angel 8 h, Alex 6.97 h, $614.00) are on code 12,
+    # which no estimate line carries. Every figure below is derived from the records, not copied from a screen:
+    #   contract (estimate + approved COs)                            491,200.00
+    #   cost to date: 105,083.95 - 1,365.27 not yet approved          103,718.68   (labor 3,390.01 -> 2,024.74)
+    #   on no estimate line: 1,466.05 - 614.00 (37.92 h -> 22.95 h)       852.05
+    #   estimate at completion: 388,887.50 by line + 852.05           389,739.55
+    #   paid ahead, not progress (Tino's $8,000 flooring deposit)       8,000.00   (src/p0money.js, p0JobPrepaid)
+    #   cost basis: (103,718.68 - 8,000.00) / 389,739.55                  24.56%
+    #   earned: 491,200 x that                                        120,637.01   ($1,528.23 less than 122,165.24)
+    #   billed to date (unchanged)                                    253,683.51
+    #   over-billing: billed - earned                                 133,046.50
+    #   backlog: contract - earned                                    370,562.99
+    #   margin at completion: (491,200 - 389,739.55) / 491,200            20.66%
+    # Nothing is held: the revenue-basis hold (ctHoldBasis) applies only when the basis moves more than 5 points in a
+    # day with no cost-to-complete review, and this is the day's first read. The same derivation is pinned in
+    # finance_xcheck.py (TRUTH), baseline_test.py and labour_rules_test.py.
+    c.ok(r['contract'] == 491200 and r['actual'] == 103718.68 and r['labor'] == 2024.74 and r['pre'] == 8000 and r['billed'] == 253683.51 and not r['held'],
+         f"the records the figures rest on: contract {r['contract']} (491,200), cost to date {r['actual']} (103,718.68), labor {r['labor']} (2,024.74), paid ahead {r['pre']} (8,000), billed {r['billed']} (253,683.51), held {r['held']} (nothing held)")
+    # 30.07 h = 8 + 6.97 on code 12, 9.1 on code 05 and 6 on code 06. Their cost is 3,390.01 - 2,024.74 = 1,365.27; the app
+    # shows 1,365.28 because the posted and the waiting halves are each rounded to the cent (laborSplit), so the two can
+    # differ from the whole by a cent. The cent is allowed here and nowhere else; the posted figures above are exact.
+    c.ok(r['waitH'] == 30.07 and abs(r['wait'] - 1365.27) <= 0.011, f"hours not yet approved are beside the cost, not in it: {r['waitH']} h, ${r['wait']} (30.07 h, $1,365.27 to the cent: the four submitted 9/3 days)")
+    c12 = sorted([st, h] for st, h in r['c12'])
+    c.ok(len(c12) == 5 and round(sum(h for st, h in c12 if st == 'approved'), 2) == 22.95 and round(sum(h for st, h in c12 if st != 'approved'), 2) == 14.97,
+         f"code 12 holds five entries: 22.95 h approved (in cost, $852.05) and 14.97 h not yet approved (not in cost, $614.00): {c12}")
+    c.ok(r['eac'] == 389739.55 and r['eac'] == round(388887.50 + 852.05, 2), f"121 State EAC {r['eac']} (target $389,739.55: $388,887.50 by line + $852.05 approved on no estimate line; $390,353.55 before the 12-16 rule)")
     c.ok(r['win'] == 3800 and r['mill'] == 1000, f"line overruns Windows {r['win']} (+3,800) Millwork {r['mill']} (+1,000)")
     c.ok(r['millDep'] == 38000, f"Millwork deposit read {r['millDep']} (38,000)")
-    c.ok(r['gp'] == 20.53, f"margin at completion {r['gp']}% (target 20.53%, was 20.83% before the unlined cost, 21.81% bid)")
-    c.ok(r['earned'] == 122165.24, f"121 State earned {r['earned']} (target $122,165.24, was $122,625.79)")
-    c.ok(r['ou'] == 131518.27, f"121 State over-billing {r['ou']} (target $131,518.27, was $131,057.72)")
-    c.ok(r['backlog'] == 369034.76, f"121 State backlog {r['backlog']} (target $369,034.76, was $368,574.21)")
-    c.ok(abs(r['ytd'] - (144291.71 - 1532.47 - 460.55)) < 0.01, f"YTD revenue {r['ytd']} (target 144,291.71 - 1,532.47 - 460.55 = 142,298.69)")
+    c.ok(r['gp'] == 20.66 and r['gp'] == round(100 * (491200 - 389739.55) / 491200, 2), f"margin at completion {r['gp']}% (target 20.66%: 101,460.45 on 491,200; was 20.53% before the 12-16 rule, 20.83% before the unlined cost, 21.81% bid)")
+    earned = round(491200 * (103718.68 - 8000) / 389739.55, 2)      # 120,637.01
+    c.ok(r['earned'] == earned == 120637.01, f"121 State earned {r['earned']} (target $120,637.01 = 491,200 x (103,718.68 - 8,000) / 389,739.55; was $122,165.24, $122,625.79)")
+    c.ok(r['ou'] == round(253683.51 - earned, 2) == 133046.5, f"121 State over-billing {r['ou']} (target $133,046.50 = billed 253,683.51 - earned; was $131,518.27, $131,057.72)")
+    c.ok(r['backlog'] == round(491200 - earned, 2) == 370562.99, f"121 State backlog {r['backlog']} (target $370,562.99 = contract - earned; was $369,034.76, $368,574.21)")
+    # 121 State earns $1,528.23 less than before the 12-16 rule (122,165.24 - 120,637.01), all of it this year
+    c.ok(abs(r['ytd'] - (144291.71 - 1532.47 - 460.55 - 1528.23)) < 0.01, f"YTD revenue {r['ytd']} (target 144,291.71 - 1,532.47 - 460.55 - 1,528.23 = 140,770.46)")
     c.ok(r['aug'] == 135175.13, f"August revenue {r['aug']} unchanged (135,175.13)")
     c.ok(r['aug31'] == 384087.5, f"the August 31 read keeps the estimate it was reported on: {r['aug31']}")
-    c.ok(abs(r['over'] - 156734.82) < 0.01, f"firm WIP over-billing {r['over']} (154,741.80 + 1,532.47 + 460.55)")
+    c.ok(abs(r['over'] - (154741.80 + 1532.47 + 460.55 + 1528.23)) < 0.01, f"firm WIP over-billing {r['over']} (154,741.80 + 1,532.47 + 460.55 + 1,528.23 = 158,263.05)")
     c.ok(r['other'] == [['45 Cranberry St — design', 16104, 18645.45], ['206 Lenox — 3rd floor turnover', 0, 0],
                         ['140 Prospect Place — design', 124670, 1488]], f"other jobs unchanged {r['other']}")
     # A short-pay counts only the amount approved: Approve PO Amount on WW-2026-118 ($29,700; $3,800 disputed)
     r = await pg.evaluate(f"""() => {{ const b = DB.bills.find(x => x.number === 'WW-2026-118');
         pay3ShortPay(b, 29700, 'Invoice is for 10 units; PO was 9');
         const J = jobFin({J121}); return {{ eac: J.eac, win: (J.eacLines.find(x => x.name.startsWith('Windows')) || {{}}).over, held: b.short && b.short.held }} }}""")
-    c.ok(r['held'] == 3800 and r['eac'] == 386553.55 and r['win'] == 0,
-         f"short-paid WW-2026-118 counts only $29,700: EAC {r['eac']} (386,553.55: 385,087.50 by line + 1,466.05 on no estimate line, lane F), Windows over {r['win']}, held {r['held']}")
+    # re-based 12-17 with the figures above: the $3,800 leaves the Windows line; cost on no estimate line is the approved $852.05
+    c.ok(r['held'] == 3800 and r['eac'] == round(385087.50 + 852.05, 2) == 385939.55 and r['win'] == 0,
+         f"short-paid WW-2026-118 counts only $29,700: EAC {r['eac']} (385,939.55: 385,087.50 by line + 852.05 approved on no estimate line; 386,553.55 before the 12-16 rule), Windows over {r['win']}, held {r['held']}")
     # A PM-reviewed cost to complete wins
     r = await pg.evaluate(f"""() => {{ const p = {J121}; p.ctc = 300000; p.ctcReviewed = '2026-09-03';
         const J = jobFin(p); const out = {{ eac: J.eac, actual: J.actual, lines: !!J.eacFromLines }}; delete p.ctc; delete p.ctcReviewed; return out }}""")
@@ -101,14 +135,15 @@ async def sec_screens(p, c):
     c.ok(re.search(r'% COMPLETE', hdr, re.I) and re.search(r'\bEAC\b', hdr), f"Projects table has % Complete and EAC columns: {hdr[:200]}")
     row = re.search(r'\n121 State Street\t[^\n]*', t)
     row = row.group(0) if row else ''
-    c.ok('\t14%\t' in row and '$390,354' in row, f"Projects row 121 State: 14% and EAC $390,354: {row[:220]}")
+    # re-based 12-17 (see sec_fin: Alan's 12-16 rule, only approved hours post to job cost): EAC 389,739.55, margin 20.66%
+    c.ok('\t14%\t' in row and '$389,740' in row, f"Projects row 121 State: 14% and EAC $389,740: {row[:220]}")
     await go(pg, 'dashboard'); t = await text(pg, 'dashboard')
-    c.ok(re.search(r'121 State Street · bid 21\.81% → forecast 20\.53% \([^)]*\) · 14% complete', t),
-         "Dashboard Margin at Completion: 121 State bid 21.81% -> forecast 20.53% · 14% complete")
+    c.ok(re.search(r'121 State Street · bid 21\.81% → forecast 20\.66% \([^)]*\) · 14% complete', t),
+         "Dashboard Margin at Completion: 121 State bid 21.81% -> forecast 20.66% · 14% complete")
     await pg.evaluate("() => { view = 'reports'; repTab = 'portfolio'; render() }"); await pg.wait_for_timeout(200)
     t = await text(pg, 'reports')
     m = re.search(r'\n121 State Street\t(?:[^\t]*\t){8}\s*(\$[\d,]+)[^\n]*\n[^\n]*\n\s*(\d+)%', t)
-    c.ok(m and m.group(1) == '$390,354' and m.group(2) == '14', f"Portfolio: Proj. Cost and % Complete {m.groups() if m else None}")
+    c.ok(m and m.group(1) == '$389,740' and m.group(2) == '14', f"Portfolio: Proj. Cost $389,740 and % Complete 14 {m.groups() if m else None}")
     await pg.evaluate("() => { view = 'reports'; repTab = 'wip'; wipTab = 'schedule'; render() }"); await pg.wait_for_timeout(200)
     t = await text(pg, 'reports')
     m = re.search(r'\n121 State Street\n[^\n]*\n\t[^\t]*\t[^\t]*\t(\d+)%\n(\d+)% cost basis', t)
@@ -139,14 +174,16 @@ async def sec_ask(p, c):
         a = await ask(pg, 'which job is bleeding?')
         c.ok('121 State Street — health' in a and '14% complete' in a and '25% complete' not in a, f"{uid} Ask which job is bleeding: {a[:200]}")
         a = await ask(pg, 'what is our backlog')
-        c.ok('$583,401' in a and '121 State Street · $369,035 backlog' in a and '14% complete' in a and '25% complete' not in a, f"{uid} Ask backlog: {a[:240]}")
+        # re-based 12-17 (see sec_fin): 121 State's backlog is 370,562.99, the firm's 583,401.31 + 1,528.23 = 584,929.54;
+        # its margin at completion is 20.66% and its estimate at completion 389,739.55
+        c.ok('$584,930' in a and '121 State Street · $370,563 backlog' in a and '14% complete' in a and '25% complete' not in a, f"{uid} Ask backlog: {a[:240]}")
         a = await ask(pg, 'what is the margin on 121 State Street')
-        c.ok(a.startswith('20.53% estimated gross margin') and '25% through its estimated cost (cost-to-cost)' in a and 'complete cost-to-cost' not in a,
+        c.ok(a.startswith('20.66% estimated gross margin') and '$120,637 earned' in a and '25% through its estimated cost (cost-to-cost)' in a and 'complete cost-to-cost' not in a,
              f"{uid} Ask margin: {a[:300]}")
         a = await ask(pg, 'margin by job')
-        c.ok('121 State Street · 20.53%' in a and '14% complete' in a and '25% complete' not in a, f"{uid} Ask margin by job: {a[:300]}")
+        c.ok('121 State Street · 20.66%' in a and '14% complete' in a and '25% complete' not in a, f"{uid} Ask margin by job: {a[:300]}")
         a = await ask(pg, 'what is the EAC on 121 State Street')
-        c.ok(a.startswith('Estimate at completion on 121 State Street is $390,354'), f"{uid} Ask EAC: {a[:120]}")
+        c.ok(a.startswith('Estimate at completion on 121 State Street is $389,740') and '$103,719 spent' in a, f"{uid} Ask EAC: {a[:120]}")
         a = await ask(pg, 'how is 121 State doing')
         c.ok('25% through its estimated cost (cost-to-cost)' in a and '14% complete' in a, f"{uid} Ask job profile: {a[:400]}")
         # the cost ratio is never printed as "% complete"
@@ -191,7 +228,9 @@ async def sec_pay(p, c):
     await b.close()
 
 
-CLIENT_LEAK = re.compile(r'\$124,158|\$122,626|\$122,165|\bearned\b|work completed|daily log|last update from|\b25% complete', re.I)
+# 12-17: $120,637 added. The pattern named only the earned figures of earlier builds, so today's figure reaching the
+# client would have passed unseen.
+CLIENT_LEAK = re.compile(r'\$124,158|\$122,626|\$122,165|\$120,637|\bearned\b|work completed|daily log|last update from|\b25% complete', re.I)
 
 
 async def sec_portal(p, c):
