@@ -79,11 +79,17 @@ The app has three looks (Alan 12-17): White and Black, which uses the main platf
 
 The first-day walkthrough is five screens at first sign-in, in the person's language: language, look, how the clock works (Allow Location), the assistant and its name, notifications (Allow Notifications). Mock-ups 20 to 20d. A staff voice sample joins it once the attorney confirms.
 
+## The project page and the menu (Alan, 12-17)
+
+A project opens on Today: plan changes made today, what needs the person, the day (daily update, work done, on site, labor by rule) and what is coming up. The Schedule tab has a list by day and a four-week timeline of phases, both reading the main platform's schedule.
+
+The menu differs by person, set by their rule, starting from a set per role (crew, foreman, PM). A row appears only when the screen behind it is built: Language, Settings, Help and Sign Out with the first release; My Hours and My Steps with the clock; Material Requests, Punch List, Reports and Recordings with stage 3; the rest as each is built.
+
 ## PDF reports (Alan, 12-17)
 
 Every report screen (a person's day, work done, the job's daily update, after a walkthrough) has one Create Report button that opens the same sheet. The person picks the kind (daily, weekly, monthly or client), the period, what it is about and what to include, sees the PDF, then chooses who gets it: the client, people on the job, or any other email. Mock-ups 18, 18a, 18b.
 
-Rules: a client report never carries hours, labor cost or internal notes, and uses only verified work; labor cost appears on an internal report only when its maker has the labor-cost rule; a client report goes only after a PM or Alan approves it; every PDF is stamped with who made it and when, and a copy is saved on the job in the app and in the main platform. Client reports go by email, so the smartdesign.nyc DKIM fix comes first. Proposed, waiting on Alan: weekly and monthly reports draft themselves and wait in the PM's To Do; who may make which kind.
+Rules: a client report never carries hours, labor cost or internal notes, and uses only verified work; labor cost appears on an internal report only when its maker has the labor-cost rule; a client report is only ever sent by a PM or Alan, and their send is the approval; every PDF is stamped with who made it and when, and a copy is saved on the job in the app and in the main platform. Client reports go by email, so the smartdesign.nyc DKIM fix comes first. Who makes them (Alan 12-17): PMs and Alan make all four kinds; foremen make daily, weekly and monthly and never a client report; crew and designers make none. The Create Report button shows only to those people. Proposed, waiting on Alan: weekly and monthly reports are written by the app on a set day and wait as drafts in the PM's To Do; nothing is sent until the PM taps Send.
 
 ## Each person's own assistant, and what the hours were for (Alan, 12-16)
 
