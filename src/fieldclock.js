@@ -2163,8 +2163,33 @@ function tkBizDays(fromIso) {
   for (let d = addDays(parse(a), 1); iso(d) <= td; d = addDays(d, 1)) [1, 2, 3, 4, 5].includes(d.getDay()) && n++;
   return n;
 }
+// the hours waiting: FAC-A's set (timeAwaiting: everything not approved, not void, not rejected), less held punches (their
+// own row) and a punch still running; aged in business days from when they were sent, or the end of their day if never sent
+function tkWaitSet(pid) {
+  return (DB.time || []).filter((t) => (!pid || t.projectId === pid) && timeAwaiting(t) && !timeHeld(t) && !!t.out && !t.forDate);
+}
 function tkUnapproved(pid, days) {
-  return (DB.time || []).filter((t) => (!pid || t.projectId === pid) && "submitted" === t.status && tkBizDays(t.sentAt || `${t.date}T23:59:00`) >= days);
+  return tkWaitSet(pid).filter((t) => tkBizDays(t.sentAt || `${t.date}T23:59:00`) >= days);
+}
+// where a job's hours not approved wait, in words, summing to the one figure (laborNotApprovedText): "8 h with the PM"
+function tkWaitWhere(pid) {
+  const W = { unsent: 0, first: 0, chen: 0, pm: 0 },
+    me = ("function" == typeof currentUser && currentUser()) || {};
+  (DB.time || []).filter((t) => t.projectId === pid && timeAwaiting(t)).forEach((t) => {
+    const h = hoursOf(t);
+    if (!h) return;
+    "open" === t.status ? (W.unsent += h) : tkNeedsFirstStep(t) && !t.fmOk ? (/Chen/.test(tkFirstWho(t)) ? (W.chen += h) : (W.first += h)) : (W.pm += h);
+  });
+  const say = (h) => `${Math.round(h * 10) / 10} h`,
+    fm = "foreman" === role() ? "you" : "the foreman";
+  return [
+    W.unsent && `${say(W.unsent)} not sent yet`,
+    W.first && `${say(W.first)} with ${fm}`,
+    W.chen && `${say(W.chen)} with ${"coord" === role() && /Chen/.test(me.name || "") ? "you" : "Chen"}`,
+    W.pm && `${say(W.pm)} with the PM`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 function tkHeldWaiting(pid, days) {
   return (DB.time || []).filter((t) => (!pid || t.projectId === pid) && !t.payrollId && timeHeld(t) && tkBizDays(`${t.date}T23:59:00`) >= days);

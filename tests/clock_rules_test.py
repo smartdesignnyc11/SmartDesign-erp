@@ -480,10 +480,11 @@ async def s_review(p):
     # R6 one number for hours waiting; a held punch is its own row
     await pg.evaluate("() => { DB.time.push({ id: 'te_r6', empId: 'em3', date: '2026-09-01', in: '2026-09-01T07:00:00', out: '2026-09-01T12:00:00', breakMin: 0, projectId: 'p121', code: '', notes: '', status: 'open', approvedBy: '', source: 'geo', auto: {}, lastOnSite: '2026-09-01T12:00:00', hold: { at: '2026-09-01T18:00:00', out: '2026-09-01T12:00:00', why: 'the last reading on site' }, work: [] }); save(); }")
     await pg.evaluate("() => { DB.time.push({ id: 'te_r6s', empId: 'em2', date: '2026-09-01', in: '2026-09-01T08:00:00', out: '2026-09-01T12:00:00', breakMin: 0, projectId: 'p121', code: '05', notes: '', status: 'submitted', approvedBy: '', source: 'phone', work: [] }); save(); }")
-    n = await pg.evaluate("() => DB.time.filter(t => t.projectId === 'p121' && t.status === 'submitted' && t.date <= '2026-09-02').length")
+    # FAC-A's set: timeAwaiting (not approved, not void, not rejected), less held punches (their own row)
+    n = await pg.evaluate("() => DB.time.filter(t => t.projectId === 'p121' && timeAwaiting(t) && !timeHeld(t) && t.out && !t.forDate && (t.sentAt || t.date + 'T23:59') < '2026-09-03').length")
     await sign_in(pg, 'u_alan'); await go(pg, 'home')
     rowh = await caught(pg, 'hoursNotApproved')
-    ok('R6', f'{n} entries' in rowh or (n == 1 and '1 entry' in rowh), f'the row counts the entries the badge counts, sent a business day ago or more: {n} ({rowh[:140]!r})')
+    ok('R6', f'{n} entries' in rowh or (n == 1 and '1 entry' in rowh), f'the row counts the hours not approved (timeAwaiting, less held), sent a business day ago or more: {n} ({rowh[:140]!r})')
     ok('R6', 'hours held' in rowh, f'a held punch is its own row ({rowh[-140:]!r})')
     # R7 no site location only where there is field work
     await pg.evaluate("() => { ['p45', 'p206'].forEach(id => delete DB.projects.find(p => p.id === id).project.geo); DB.projects.find(p => p.id === 'p45').project.pm = 'Alan'; save(); }")

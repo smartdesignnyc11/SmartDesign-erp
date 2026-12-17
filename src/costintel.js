@@ -556,7 +556,7 @@ function ciLaborPaid(p) {
     inRun = (e) => runs.some((r) => (r.entries || r.timeIds || []).includes(e.id) || (r.from && r.to && e.date >= r.from && e.date <= r.to));
   let n = 0;
   (DB.time || [])
-    .filter((e) => e.projectId === p.id && "rejected" !== e.status && inRun(e))
+    .filter((e) => e.projectId === p.id && timePosted(e) && inRun(e))
     .forEach((e) => {
       const emp = (DB.employees || []).find((x) => x.id === e.empId);
       n += hoursOf(e) * laborRate(emp);

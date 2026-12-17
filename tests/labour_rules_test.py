@@ -11,7 +11,8 @@ live them, through the screens.
            approving it changes the one entry. Salaried office staff (a coordinator on a log) never raise it.
   offline  Rule 2. Hours on a cost code with no estimate line. Clock-in on the phone offers the job's estimate and
            approved change-order lines, most likely first, a short list, with Other (which asks for a note), in
-           Spanish for a Spanish-speaking crew. The demo's 121 State has 37.92 crew hours on cost code 12 ($1,466.05)
+           Spanish for a Spanish-speaking crew. The demo's 121 State has 22.95 approved crew hours on cost code 12
+           ($852.05; 37.92 h, $1,466.05 before Alan's 12-16 rule, when the two 9/3 days not yet approved counted)
            that no line carries: the PM has a proposal, Move to a Line (the likely line, Trim, doors, paint &
            hardware) or Draft a Change Order. Nothing moves by itself. Moving through the sheet records who, when,
            from and to on each entry, keeps every amount, and puts the job's estimate at completion back to
@@ -233,17 +234,20 @@ async def s_offline(pg, c, phone_pg):
     # ---- the PM: the proposal for 121 State's cost on code 12
     await sign_in(pg, 'u_alan')
     eac0 = await pg.evaluate(EAC)
-    c.ok(abs(eac0 - 390353.55) < 0.005, f"offline: 121 State's estimate at completion is 390,353.55 with the code-12 hours off a line ({eac0})")
-    T0 = await pg.evaluate("() => DB.time.filter(t => t.projectId === 'p121' && t.code === '12').map(t => ({ id: t.id, h: hoursOf(t), st: t.status }))")
+    # Alan's 12-16 rule (only approved hours post to job cost; process rule 8): of the five entries on code 12, the two
+    # 9/3 days not yet approved (Angel 8 h, Alex 6.97 h, $614.00) are not cost, so they are not off a line in the job's
+    # cost: 390,353.55 -> 389,739.55, $1,466.05 / 37.92 h -> $852.05 / 22.95 h, and the proposal moves the three approved.
+    c.ok(abs(eac0 - 389739.55) < 0.005, f"offline: 121 State's estimate at completion is 389,739.55 with the code-12 hours off a line ({eac0})")
+    T0 = await pg.evaluate("() => DB.time.filter(t => t.projectId === 'p121' && t.code === '12' && t.status === 'approved').map(t => ({ id: t.id, h: hoursOf(t), st: t.status }))")
     card, ok = await caught_open(pg, 'offLine', '121 State')
     await shot(pg, 'pm_offline_sheet')
     m = await pg.evaluate(MBM)
-    c.ok('121 State' in card and '1,466' in card, f"offline: the PM's Caught for You proposes the move for 121 State's $1,466.05 off a line ({card[:140]!r})")
-    c.ok('37.92' in m and 'Trim, doors, paint & hardware' in m and 'Move to a Line' in m and 'Draft a Change Order' in m, f"offline: the sheet shows the 37.92 hours, offers the likely line, Move to a Line and Draft a Change Order ({m[:240]!r})")
+    c.ok('121 State' in card and '852' in card, f"offline: the PM's Caught for You proposes the move for 121 State's $852.05 off a line ({card[:140]!r})")
+    c.ok('22.95' in m and 'Trim, doors, paint & hardware' in m and 'Move to a Line' in m and 'Draft a Change Order' in m, f"offline: the sheet shows the 22.95 approved hours, offers the likely line, Move to a Line and Draft a Change Order ({m[:240]!r})")
     sel = await pg.evaluate("() => { const s = document.querySelector('#mbm [data-f=\"line\"]'); return s ? s.options[s.selectedIndex].text : ''; }")
     c.ok(sel.startswith('Trim, doors, paint & hardware'), f"offline: the likely line is the one picked ({sel!r})")
     same = await pg.evaluate("() => DB.time.filter(t => t.projectId === 'p121' && t.code === '12').length")
-    c.ok(same == len(T0) == 5, f"offline: nothing moved by itself ({same} of {len(T0)})")
+    c.ok(same == 5 and len(T0) == 3, f"offline: nothing moved by itself ({same} entries on code 12, {len(T0)} of them approved)")
     await tap(pg, '#mbm #mbm-ok')
     await pg.wait_for_timeout(300)
     t = await pg.evaluate(TOAST)
@@ -252,10 +256,10 @@ async def s_offline(pg, c, phone_pg):
         moves: T.map(t => (t.moves || []).slice(-1)[0] || null) }; }""", [x['id'] for x in T0])
     eac1 = await pg.evaluate(EAC)
     mv = [x for x in r['moves'] if x]
-    c.ok(r['codes'] == ['11'] and r['lines'] == ['estimate:es1:l10'], f"offline: Move to a Line puts the five entries on the line and its code ({r['codes']}, {r['lines']})")
+    c.ok(r['codes'] == ['11'] and r['lines'] == ['estimate:es1:l10'], f"offline: Move to a Line puts the three approved entries on the line and its code ({r['codes']}, {r['lines']})")
     c.ok(r['h'] == [x['h'] for x in T0] and r['st'] == [x['st'] for x in T0], f"offline: every entry keeps its hours and status ({r['h']})")
-    c.ok(len(mv) == 5 and all(x.get('by') == 'Alan' and x.get('from') == '12' and x.get('to') == '11' and x.get('at', '').startswith('2026-09-03') for x in mv), f"offline: the move is recorded on each entry: who, when, from and to ({mv[:1]})")
-    c.ok(abs(eac1 - 388887.50) < 0.005, f"offline: 121 State's estimate at completion is back to 388,887.50 ({eac0} -> {eac1}; 390,353.55 - 1,466.05)")
+    c.ok(len(mv) == 3 and all(x.get('by') == 'Alan' and x.get('from') == '12' and x.get('to') == '11' and x.get('at', '').startswith('2026-09-03') for x in mv), f"offline: the move is recorded on each entry: who, when, from and to ({mv[:1]})")
+    c.ok(abs(eac1 - 388887.50) < 0.005, f"offline: 121 State's estimate at completion is back to 388,887.50 ({eac0} -> {eac1}; 389,739.55 - 852.05)")
     c.ok('Open' in t and 'Trim' in t, f"offline: the toast says what moved, with Open ({t[:140]!r})")
     # one EAC on every screen that prints it: the job's Budget, the job header tile, Projects, Ask
     await pg.evaluate("() => { setCurrent('p121'); view = 'costs'; render(); }")

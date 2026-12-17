@@ -208,7 +208,8 @@ class Books:
     def labor(self, pid, R=None):
         tot = 0
         for t in self.D['time']:
-            if t.get('status') == 'rejected' or (R and not (R[0] <= t['date'] <= R[1])): continue
+            # only approved hours post to job cost (Alan, 2026-12-16; process rule 8): it read every entry not rejected
+            if t.get('status') != 'approved' or (R and not (R[0] <= t['date'] <= R[1])): continue
             e = self.emp[t['empId']]; rate = e['rate'] * (1 + e['burden'] / 100)
             w = t.get('work') or []
             if w: tot += sum(x['hours'] * rate for x in w if x['projectId'] == pid)
@@ -410,7 +411,7 @@ async def part_books(p, c):
         eq(a['balance'], gl.get('acct:' + a['id'], 0), f'{a["name"]} = its ledger account')
     # labor, job cost, contract, earned, WIP, backlog
     for pid, x in J.items():
-        eq(x['labor'], B.labor(pid), f'{pid} labor (clocked hours × rate × (1 + burden))')
+        eq(x['labor'], B.labor(pid), f'{pid} labor (approved hours × rate × (1 + burden))')
         eq(x['actual'], B.job_actual(pid), f'{pid} job cost (bills + bank lines, each money once, + labor + stock)')
         if not x['contract']: continue
         eq(x['contract'], B.contract(pid), f'{pid} contract = base + approved COs')
@@ -503,7 +504,9 @@ async def part_screen(p, c):
         await pg.evaluate("() => mbCloseModal()")
         # Project Profitability: By Line is income to cost and ties to the job
         t = await tab(pg, 'profit', 'ty', 'p121')
-        c.ok('BY LINE: INCOME TO COST' in t.upper() and re.search(r'Ties\s+Lines \$103,617\.91', t), f'{uid}: By Line is not income to cost tied to the job: {t[t.upper().find("BY LINE"):][:200]!r}')
+        # Alan's 12-16 rule (only approved hours post; process rule 8): 121 State's lines carry $751.27 less labor, the four
+        # 9/3 days not approved yet ($103,617.91 -> $102,866.63; the other $614.00 of them was on code 12, on no line)
+        c.ok('BY LINE: INCOME TO COST' in t.upper() and re.search(r'Ties\s+Lines \$102,866\.63', t), f'{uid}: By Line is not income to cost tied to the job: {t[t.upper().find("BY LINE"):][:200]!r}')
         c.ok('$102,670' not in t, f'{uid}: the old double-counted by-line total is still on screen')
         c.ok('Unlinked job cost' not in t, f'{uid}: the by-code table still repeats the bank-line total as unlinked cost')
         c.ok(not errs, f'{uid} screen errors {errs[:3]}')
@@ -618,7 +621,9 @@ async def part_lines(p, c):
     plumb = next(x for x in r['rows'] if x['name'].startswith('Plumbing'))
     c.ok(plumb['actual'] < 11000, f'plumbing line still double counts AMP-311: {plumb["actual"]}')
     # + TINO's $8,000 card charge on the white oak line, coded to PO-2026-047 as a prepayment (procurement P0, 2026-10-25)
-    c.ok(abs(r['legacy'] - 100869.94) <= EPS, f'lineFin actual across the lines {r["legacy"]} (want $100,869.94: AMP-311 counted once, Tino\'s prepayment on its line)')
+    # Alan's 12-16 rule (only approved hours post; process rule 8): lineFin's labor shares on the framing, plumbing and
+    # electrical lines lose the 9/3 days not approved yet (Alberto's, Satish's): 100,869.94 -> 100,525.31
+    c.ok(abs(r['legacy'] - 100525.31) <= EPS, f'lineFin actual across the lines {r["legacy"]} (want $100,525.31: AMP-311 counted once, Tino\'s prepayment on its line, approved hours only)')
     c.ok(not errs, f'lines errors {errs[:3]}')
     await b.close()
 
@@ -676,7 +681,10 @@ async def part_excel(p, c):
         # earns 460.55 less: income 122,625.79 -> 122,165.24). Its allocated overhead is 8,740.74 again: the 7.31 more
         # that master 5592a6d showed came from the clock-in seed's four days re-dated into closed August (put back
         # 11-13, lane C c7c1507). The firm's net is -5,329.88 - 460.55 = -5,790.43.
-        c.ok(11730.56 in vals and -5790.43 in vals, f'the P&L by Project sheet lacks the numbers as numbers: {vals[:30]}')
+        # Alan's 12-16 rule (only approved hours post; process rule 8): 121 State's cost to date falls by the four 9/3
+        # days not approved ($1,365.27), so it earns $1,528.23 less (122,165.24 -> 120,637.01); its posted job cost and
+        # overhead are unchanged: net 11,730.56 -> 10,202.33, the firm's -5,790.43 -> -7,318.66.
+        c.ok(10202.33 in vals and -7318.66 in vals, f'the P&L by Project sheet lacks the numbers as numbers: {vals[:30]}')
     c.ok(r['last'] and r['last']['file'].endswith('.xlsx') and 'Exported' in r['toast'], f'Excel button: {r["last"]} {r["toast"]!r}')
     c.ok(not errs, f'excel errors {errs[:3]}')
     await b.close()

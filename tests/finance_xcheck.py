@@ -124,11 +124,16 @@ PINNED = {
     # 121 State's $1,466.05 (37.92 crew hours clocked to code 12, not paint bought) sits on a cost code no estimate line carries, and it is now in the estimate at
     # completion ($388,887.50 -> $390,353.55). Its cost basis falls and it earns $460.55 less: WIP over-billed, backlog and
     # 121's over-billing rise by $460.55; YTD income, net and safe to spend fall by it. Closed months are unchanged.
-    'wip_over':        156735,   # net over-billing on the WIP schedule ($156,734.82; $156,274.27 before lane F; $154,741.80 before truthpct)
-    'backlog':         583401,   # contract - earned ($583,401.31; $582,940.76 before lane F; $581,408.29 before truthpct)
-    'net':             -5790,    # YTD net, management view (-$5,790.43; -$5,329.88 before lane F; -$3,797.41 before truthpct)
-    'income':          142299,   # YTD earned revenue ($142,298.69; $142,759.24 before lane F; $144,291.71 before truthpct)
-    'safe':            104539,   # safe to spend ($104,538.77; $104,999.32 before lane F: the Accounting lane, 11-03, BACKLOG §1.35 item 1, an approved
+    # Alan's 12-16 rule (only approved hours post to job cost; process rule 8, an approved design) moved these on purpose:
+    # 121 State's four submitted 9/3 days (30.07 h, $1,365.27) left its labor cost ($3,390.01 -> $2,024.74) and its cost
+    # to date ($105,083.95 -> $103,718.68); $614.00 of it was on code 12, on no estimate line, so its estimate at
+    # completion falls ($390,353.55 -> $389,739.55). Its cost basis falls (24.87% -> 24.56%) and it earns $1,528.23 less:
+    # WIP over-billed, backlog and 121's over-billing rise by $1,528.23; YTD income, net and safe to spend fall by it.
+    'wip_over':        158263,   # net over-billing on the WIP schedule ($158,263.05; $156,734.82 before the 12-16 rule; $156,274.27 before lane F; $154,741.80 before truthpct)
+    'backlog':         584930,   # contract - earned ($584,929.54; $583,401.31 before the 12-16 rule; $582,940.76 before lane F; $581,408.29 before truthpct)
+    'net':             -7319,    # YTD net, management view (-$7,318.66; -$5,790.43 before the 12-16 rule; -$5,329.88 before lane F; -$3,797.41 before truthpct)
+    'income':          140770,   # YTD earned revenue ($140,770.46; $142,298.69 before the 12-16 rule; $142,759.24 before lane F; $144,291.71 before truthpct)
+    'safe':            103011,   # safe to spend ($103,010.54; $104,538.77 before the 12-16 rule; $104,999.32 before lane F: the Accounting lane, 11-03, BACKLOG §1.35 item 1, an approved
                                  # definition: the set-aside is cash received with a bank line less earned, job by job,
                                  # 121 State's $169,750 less $122,626 = $47,124, not all of Over-Billed (WIP) $156,274, which
                                  # set aside $92,265 billed and never paid; -$4,150.74 before, -$2,618.27 before truthpct)
@@ -136,11 +141,11 @@ PINNED = {
                                  # (lane 1, round one, 2026-10-26: TRIAGE class 2's accept, nothing proposed on a job billed ahead: 121 State's application $12,651 and the windows' stored materials, now $10,170, are held with the reason; $46,301 / 4 rows before)
                                  # (before that: $47,601 until pilotfix2 removed the seed's 6.5 designer hours dated 9/4, a day not yet worked, billed as ready; $20,980 / 2 rows before leaks)
     'rtb_n':           3,
-    'wip_job:121 State Street':   131518,   # $131,518.27; $131,057.72 before lane F; $129,525.25 before truthpct
+    'wip_job:121 State Street':   133047,   # $133,046.50; $131,518.27 before the 12-16 rule; $131,057.72 before lane F; $129,525.25 before truthpct
     'wip_job:45 Cranberry St':    2705,
     'wip_job:140 Prospect Place': 22512,
     'pct121':          14,       # 121 State % complete, one number (tpJobPct, BACKLOG §1.2)
-    'eac121':          390354,   # 121 State estimate at completion ($390,353.55; $388,887.50 before lane F; $384,087.50 before truthpct)
+    'eac121':          389740,   # 121 State estimate at completion ($389,739.55; $390,353.55 before the 12-16 rule; $388,887.50 before lane F; $384,087.50 before truthpct)
     'drift':           0,
 }
 FAMILY = lambda k: {'unmatched_n': 'unmatched', 'unmatched_amt': 'unmatched', 'ap_bills': 'ap', 'ap_payroll_due': 'ap',
@@ -1718,8 +1723,11 @@ async def check_onejob(p, R):
 # dismissed, and after a move to a line (121 State's code-12 hours, and an invented entry in a closed August).
 INV_LABOUR_JS = r"""
   const live = t => !/^(void|rejected)$/.test(String(t.status || '')), r2x = v => Math.round(100 * v) / 100;
-  const hrsIn = pid => r2x(DB.time.filter(t => t.projectId === pid && live(t)).reduce((a, t) => a + hoursOf(t), 0));
-  const costOnly = () => DB.projects.map(p => { const J = jobFin(p); return { job: p.project.name, hours: r2x(J.hours || 0), clocked: hrsIn(p.id) }; }).filter(x => Math.abs(x.hours - x.clocked) > 0.01);
+  // only approved hours are in job cost (Alan, 2026-12-16; process rule 8): it read every live entry. The job's hours in
+  // cost are its approved entries, and with the hours not approved beside them they are every live entry, none lost.
+  const hrsIn = (pid, ok) => r2x(DB.time.filter(t => t.projectId === pid && live(t) && ok(t)).reduce((a, t) => a + hoursOf(t), 0));
+  const costOnly = () => DB.projects.map(p => { const J = jobFin(p); return { job: p.project.name, hours: r2x(J.hours || 0), clocked: hrsIn(p.id, t => t.status === 'approved'), waiting: r2x(J.hoursNotApproved || 0), all: hrsIn(p.id, () => true) }; })
+    .filter(x => Math.abs(x.hours - x.clocked) > 0.01 || Math.abs(x.hours + x.waiting - x.all) > 0.01);
   const paidBad = () => DB.time.filter(t => t.payrollId && !/^(approved|paid|locked)$/.test(String(t.status || ''))).map(t => t.id);
   const logBad = () => DB.time.filter(t => t.source === 'log' && !(t.status === 'approved' && t.approvedBy && t.approvedAt && t.approveWhy)).map(t => t.id);
   const out = { seeded: { cost: costOnly(), paid: paidBad(), log: logBad() } };
@@ -1764,7 +1772,7 @@ async def check_labour(p, R):
         read('the run', False, x['error'], 'runs')
     else:
         s = x['seeded']
-        read('as seeded: every job\'s hours in cost are its time entries, never a log', not s['cost'], s['cost'], 'job cost hours = clocked hours, job by job')
+        read('as seeded: every job\'s hours in cost are its time entries, never a log', not s['cost'], s['cost'], 'job cost hours = approved clocked hours, and with the hours not approved every clocked hour, job by job')
         read('as seeded: no unapproved entry is in a pay run; every entry made from a log names who, when and why', not s['paid'] and not s['log'], [s['paid'], s['log']], 'none')
         d = x['decided']; a = d['approved']
         read('a log row approved as time moves the job\'s cost by its own hours only; a dismissed one by nothing',
