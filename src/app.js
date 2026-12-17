@@ -27906,7 +27906,7 @@ function analystFindings() {
             `${c.name}: ${i.number} was changed after it was sent`,
             `The books keep what it posted when it was sent; the change would move ${money(dr / 2)}. Correct it with a credit or a reversal and re-post, with a reason.`,
             r2(dr / 2),
-            { view: "clients", client: c.id },
+            { view: "clients", client: c.id, amend: i.id },
           );
       }),
     );
@@ -183005,6 +183005,338 @@ if ("function" == typeof glOpenJournal) {
     return r;
   };
 }
+
+// ---- 3a. Amend Invoice (LEDGER lane, 12-17): the screen for truthEdit on a sent invoice ---------------------------
+// The rule (CLAUDE.md, Financial truth): a posted money record is append-only; a change is a linked reversal and a
+// re-post with a reason. truthEdit did that for a sent invoice, but only a payment's sheet reached it, and the
+// Controller's "changed after it was sent" finding told the person to reverse and re-post with nowhere to do it.
+// The leaders: NetSuite edits a posted invoice in place and logs a system note (and refuses in a closed period);
+// QuickBooks edits in place and logs it. Neither keeps the first posting. Here the invoice keeps its number, the first
+// posting stays in the ledger, reversed by a linked entry, and the corrected lines post as a new entry that names the
+// one it amends; who, when and why ride on both. Store extended: the invoice's own history (the "amended" entry
+// truthEdit writes, which now keeps the version it replaced) and the ledger's journals. No new store, list or queue.
+// Amend sits beside Edit (src/docview.js: a revision, INV-R1, which replaces the invoice when it is sent): Amend
+// corrects the same invoice in an open month; Edit re-issues it, and is the way when the month is closed or the
+// correction leaves the client overpaid. A paid invoice is corrected by a credit memo (Create Credit), as the leaders do.
+const AMD_ROLES = ["owner", "billing", "controller"],
+  amdMonth = (date) => truthLabel(String(date || "").slice(0, 7)),
+  amdEnt = (c, d) => c.entityId || glProjectEntity(d.projectId),
+  amdSums = (L) => {
+    const a = {};
+    (L || []).forEach((l) => (a[l.acct] = r2((a[l.acct] || 0) + (+l.dr || 0) - (+l.cr || 0))));
+    return a;
+  },
+  amdSame = (A, B) => {
+    const a = amdSums(A),
+      b = amdSums(B);
+    return [...new Set(Object.keys(a).concat(Object.keys(b)))].every((k) => Math.abs((a[k] || 0) - (b[k] || 0)) < 0.005);
+  },
+  amdSov = (d) => "sov" === d.mode;
+function amdRec(cid, id) {
+  const c = (DB.clients || []).find((x) => x.id === cid) || (DB.clients || []).find((x) => (x.invoices || []).some((i) => i.id === id)),
+    d = c && (c.invoices || []).find((i) => i.id === id);
+  return d ? { c: c, d: d } : null;
+}
+// The posting that stands in the ledger for this invoice now (what an amendment reverses).
+function amdLive(d) {
+  return ((DB.gl || {}).journals || []).find((j) => j.key === "inv:" + d.id && "posted" === j.status && "reversal" !== j.kind) || null;
+}
+// May this person amend this invoice at all? { ok } or { ok: false, why, credit } (credit: Create Credit is the way).
+function amdCan(c, d) {
+  if (!AMD_ROLES.includes(role())) return { ok: !1, why: "Billing, the controller and the owner amend a sent invoice; your account does not" };
+  if (!d || "invoice" !== d.type || d.creditMemo) return { ok: !1, why: "Only an invoice is amended here" };
+  if ("draft" === d.status) return { ok: !1, why: `${d.number} is a draft: it has posted nothing, so it is edited, not amended` };
+  if (["void", "superseded"].includes(d.status)) return { ok: !1, why: `${d.number} is void: nothing is posted on it to amend` };
+  if (d.revisedBy && !d.supersededBy) return { ok: !1, why: `${d.revisedBy} already revises ${d.number}: finish or void that revision first` };
+  if ("paid" === invoiceStatus(c, d))
+    return { ok: !1, credit: !0, why: `${d.number} is paid in full, so it is not amended. Give ${c.name} a credit memo for what was billed in error (Create Credit), or bill what was missed on a new invoice.` };
+  if (glLocked(d.date, amdEnt(c, d), "ar"))
+    return { ok: !1, why: `${amdMonth(d.date)} is closed and ${d.number} is posted in it. Reopen the month with a reason first, or use Edit: its revision posts in the open month.` };
+  return { ok: !0 };
+}
+// The change, written onto an invoice (the real one inside truthEdit, or a copy for the preview). f: { lines: { id:
+// { qty, rate } }, taxRate, retainagePct, date }. A progress application's line percentages carry into the next
+// application's "previous" column, so they are not changed here (Edit re-issues the application).
+function amdWrite(d, f) {
+  const num = (v) => (Number.isFinite(+v) ? +v : 0);
+  amdSov(d) ||
+    (d.lines || []).forEach((l) => {
+      const x = (f.lines || {})[l.id];
+      x && (null != x.qty && "" !== x.qty && (l.qty = num(x.qty)), null != x.rate && "" !== x.rate && (l.rate = num(x.rate)));
+    });
+  null != f.taxRate && "" !== f.taxRate && (d.taxRate = num(f.taxRate));
+  null != f.retainagePct && "" !== f.retainagePct && (d.retainagePct = num(f.retainagePct));
+  f.date && /^\d{4}-\d{2}-\d{2}$/.test(f.date) && (d.date = f.date);
+  return d;
+}
+// The effect of an amendment before anyone commits: totals, the ledger lines reversed and posted, what the client
+// owes before and after, the month. ok false with the reason when it must be refused.
+function amdPreview(c, d, f) {
+  const can = amdCan(c, d);
+  if (!can.ok) return can;
+  const n = JSON.parse(JSON.stringify(d));
+  delete n.glLines;
+  amdWrite(n, f || {});
+  const live = amdLive(d),
+    rev = (live ? live.lines : d.glLines || glInvoiceLinesLive(c, d)).map((l) => ({ acct: l.acct, dr: r2(l.dr || 0), cr: r2(l.cr || 0) })),
+    post = glInvoiceLinesLive(c, n).map((l) => ({ acct: l.acct, dr: r2(l.dr || 0), cr: r2(l.cr || 0) })),
+    posted = r2(amdSums(rev)["1100"] || 0),
+    before = r2(docTotal(d).total),
+    after = r2(docTotal(n).total),
+    paid = r2(invoicePaid(c, d)),
+    owes = r2(clientFin(c).outstanding),
+    owesAfter = r2(clientFin(Object.assign({}, c, { invoices: c.invoices.map((i) => (i.id === d.id ? n : i)) })).outstanding),
+    P = { ok: !0, n: n, live: live, rev: rev, post: post, posted: posted, before: before, after: after, paid: paid, owes: owes, owesAfter: owesAfter, date: d.date, dateAfter: n.date, month: amdMonth(n.date) };
+  if ((n.lines || []).some((l) => +l.qty < 0 || +l.rate < 0) || +n.taxRate < 0 || +n.retainagePct < 0 || +n.retainagePct > 100) return Object.assign(P, { ok: !1, why: "A quantity, rate, tax or retainage cannot be negative" });
+  if (n.date !== d.date && glLocked(n.date, amdEnt(c, d), "ar")) return Object.assign(P, { ok: !1, why: `${amdMonth(n.date)} is closed: an amendment never posts into a closed month` });
+  if (n.date > today()) return Object.assign(P, { ok: !1, why: "An invoice is not dated after today" });
+  if (after < 0.005) return Object.assign(P, { ok: !1, why: `Amended to ${money2(after)}, ${d.number} would bill nothing: void it with a reason instead` });
+  if (paid > after + 0.005)
+    return Object.assign(P, { ok: !1, credit: !0, why: `${money2(paid)} is received on ${d.number}. Amended to ${money2(after)} it would be overpaid by ${money2(r2(paid - after))}. Give a credit memo instead (Create Credit), or use Edit: its revision moves the rest to ${c.name}'s credit on account.` });
+  if (amdSame(rev, post) && n.date === d.date) return Object.assign(P, { ok: !1, same: !0, why: "Nothing changes yet: this would post what is posted now" });
+  return P;
+}
+// The one write. Goes through truthEdit: the kept posting is released, the ledger reverses it and re-posts, both
+// entries carry the person and the reason, the audit row is written, and the invoice's history keeps the version
+// it replaced. Nothing is sent to the client.
+function amdApply(cid, id, f, why) {
+  const R = amdRec(cid, id);
+  if (!R) return { ok: !1, why: "That invoice is not on file" };
+  const c = R.c,
+    d = R.d,
+    w = String(why || "").trim();
+  const can = amdCan(c, d);
+  if (!can.ok) return can;
+  if (!timeWhyOk(w)) return { ok: !1, why: "Say why it changes, in words: the reason goes on the reversal and the re-post" };
+  const P = amdPreview(c, d, f);
+  if (!P.ok) return { ok: !1, why: P.why, credit: P.credit };
+  const prior = {
+      total: P.before,
+      posted: P.posted,
+      date: d.date,
+      taxRate: +d.taxRate || 0,
+      retainagePct: +d.retainagePct || 0,
+      lines: (d.lines || []).map((l) => ({ id: l.id, desc: l.desc || l.item || "", qty: l.qty, rate: l.rate, pct: l.pct, amount: lineAmount(l, d) })),
+      journal: P.live ? P.live.n : 0,
+    },
+    r = truthEdit("invoice", { id: d.id }, w, (x) => amdWrite(x, f || {}));
+  if (!r.ok) return r;
+  const h = (d.history || [])[d.history.length - 1];
+  h && "amended" === h.action && ((h.was = prior.total), (h.prior = prior), (h.at = appNowIso()));
+  // the reversal and the re-post happen now, while the reason is in hand (the sync after a save would lose who and why)
+  const S = glSync(),
+    J = ((DB.gl || {}).journals || []).filter((j) => j.key === "inv:" + d.id).sort((a, b) => (a.n || 0) - (b.n || 0)),
+    post = J.filter((j) => "posted" === j.status && "reversal" !== j.kind).pop() || null,
+    rev = J.filter((j) => "reversal" === j.kind).pop() || null;
+  h && "amended" === h.action && ((h.reversal = rev ? rev.n : 0), (h.repost = post ? post.n : 0));
+  save();
+  return { ok: !0, before: P.before, after: r2(docTotal(d).total), posted: P.posted, reversal: rev, repost: post, flags: (S && S.flags) || [], c: c, d: d };
+}
+// The invoice's amendments, newest last: who, when, why, what it read before, and the version it replaced.
+function amdHistory(d) {
+  return ((d && d.history) || []).filter((h) => "amended" === h.action);
+}
+// Has the invoice gone to the client again since it was last amended? (A send or an email after the amendment.)
+function amdResendDue(d) {
+  const H = (d && d.history) || [];
+  let k = -1;
+  H.forEach((h, i) => "amended" === h.action && (k = i));
+  return k > -1 && !H.slice(k + 1).some((h) => /sent|send|email/i.test(String(h.action || "")));
+}
+const amdAcctWord = (id) => {
+    const a = "function" == typeof glAcct ? glAcct(id) : null;
+    return `${id}${a && a.name ? " " + a.name : ""}`;
+  },
+  amdLinesHtml = (L) =>
+    `<div class="amd-j">${L.filter((l) => l.dr || l.cr)
+      .map((l) => `<div class="amd-jl"><span data-nocase>${esc(amdAcctWord(l.acct))}</span><span>${l.dr ? "Dr " + money2(l.dr) : "Cr " + money2(l.cr)}</span></div>`)
+      .join("")}</div>`;
+function amdEffectHtml(c, d, P) {
+  if (!P.rev) return `<div class="note bad" data-amdrefuse>${esc(P.why || "")}</div>`;
+  const diff = r2(P.after - P.before),
+    drift = Math.abs(P.posted - P.before) > 0.005 && !amdSov(d);
+  return `<div class="amd-fx-in" data-amdbefore="${P.before}" data-amdafter="${P.after}">
+    <div class="amd-row"><span>Invoice Total</span><b>${money2(P.before)} to ${money2(P.after)}</b><span class="small muted">${diff ? (diff > 0 ? "up " : "down ") + money2(Math.abs(diff)) : "no change"}</span></div>
+    ${drift ? `<div class="amd-row"><span>Posted When Sent</span><b>${money2(P.posted)}</b><span class="small muted">the ledger's receivable for it now</span></div>` : ""}
+    <div class="amd-row"><span data-nocase>${esc(c.name)} Owes</span><b>${money2(P.owes)} to ${money2(P.owesAfter)}</b><span class="small muted">${P.paid > 0.005 ? money2(P.paid) + " received on it" : "nothing received on it"}</span></div>
+    <div class="amd-row"><span>Ledger</span><b>${esc(P.month)} is open</b><span class="small muted">the reversal is dated ${esc(fmtL((P.live && P.live.date) || P.date))}, the re-post ${esc(fmtL(P.dateAfter))}</span></div>
+    <div class="amd-two"><div><div class="small muted">Reversed${P.live ? ` (entry #${P.live.n})` : ""}</div>${amdLinesHtml(P.rev.map((l) => ({ acct: l.acct, dr: l.cr, cr: l.dr })))}</div><div><div class="small muted">Posted</div>${amdLinesHtml(P.post)}</div></div>
+    ${P.ok ? "" : `<div class="note ${P.same ? "" : "bad"}" data-amdrefuse>${esc(P.why || "")}</div>`}</div>`;
+}
+function amdForm(m) {
+  const f = { lines: {} };
+  m.querySelectorAll("[data-amdq]").forEach((i) => ((f.lines[i.dataset.amdq] = f.lines[i.dataset.amdq] || {}).qty = i.value.trim()));
+  m.querySelectorAll("[data-amdr]").forEach((i) => ((f.lines[i.dataset.amdr] = f.lines[i.dataset.amdr] || {}).rate = i.value.trim()));
+  ["taxRate", "retainagePct", "date"].forEach((k) => {
+    const i = m.querySelector(`[data-amd="${k}"]`);
+    i && (f[k] = i.value.trim());
+  });
+  return f;
+}
+function amdSheet(cid, id) {
+  const R = amdRec(cid, id);
+  if (!R) return toast("That invoice is not on file");
+  const c = R.c,
+    d = R.d,
+    can = amdCan(c, d);
+  if (!can.ok) {
+    // refused before anything is asked: the reason, and the way that does fit when there is one
+    if (!AMD_ROLES.includes(role())) return void toast(can.why);
+    return void mbModal(`Amend ${esc(d.number)}`, `<div class="note bad" data-amdrefuse>${esc(can.why)}</div>`, can.credit && "function" == typeof dvCreditSheet ? { submit: "Create Credit", onSubmit: () => void setTimeout(() => dvCreditSheet(c, d), 20) } : { submit: null });
+  }
+  const sov = amdSov(d),
+    lines = sov
+      ? `<p class="small muted" data-amdsov>A progress application's line percentages carry into the next application: change them with Edit.</p>`
+      : (d.lines || [])
+          .map(
+            (l) =>
+              `<div class="amd-l" data-amdline="${esc(l.id)}"><div class="amd-d" data-nocase>${esc(l.desc || l.item || "Line")}</div><label>Qty<input type="number" inputmode="decimal" step="any" min="0" data-amdq="${esc(l.id)}" value="${esc(String(l.qty ?? ""))}"></label><label>Rate<input type="number" inputmode="decimal" step="any" min="0" data-amdr="${esc(l.id)}" value="${esc(String(l.rate ?? ""))}"></label><div class="amd-a" data-amdamt="${esc(l.id)}">${money2(lineAmount(l, d))}</div></div>`,
+          )
+          .join(""),
+    m = mbModal(
+      `Amend ${esc(d.number)}`,
+      `<div class="amd" data-amd-inv="${esc(d.id)}"><div class="amd-ls">${lines}</div>
+      <div class="amd-3">${mbF("Sales Tax %", `<input type="number" inputmode="decimal" step="any" min="0" data-amd="taxRate" value="${esc(String(+d.taxRate || 0))}">`)}${mbF("Retainage %", `<input type="number" inputmode="decimal" step="any" min="0" max="100" data-amd="retainagePct" value="${esc(String(+d.retainagePct || 0))}">`)}${mbF("Invoice Date", `<input type="date" data-amd="date" value="${esc(d.date || "")}" max="${esc(today())}">`)}</div>
+      <div class="amd-fx" id="amd-fx"></div>
+      ${mbF("Why It Changes", `<textarea data-f="why" rows="2" placeholder="e.g. the tile line was billed at 120 sq ft, the job took 112"></textarea>`)}</div>`,
+      {
+        submit: "Amend Invoice",
+        onSubmit: (v) => {
+          const mm = document.getElementById("mbm"),
+            f = amdForm(mm),
+            res = amdApply(c.id, d.id, f, v.why);
+          if (!res.ok) return toast(res.why), !1;
+          render();
+          rcToast(`${d.number} amended from ${money2(res.before)} to ${money2(res.after)}: entry #${res.reversal ? res.reversal.n : ""} reverses the first posting and #${res.repost ? res.repost.n : ""} posts the change. Nothing was sent to ${c.name}; send it again.`, [{ label: "Open", run: () => dvOpen("invoice", d.id, c.id) }]);
+        },
+      },
+    ),
+    draw = () => {
+      const f = amdForm(m),
+        P = amdPreview(c, d, f),
+        fx = m.querySelector("#amd-fx");
+      fx && (fx.innerHTML = amdEffectHtml(c, d, P));
+      P.n && (P.n.lines || []).forEach((l) => {
+        const a = m.querySelector(`[data-amdamt="${CSS.escape(l.id)}"]`);
+        a && (a.textContent = money2(lineAmount(l, P.n)));
+      });
+    };
+  m.querySelectorAll(".amd input").forEach((i) => (i.addEventListener("input", draw), i.addEventListener("change", draw)));
+  draw();
+  return m;
+}
+// The version an amendment replaced, from the invoice's own history.
+function amdPriorSheet(cid, id) {
+  const R = amdRec(cid, id);
+  if (!R) return;
+  const H = amdHistory(R.d);
+  mbModal(
+    `Earlier Versions of ${esc(R.d.number)}`,
+    H.slice()
+      .reverse()
+      .map((h) => {
+        const p = h.prior;
+        return `<div class="amd-prior" data-amdprior><div class="small"><b>${p ? money2(p.total) : ""}</b> until ${esc(h.t || "")}, when ${esc(h.by || "")} amended it to ${money2(+h.total || 0)}: <span data-nocase>${esc(h.note || "")}</span>${h.reversal ? ` · entry #${h.reversal} reverses it, #${h.repost} re-posts` : ""}</div>${
+          p
+            ? `<div class="amd-j">${p.lines.map((l) => `<div class="amd-jl"><span data-nocase>${esc(l.desc)}${null != l.qty && !amdSov(R.d) ? ` · ${esc(String(l.qty))} at ${money2(+l.rate || 0)}` : null != l.pct ? ` · ${esc(String(l.pct))}%` : ""}</span><span>${money2(+l.amount || 0)}</span></div>`).join("")}<div class="amd-jl small muted"><span>Dated ${esc(fmtL(p.date))} · sales tax ${p.taxRate}% · retainage ${p.retainagePct}%</span><span></span></div></div>`
+            : ""
+        }</div>`;
+      })
+      .join("") || '<p class="small muted">It has not been amended.</p>',
+    { submit: null },
+  );
+}
+// The viewer (src/docview.js rides later in the same script; its functions are declared for the whole script, so the
+// wrappers are set here): the action under More, never blue; the note above the document; the two verbs.
+if ("function" == typeof dvActions) {
+  const base = dvActions;
+  dvActions = function (r) {
+    const A = base.apply(this, arguments);
+    try {
+      if (r && "invoice" === r.kind && !(dvCur && dvCur.portal) && AMD_ROLES.includes(role()) && r.d && !r.d.creditMemo && !["draft", "void", "superseded"].includes(r.d.status)) {
+        const k = A.findIndex((a) => "credit" === a.id);
+        A.splice(k > -1 ? k : A.length, 0, { id: "amend", label: "Amend Invoice", more: !0 });
+      }
+    } catch (e) {}
+    return A;
+  };
+}
+if ("function" == typeof dvAct) {
+  const base = dvAct;
+  dvAct = function (a) {
+    if (dvCur && ("amend" === a || "amdprior" === a)) {
+      const r = dvFind(dvCur.kind, dvCur.id, dvCur.cid);
+      dvMore = !1;
+      if (!r || !r.d) return dvClose();
+      dvDraw();
+      return "amend" === a ? void amdSheet(r.c.id, r.d.id) : void amdPriorSheet(r.c.id, r.d.id);
+    }
+    return base.apply(this, arguments);
+  };
+}
+if ("function" == typeof dvNotes) {
+  const base = dvNotes;
+  dvNotes = function (r) {
+    const h = base.apply(this, arguments);
+    try {
+      if (!r || "invoice" !== r.kind || (dvCur && dvCur.portal) || !r.d) return h;
+      const H = amdHistory(r.d);
+      if (!H.length) return h;
+      const x = H[H.length - 1],
+        note = `<div data-amdnote>Amended by ${esc(x.by || "")} on ${esc(x.t || "")}: <span data-nocase>${esc(x.note || "")}</span>${null != x.was ? ` It read ${money2(+x.was || 0)}; it reads ${money2(+x.total || 0)}.` : ""}${amdResendDue(r.d) ? ` ${esc(r.c.name)} has the earlier one: send it again.` : ""}${x.prior ? ` <button type="button" class="btn sm" data-dvact="amdprior">Earlier Version</button>` : ""}</div>`;
+      return h ? h.replace('<div class="dv-notes small">', '<div class="dv-notes small">' + note) : `<div class="dv-notes small">${note}</div>`;
+    } catch (e) {
+      return h;
+    }
+  };
+}
+// The Controller's finding "was changed after it was sent" carries the invoice (go.amend): its row gets the button.
+if ("function" == typeof repAnalyst) {
+  const base = repAnalyst;
+  repAnalyst = function () {
+    const h = base.apply(this, arguments);
+    try {
+      if ("string" != typeof h || !h.includes("amend") || !AMD_ROLES.includes(role())) return h;
+      const box = document.createElement("div");
+      box.innerHTML = h;
+      box.querySelectorAll(".ana[data-anago]").forEach((el) => {
+        let go = null;
+        try {
+          go = JSON.parse(el.dataset.anago);
+        } catch (e) {}
+        const main = el.querySelector(".ana-main");
+        go && go.amend && main && main.insertAdjacentHTML("beforeend", `<div style="margin-top:6px"><button type="button" class="btn sm" data-amdopen="${esc(go.client)}|${esc(go.amend)}">Amend Invoice</button></div>`);
+      });
+      return box.innerHTML;
+    } catch (e) {
+      return h;
+    }
+  };
+}
+document.addEventListener(
+  "click",
+  (e) => {
+    const b = e.target && e.target.closest ? e.target.closest("[data-amdopen]") : null;
+    if (!b) return;
+    e.preventDefault(), e.stopPropagation();
+    const [cid, id] = String(b.dataset.amdopen).split("|");
+    amdSheet(cid, id);
+  },
+  !0,
+);
+(function () {
+  const s = document.createElement("style");
+  s.id = "amd-css";
+  s.textContent = `.amd .amd-l{display:grid;grid-template-columns:minmax(0,1fr) 84px 108px 96px;gap:8px;align-items:end;padding:6px 0;border-bottom:1px solid var(--rule,#E6E9EE)}
+.amd .amd-d{min-width:0;overflow-wrap:anywhere;font-size:13.5px;align-self:center}.amd .amd-l label{font-size:11.5px;color:var(--ink-3,#6b7480);display:block}.amd .amd-a{text-align:right;font-variant-numeric:tabular-nums;align-self:center}
+.amd .amd-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+.amd .amd-fx{background:var(--paper-2,#F6F7F9);border:1px solid var(--rule,#E6E9EE);border-radius:8px;padding:10px 12px;margin:4px 0 10px}
+.amd .amd-row{display:grid;grid-template-columns:118px minmax(0,1fr);gap:2px 10px;padding:3px 0;font-size:13.5px}.amd .amd-row .small{grid-column:2}
+.amd .amd-two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}.amd-j{font-size:12.5px}.amd-jl{display:flex;justify-content:space-between;gap:10px;padding:2px 0}.amd-jl span:first-child{min-width:0;overflow-wrap:anywhere}.amd-jl span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.amd .note{margin-top:8px}.amd-prior{padding:8px 0;border-bottom:1px solid var(--rule,#E6E9EE)}
+@media (max-width:640px){.amd .amd-l{grid-template-columns:1fr 1fr}.amd .amd-d{grid-column:1/-1}.amd .amd-a{grid-column:1/-1;text-align:left}.amd .amd-3{grid-template-columns:1fr 1fr}.amd .amd-two{grid-template-columns:1fr}.amd .amd-l input,.amd .amd-3 input{min-height:44px}}`;
+  document.head.appendChild(s);
+})();
 
 // ---- 3b. the hash chain over a month's postings, sealed at close, verified on demand
 function truthChain(ym, entityId) {
