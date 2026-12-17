@@ -311,6 +311,8 @@ async def main():
         await open_chat(pg)
         await tap(pg, '#fc-list [data-fc-evopen]')
         await tap(pg, '#fc-sheet [data-fc-evcancel]')
+        ct = await pg.evaluate("() => { const t = document.getElementById('toast'); return [t ? t.innerText : '', !!(t && t.querySelector('a, button'))]; }")
+        step('Cancelled Tino can meet us' in ct[0] and ct[1], f'foreman: the cancel toasts what happened, with an Open link to the event ({ct})')
         await pg.wait_for_timeout(500)
         st = await pg.evaluate("id => { const e = fcEvent(id); return {status: e.status, by: e.cancelledBy, audit: (DB.audit || []).some(a => a.refId === id && a.action === 'event-cancelled')}; }", ev['id'])
         chat = await pg.evaluate(LIST)
@@ -363,6 +365,31 @@ async def main():
             return {gcal: e.gcal, gid: e.gcalId || '', title: g.summary || '', start: (g.start || {}).dateTime || '', who: (g.attendees || []).map(a => a.email), same: DB.calendar.external.filter(x => x.title === e.title).length, n1, n2}; }""", line2)
         step(e2['gcal'] == 'sent' and bool(e2['gid']) and e2['title'].startswith('Site meeting') and 'engineer@example.com' in e2['who'] and 'Invitation sent to engineer@example.com' in toast, f'PM, connected: the event is on his Google calendar with the outside address, and the toast says the invitation went ({e2}, {toast[:90]!r})')
         step(e2['n1'] == n_before + 1 and e2['same'] == 1, f"PM, connected: the pull from Google does not add the event a second time ({e2['same']} with that title)")
+
+        tz = await pg.evaluate("""(t) => { const u = msgMe(), e = fcEvent(msgThread('job:p121', u).all().find(x => x.text === t).eventId), g = (demoWsFor(u.id).events || []).find(x => x.id === e.gcalId) || {};
+            return [(g.start || {}).timeZone || '', (g.end || {}).timeZone || '', gaWhen('2026-09-04T14:00:00Z'), gaWhen('2026-09-04T10:00-04:00'), gaWhen('2026-09-04T10:00')]; }""", line2)
+        step(tz[0] == 'America/New_York' and tz[1] == tz[0] and 'timeZone' not in tz[2] and 'timeZone' not in tz[3] and tz[4] == {'dateTime': '2026-09-04T10:00:00', 'timeZone': 'America/New_York'},
+             f"PM, connected: the times go to Google with the firm's time zone (Google refuses a local time with neither an offset nor a zone) ({tz})")
+
+        # ---- 7. sizes are not days: 3/4 and 1/2 in a message are inches far more often than dates
+        g = await pg.evaluate("""() => ['Need 3/4 pipe Friday', 'Two sheets of 1/2" plywood tomorrow', 'Cut it 5/8 short', 'Inspection on 9/15 at 10', 'Walkthrough 10/2 at 2pm', 'Bring 12/2 wire Monday', 'Need 12/2 wire on site', 'Meet Friday, not 9/15'].map(t => { const r = fcEvGuess(t); return r.day + ' ' + r.from; })""")
+        step(g[0].startswith(days['fri']) and g[1].startswith(days['tom']) and g[2].startswith(days['tom']) and g[3] == '2026-09-15 10:00' and g[4] == '2026-10-02 14:00' and g[5].startswith('2026-09-07') and g[6].startswith(days['tom']) and g[7].startswith(days['fri']),
+             f"guess: 3/4, 1/2, 5/8 and 12/2 wire are sizes, never a date; a day said in words wins; a real date (9/15, 10/2) is still read ({g})")
+
+        # ---- 8. a client's conversation: the event is saved and nothing is posted where the client reads
+        await home(pg)
+        await tap(pg, '#fa-home [data-fa-thread="client:p121"]')
+        await pg.wait_for_timeout(200)
+        cline = 'Can we walk the kitchen with you Friday at 2?'
+        await send(pg, cline)
+        cl = await pg.evaluate("""() => { const T = msgThread('client:p121', msgMe()); return {kind: T.kind, n: T.all().length}; }""")
+        await hold(pg, cline)
+        await tap(pg, '#fc-sheet [data-fc-act="event"]')
+        n_ev = await pg.evaluate("() => DB.calendar.external.length")
+        toast = await pg.evaluate("() => { document.querySelector('#fc-sheet [data-fc-evsave]').click(); return (document.getElementById('toast') || {}).innerText || ''; }")
+        after = await pg.evaluate("() => [msgThread('client:p121', msgMe()).all().length, DB.calendar.external.length]")
+        step(cl['kind'] == 'client' and after[0] == cl['n'] and after[1] == n_ev + 1 and "Nothing was posted in the client's chat" in toast,
+             f"PM, a client's chat: the event is saved, no line is posted where the client reads, and the toast says so ({cl['n']} lines before, {after[0]} after; {toast[:110]!r})")
 
         step(not errs, f'no page errors ({errs[:2]})')
         await b.close()

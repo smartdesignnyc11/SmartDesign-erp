@@ -2020,19 +2020,15 @@ document.addEventListener(
 // ---- the first step: the foreman's (the coordinator's for a foreman's own hours) ---------------------------------------
 // A field person's hours (a foreman, crew or driver; an employee with no login is crew) wait on that step; office hours
 // (a PM's, the coordinator's) go straight to their approver.
-// Without a login, the person's department says who they are (empDept: design and office staff are not crew), and hours
-// on no job have no site and no foreman to have seen them, so they go straight to the PM. Before this, Jeanette's office
-// hours and the designers' hours read "Not yet seen by the foreman" for good: no foreman's list ever shows them, the PM's
-// Approve All passed over them, and the month would not close on them (the chain walk, 12-17). A foreman's own hours
-// still go to the coordinator, on a job or not.
+// Without a login, the person's department says who they are (empDept): design and office staff are not crew, and no
+// foreman's list ever shows their hours. Before this, Jeanette's office hours and the designers' hours read "Not yet
+// seen by the foreman" for good, the PM's Approve All passed over them, and the month would not close on them (the
+// chain walk, 12-17). Field people are unchanged: the foreman's step first, a foreman's own hours to the coordinator.
 function tkNeedsFirstStep(e) {
   if (!e || e.forDate) return !1;
   const u = (DB.users || []).find((x) => x.employeeId === e.empId);
-  if (u) {
-    if (!TK_FIELD_ROLES.includes(u.role)) return !1;
-    if ("foreman" === u.role) return !0;
-  } else if ("function" == typeof empDept && "construction" !== empDept((DB.employees || []).find((x) => x.id === e.empId))) return !1;
-  return !!(e.projectId || (e.work || []).some((w) => w && w.projectId));
+  if (u) return TK_FIELD_ROLES.includes(u.role);
+  return "function" != typeof empDept || "construction" === empDept((DB.employees || []).find((x) => x.id === e.empId));
 }
 // Changed times are hours the first approver never saw: that step (and a recorded skip of it) is taken again. The one
 // place it is cleared for a change of times: the office's edit (saveTime) and the person's own earlier end (tkLateAnswer).

@@ -1628,6 +1628,7 @@ esAdd({
   "That event is no longer here.": "Ese evento ya no está.",
   "Event saved for {d} at {d}": "Evento guardado para el {d} a las {d}",
   "Event saved for {d} at {d}. {x} told in this chat": "Evento guardado para el {d} a las {d}. Se avisó a {x} en este chat",
+  "Event saved for {d} at {d}. Nothing was posted in the client's chat": "Evento guardado para el {d} a las {d}. No se publicó nada en el chat del cliente",
   "Cancelled {x}": "Se canceló {x}",
   "Cancelled {x}. {x} told in this chat": "Se canceló {x}. Se avisó a {x} en este chat",
   "Google Calendar did not take the event. It is saved here": "Google Calendar no aceptó el evento. Quedó guardado aquí",

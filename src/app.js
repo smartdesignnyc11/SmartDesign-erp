@@ -118625,13 +118625,20 @@ async function gaFree(fromIso, toIso) {
     ).busy || []
   );
 }
+// A time for Google Calendar. The app's times are the firm's local time with no offset ("2026-09-04T10:00:00"), and
+// Google refuses a dateTime that has neither an offset nor a timeZone. Every hold and booking was sent that way; the
+// holds swallowed the refusal, so nothing said it (the chief of staff's read of the calendar event, 12-17).
+function gaWhen(s) {
+  const v = String(s || "");
+  return /(Z|[+-]\d\d:?\d\d)$/.test(v) ? { dateTime: v } : { dateTime: 16 === v.length ? v + ":00" : v, timeZone: APP_TZ() };
+}
 async function gaHold(o) {
   const ev = {
       summary: o.title,
       description: o.note || "",
       transparency: "transparent",
-      start: { dateTime: o.start },
-      end: { dateTime: o.end },
+      start: gaWhen(o.start),
+      end: gaWhen(o.end),
     },
     r = await gcFetch("/calendar/v3/calendars/primary/events", {
       method: "POST",
@@ -118652,8 +118659,8 @@ async function gaBook(o) {
       summary: o.title,
       description: o.note || "",
       location: o.where || "",
-      start: { dateTime: o.start },
-      end: { dateTime: o.end },
+      start: gaWhen(o.start),
+      end: gaWhen(o.end),
       attendees: (o.who || []).map((e) => ({ email: e })),
     },
     r = await gcFetch(

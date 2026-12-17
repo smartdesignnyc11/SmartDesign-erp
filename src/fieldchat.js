@@ -611,13 +611,18 @@ function fcEvGuess(text) {
     from = "";
   const dm = s.match(/\b(\d{1,2})\/(\d{1,2})\b/),
     wd = W.findIndex((rx) => rx.test(s));
-  if (dm && +dm[1] >= 1 && +dm[1] <= 12 && +dm[2] >= 1 && +dm[2] <= 31) {
+  // A day said in words wins over a number with a slash. 3/4 and 1/2 are sizes on a site far more often than days
+  // ("need 3/4 pipe Friday"), and 12/2 is a wire: a fraction of an inch, or a number with an inch mark, a unit or a
+  // wire word after it, is never read as a date.
+  const frac = dm && ((+dm[1] < +dm[2] && [2, 4, 8, 16, 32, 64].includes(+dm[2])) || /^\s*("|”|''|in\b|inch|pulg|wire|romex|cable|mc\b|nm\b|bx\b|awg|gauge|cal\b)/.test(s.slice(dm.index + dm[0].length)));
+  if (/\b(today|tonight|hoy)\b/.test(s)) day = today();
+  else if (/\b(tomorrow|ma[nñ]ana)\b/.test(s)) day = iso(addDays(td, 1));
+  else if (wd >= 0) day = iso(addDays(td, (wd - td.getDay() + 7) % 7 || 7));
+  else if (dm && !frac && +dm[1] >= 1 && +dm[1] <= 12 && +dm[2] >= 1 && +dm[2] <= 31) {
     const y = String(today()).slice(0, 4),
       c = `${y}-${dm[1].padStart(2, "0")}-${dm[2].padStart(2, "0")}`;
     day = c >= today() ? c : `${+y + 1}${c.slice(4)}`;
-  } else if (/\b(today|tonight|hoy)\b/.test(s)) day = today();
-  else if (/\b(tomorrow|ma[nñ]ana)\b/.test(s)) day = iso(addDays(td, 1));
-  else if (wd >= 0) day = iso(addDays(td, (wd - td.getDay() + 7) % 7 || 7));
+  }
   const tm = s.match(/\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?=[\s.,;!?])/) || s.match(/\b(?:at|a las|a la)\s+(\d{1,2})(?::(\d{2}))?\b/);
   if (tm) {
     let h = +tm[1];
@@ -735,10 +740,13 @@ function fcEventSave() {
       });
   } else ev.gcal = out.length ? "not-connected" : ""; // the firm's people are told in the app either way
   fcSheetClose();
-  const line = fcPost(T, `${names.map((n) => "@" + n).join(" ")}${names.length ? " " : ""}${es ? "Evento de calendario" : "Calendar event"}: ${title}. ${when}${where ? ". " + where : ""}`);
+  // A client's conversation gets no line from this tap: what reaches a client is written and sent by a person. The
+  // event is saved, the firm's people invited see it on their Home, and the toast says nothing was posted.
+  const quiet = "client" === T.kind;
+  const line = quiet ? null : fcPost(T, `${names.map((n) => "@" + n).join(" ")}${names.length ? " " : ""}${es ? "Evento de calendario" : "Calendar event"}: ${title}. ${when}${where ? ". " + where : ""}`);
   line && (line.eventId = ev.id);
   save(), render(), fcScrollEnd();
-  const told = names.length ? `. ${names.join(", ")} told in this chat` : "",
+  const told = quiet ? ". Nothing was posted in the client's chat" : names.length ? `. ${names.join(", ")} told in this chat` : "",
     outSay = out.length ? (google ? `. Invitation sent to ${out.join(", ")}` : `. ${out.join(", ")} is not invited yet: connect Google Calendar to send it`) : "";
   toast(`Event saved for ${fmt(day)} at ${fcEvClock(ev.start)}${told}${outSay}`, () => fcEventOpen(ev.id));
 }
@@ -776,9 +784,11 @@ function fcEventCancel(id) {
   const T = ev.chat && ev.chat.key ? msgThread(ev.chat.key, u) : null,
     names = (ev.attendees || []).filter((a) => a.uid).map((a) => msgFirst(a.name)),
     es = "es" === (u && u.lang);
-  T && fcT(u) && fcT(u).key === T.key && fcPost(T, `${names.map((n) => "@" + n).join(" ")}${names.length ? " " : ""}${es ? "Cancelado" : "Cancelled"}: ${ev.title}. ${fmtL(String(ev.start).slice(0, 10))}, ${fcEvClock(ev.start)}`);
+  // nothing is posted into a client's conversation by a calendar tap (fcEventSave)
+  const quiet = !!T && "client" === T.kind;
+  T && !quiet && fcT(u) && fcT(u).key === T.key && fcPost(T, `${names.map((n) => "@" + n).join(" ")}${names.length ? " " : ""}${es ? "Cancelado" : "Cancelled"}: ${ev.title}. ${fmtL(String(ev.start).slice(0, 10))}, ${fcEvClock(ev.start)}`);
   save(), render();
-  toast(`Cancelled ${ev.title}${names.length ? ". " + names.join(", ") + " told in this chat" : ""}`);
+  toast(`Cancelled ${ev.title}${names.length && !quiet ? ". " + names.join(", ") + " told in this chat" : ""}`, () => fcEventOpen(ev.id));
 }
 // the chip on a line that became an event (the root line renderer calls this; the field app only)
 function fcEventChip(m) {
