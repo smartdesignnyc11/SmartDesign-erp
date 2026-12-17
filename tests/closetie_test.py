@@ -77,6 +77,15 @@ LIB = r"""
     out.recAmex = reconcile('ac2', '2026-08-31', imp.id).ok;
     out.recJul = reconcile('ac1', '2026-07-31', 'imp_ac1_202607').ok;
     out.recAug = reconcile('ac1', '2026-08-31', 'imp_ac1_202608').ok;
+    // Tino's $8,000 card line (t13) is linked to PO-2026-047 from the start by the prepayment rule (src/p0money.js),
+    // so the PO is relieved before anyone accepts a match. Read committed once with the link taken off, to see
+    // what the link relieves, then put it back.
+    const t13 = tx('t13'), po3 = DB.pos.find(x => x.id === 'po3'), T3 = poTotal(po3);
+    out.tino = {poId: t13.poId, by: (t13.prepay || {}).by, paid: -t13.amt, sub: T3.sub, tax: T3.tax, total: T3.total};
+    const link = {poId: t13.poId, prepay: t13.prepay};
+    delete t13.poId; delete t13.prepay;
+    out.committedUnlinked = jobFin(p('p121')).committed;
+    t13.poId = link.poId; t13.prepay = link.prepay;
     out.committedBefore = jobFin(p('p121')).committed;
     const J0 = jobFin(p('p121')), I0 = companyPL(['2026-01-01', today()]);
     out.before = {pct: J0.pct, income: I0.income, net: I0.net};
@@ -89,11 +98,11 @@ LIB = r"""
     save();
     const J1 = jobFin(p('p121')), I1 = companyPL(['2026-01-01', today()]);
     out.after = {pct: J1.pct, raw: J1.pctRaw, held: J1.pctHeld, income: I1.income, net: I1.net};
-    // the PM reviews the cost to complete (keeping the estimate at completion): the basis moves. The review is
-    // then taken back so the rest of the day runs as the controller's did, with no review on the job.
+    // the PM reviews the cost to complete (keeping the estimate at completion): the day's anchor moves to the basis
+    // as reviewed. The review is then taken back so the rest of the day runs as the controller's did.
     const pj = p('p121'); pj.ctcReviewed = today(); pj.ctcBy = 'Alan'; pj.ctc = r2(J1.eac - J1.actual);
     const J2 = jobFin(pj), I2 = companyPL(['2026-01-01', today()]);
-    out.reviewed = {pct: J2.pct, held: !!J2.pctHeld, income: I2.income};
+    out.reviewed = {pct: J2.pct, held: !!J2.pctHeld, income: I2.income, anchor: ((DB.periods.pctAnchor || {}).p121 || {}).pct};
     delete pj.ctcReviewed; delete pj.ctcBy; delete pj.ctc; save();
     out.exceptions = exceptAugust('August line reviewed; the vendor record arrives next month');
     return out;
@@ -330,15 +339,27 @@ async def part_close(p, c):
     c.ok(r['short'] and r['amp'] and r['recAmex'] and r['recJul'] and r['recAug'], f"month-end setup {r}")
     # #3 PO relief: TINO $8,000 accepted against PO-2026-047 relieves the PO in committed.
     c.ok(r['tinoPO'] == 'po3', f"#3 TINO was not matched to PO-2026-047: {r['tinoPO']}")
-    c.ok(r['committedBefore'] == 46010 and r['committedAfter'] == 38010, f"#3 121 State committed {r['committedBefore']} -> {r['committedAfter']} (want 46,010 -> 38,010)")
+    # Re-based 2026-12-17. The figures were pinned as 46,010 -> 38,010 when accepting the match was what relieved the
+    # PO and the PO carried no tax. Two deliberate changes since: the prepayment rule links the $8,000 to the PO at the
+    # start, and the purchase-tax rule puts NY sales tax on the oak (materials on a capital-improvement job), so the PO
+    # is its subtotal plus tax and the tax the deposit did not cover stays committed. The checks now read the records:
+    # the link relieves exactly what was paid, the rest of the PO stays committed, and accepting does not relieve twice.
+    t3 = r['tino']
+    c.ok(t3['poId'] == 'po3' and t3['by'] == 'rule' and t3['paid'] == 8000, f"#3 TINO's $8,000 is not linked to PO-2026-047 by the prepayment rule at the start: {t3}")
+    c.ok(t3['tax'] > 0 and abs(t3['total'] - (t3['sub'] + t3['tax'])) < 0.005, f"#3 PO-2026-047 total is not its subtotal plus purchase tax: {t3}")
+    c.ok(abs(r['committedUnlinked'] - (38000 + t3['total'])) < 0.005 and abs(r['committedUnlinked'] - r['committedBefore'] - 8000) < 0.005, f"#3 the link should relieve exactly the $8,000 paid: unlinked {r['committedUnlinked']} linked {r['committedBefore']} (PO total {t3['total']})")
+    c.ok(abs(r['committedBefore'] - (38000 + t3['total'] - 8000)) < 0.005 and r['committedAfter'] == r['committedBefore'], f"#3 121 State committed {r['committedBefore']} -> {r['committedAfter']} (want 38,000 plus the PO's unpaid {round(t3['total'] - 8000, 2)}, and no second relief on accept)")
     # controller finding 3: a coding click does not print profit. The cost basis moved over 5 points in the day
     # with no cost-to-complete review, so revenue held at the day's anchor; the review released it.
-    o0, a1, rv = r['open'], r['after'], r['reviewed']
-    c.ok(a1['held'] and a1['raw'] - o0['pct'] > 0.05 and abs(a1['pct'] - a1['held']['at']) < 1e-9 and abs(a1['held']['at'] - o0['pct']) < 0.01, f"finding 3: basis {o0['pct']:.4f} -> raw {a1.get('raw')} should be held at the day's anchor: {a1['held']}")
-    c.ok(abs(a1['income'] - o0['income']) < 1000, f"finding 3: coding moved YTD income {o0['income']} -> {a1['income']} (the controller saw +$27,000)")
-    c.ok(not rv['held'] and abs(rv['pct'] - (a1.get('raw') or 0)) < 1e-9 and rv['income'] > a1['income'] + 5000, f"finding 3: the CTC review did not release the basis: {rv}")
+    # Re-based 2026-12-17: Tino's $8,000 is money paid ahead on a PO now, not progress, so the day's own codings move
+    # the basis under the 5-point step and are not held. The hold itself, on this same job, is checked in part_hold.
+    o0, a1 = r['open'], r['after']
+    c.ok(not a1['held'] and 0 < a1['pct'] - o0['pct'] <= 0.05, f"finding 3: the day's codings move the basis {o0['pct']:.4f} -> {a1['pct']:.4f}, under the 5-point step, and should not be held: {a1['held']}")
+    rv = r['reviewed']
+    c.ok(not rv['held'] and abs(rv['pct'] - a1['pct']) < 1e-9 and abs(rv['anchor'] - rv['pct']) < 1e-9, f"finding 3: the CTC review should leave the basis as reviewed and move the day's anchor to it: {rv}")
+    tino = t3
     r = await pg.evaluate("""() => { const J = jobFin(CT.p('p121')); const row = J.byCode.find(x => x.code === '09') || {}; return [J.committed, row.committed] }""")
-    c.ok(r[0] == 38010 and abs(r[1] or 0) < 10.01, f"#3 by-code committed for 09 still carries the relieved PO: {r}")
+    c.ok(abs(r[0] - (38000 + tino['total'] - 8000)) < 0.005 and abs((r[1] or 0) - (tino['total'] - 8000)) < 0.005, f"#3 by-code committed for 09 should carry only the part of the PO the $8,000 did not pay ({round(tino['total'] - 8000, 2)}): {r}")
 
     # #1 the close: wages post, then the WIP is planned; the tie-out passes; the frozen read ties to 2500.
     r = await pg.evaluate("""() => {
@@ -477,6 +498,47 @@ async def part_close(p, c):
     c.ok(not errs, f'close errors {errs[:3]}')
     await b.close()
 
+async def part_hold(p, c):
+    """Controller finding 3, on a job with money paid ahead: a coding click does not print profit.
+
+    121 State starts the day with Tino's $8,000 paid ahead on a PO, which the prepayment layer keeps out of progress.
+    Until 2026-12-17 that layer derived the percent after the hold had run, so the hold was lost on such a job and its
+    anchor was a percent no screen showed. One card line coded onto the job moves the basis over 5 points with no
+    cost-to-complete review: revenue holds at the percent the day opened on; the PM's review releases it."""
+    b, pg, errs = await page(p)
+    r = await pg.evaluate("""() => {
+      const pj = CT.p('p121'), ytd = () => companyPL(['2026-01-01', today()]).income;
+      const anchor = () => ((DB.periods || {}).pctAnchor || {}).p121 || {};
+      const J0 = jobFin(pj), I0 = ytd(), A0 = anchor();
+      const open = {pct: J0.pct, raw: J0.pctRaw, held: !!J0.pctHeld, prepaid: J0.prepaidNotProgress, income: I0, anchor: A0.pct, eac: J0.eac, earned: J0.earned, backlog: J0.backlog, contract: J0.contract, rebill: +J0.rebillBilled || 0};
+      // one card line, sized from the job's own estimate at completion to move the basis six points
+      const amt = r2(0.06 * J0.eac);
+      DB.txns.push({id: 't_hold', date: today(), acct: 'ac2', desc: 'BROOKLYN LUMBER FRAMING PACKAGE', amt: -amt, vendor: 'Brooklyn Lumber', cat: 'materials', projectId: 'p121', code: '03', status: 'categorized', actor: 'Alan'});
+      save();
+      const J1 = jobFin(pj), I1 = ytd();
+      const coded = {amt, pct: J1.pct, raw: J1.pctRaw, held: J1.pctHeld, income: I1, anchor: anchor().pct, earned: J1.earned, earnedContract: J1.earnedContract, backlog: J1.backlog, heldJobs: ctHeldJobs().map(x => x.p.id)};
+      // a second read the same day stays held at the same percent
+      const J1b = jobFin(pj);
+      coded.again = {pct: J1b.pct, held: !!J1b.pctHeld};
+      // a closed range is history, never held
+      const Jh = jobFin(pj, ['', '2026-08-31']);
+      coded.history = {held: !!Jh.pctHeld};
+      pj.ctcReviewed = today(); pj.ctcBy = 'Alan'; pj.ctc = r2(J1.eac - J1.actual);
+      const J2 = jobFin(pj), I2 = ytd();
+      const reviewed = {pct: J2.pct, held: !!J2.pctHeld, income: I2, anchor: anchor().pct};
+      return {open, coded, reviewed};
+    }""")
+    o, k, rv = r['open'], r['coded'], r['reviewed']
+    c.ok(o['prepaid'] == 8000 and not o['held'] and abs(o['anchor'] - o['pct']) < 1e-9, f"finding 3: the day's anchor should be the percent the job shows, with the $8,000 paid ahead left out of progress: {o}")
+    c.ok(k['held'] and k['raw'] - o['pct'] > 0.05 and abs(k['pct'] - o['pct']) < 1e-9 and abs(k['held']['at'] - o['pct']) < 1e-9 and abs(k['anchor'] - o['pct']) < 1e-9, f"finding 3: basis {o['pct']:.4f} -> raw {k.get('raw')} should be held at the day's anchor: pct {k['pct']} held {k['held']}")
+    c.ok(abs(k['income'] - o['income']) < 0.005, f"finding 3: coding moved YTD income {o['income']} -> {k['income']} (the controller saw +$27,000)")
+    c.ok(abs(k['earned'] - o['earned']) < 0.005 and abs(k['backlog'] - o['backlog']) < 0.005 and abs(k['earned'] - (k['earnedContract'] + o['rebill'])) < 0.005, f"finding 3: a held job's earned and backlog should stay as the day opened: earned {o['earned']} -> {k['earned']}, backlog {o['backlog']} -> {k['backlog']}")
+    c.ok(k['again']['held'] and abs(k['again']['pct'] - o['pct']) < 1e-9 and not k['history']['held'], f"finding 3: a second read stays held, a closed range is never held: {k['again']} {k['history']}")
+    c.ok('p121' in (k['heldJobs'] or []), f"finding 3: 121 State is not on the held-jobs list: {k['heldJobs']}")
+    c.ok(not rv['held'] and abs(rv['pct'] - k['raw']) < 1e-9 and abs(rv['anchor'] - rv['pct']) < 1e-9 and rv['income'] > k['income'] + 5000, f"finding 3: the CTC review did not release the basis: {rv}")
+    c.ok(not errs, f'finding 3 errors {errs[:3]}')
+    await b.close()
+
 async def part_tieblock(p, c):
     """#1 The blocking tie-out: when the posted WIP does not equal the schedule, the close refuses, reverses
     what it posted and locks nothing."""
@@ -518,7 +580,7 @@ async def part_orphan(p, c):
     await b.close()
 
 PARTS = [('feed', part_feed), ('outside', part_outside), ('budget', part_budget), ('void', part_void),
-         ('close', part_close), ('tieblock', part_tieblock), ('orphan', part_orphan)]
+         ('close', part_close), ('hold', part_hold), ('tieblock', part_tieblock), ('orphan', part_orphan)]
 
 async def main():
     only = sys.argv[sys.argv.index('-k') + 1] if '-k' in sys.argv else ''

@@ -278,6 +278,14 @@ async def sec_tamper(p, c):
     c.ok(rev and 'courtesy credit' in rev[-1]['memo'] and rev[-1]['by'], f"the reversal carries who and why: {rev[-1] if rev else None}")
     rp = [x for x in J if x['kind'] == 'posting' and x['status'] == 'posted']
     c.ok(rp and rp[-1]['amends'], f'the re-post links back to what it amends: {rp[-1] if rp else None}')
+    # Added 2026-12-17. A sent invoice keeps the posting it went out with, so a silent edit never re-books money; the
+    # amendment with a reason is the one change that does. The ledger must then say what the amended invoice says,
+    # and the amendment must not come back as a "changed after it was sent" finding. Before this the amended invoice
+    # read $100 less than its receivable in the ledger and the only reversal on it was the system's own.
+    L = await pg.evaluate("""x => { const c = DB.clients.find(k => k.id === x.cid), d = c.invoices.find(i => i.id === x.id);
+        const ar = DB.gl.journals.filter(j => j.key === 'inv:' + d.id).reduce((s, j) => s + (j.lines || []).filter(l => l.acct === '1100').reduce((a, l) => a + (+l.dr || 0) - (+l.cr || 0), 0), 0);
+        return {ar: Math.round(ar * 100) / 100, total: docTotal(d).total, drift: glInvoiceDrift(c, d), kept: Array.isArray(d.glLines)}; }""", inv)
+    c.ok(abs(L['ar'] - L['total']) < 0.005 and L['drift'] == 0 and L['kept'], f"after the amendment the ledger's receivable is the invoice's total, with no drift: {L}")
     H = await pg.evaluate("x => truthHistory('inv:' + x.id)", inv)
     c.ok(len(H) >= 3 and any('courtesy credit' in (h.get('why') or '') for h in H), f'truthHistory lists the chain ({len(H)} events)')
     # the History strip on the record
@@ -364,8 +372,18 @@ async def sec_match(p, c):
         c.ok(k in keys, f'the model carries {k}')
     # one number: PRED, bankUnmatched, the CATCH rows, by month. 16 (financial truth, 2026-10-24): the 8/15 check t5 is
     # proposed for AMP-311 (9/2) as possibly already paid and waits on a person's reason, so it stays a flag; the
-    # 2026-10-21 change to 15 hid an unconfirmed line
-    U = await pg.evaluate("() => ({ pred: PRED.unmatchedTxns.count(), bank: bankUnmatched().n, amt: bankUnmatched().amt, by: PRED.unmatchedTxns.byMonth(), catch: CATCH.find(x => x.name === 'unmatchedTxns').rows().length })")
+    # 2026-10-21 change to 15 hid an unconfirmed line.
+    # Re-based 2026-12-17: the day now opens at 15, because the prepayment rule (src/p0money.js) links Tino's $8,000
+    # card line to PO-2026-047 at the start, waiting on a person's confirmation. The 16 is still checked: the person
+    # says Not This Order, the line goes back to Banking uncoded, and all three read 16 before it is matched below.
+    UJS = "() => ({ pred: PRED.unmatchedTxns.count(), bank: bankUnmatched().n, amt: bankUnmatched().amt, by: PRED.unmatchedTxns.byMonth(), catch: CATCH.find(x => x.name === 'unmatchedTxns').rows().length })"
+    t13 = await pg.evaluate("() => { const t = DB.txns.find(x => x.id === 't13'); return {poId: t.poId, by: (t.prepay || {}).by, confirmed: (t.prepay || {}).confirmed, unmatched: txnUnmatched(t)}; }")
+    c.ok(t13['poId'] == 'po3' and t13['by'] == 'rule' and not t13['confirmed'] and not t13['unmatched'], f"the Tino line opens the day linked to PO-2026-047 by the prepayment rule, waiting on a person: {t13}")
+    U = await pg.evaluate(UJS)
+    c.ok(U['pred'] == U['bank'] == U['catch'] == 15, f"one number at the start: PRED {U['pred']} · bankUnmatched {U['bank']} · Caught for You {U['catch']}")
+    t13 = await pg.evaluate("() => { p0PrepayUnlink('t13'); const t = DB.txns.find(x => x.id === 't13'); return {poId: t.poId, prepay: t.prepay, no: !!t.prepayNo, unmatched: txnUnmatched(t), declined: (DB.audit || []).some(a => a.refId === 't13' && a.action === 'vendor-prepayment-declined')}; }")
+    c.ok(not t13['poId'] and not t13['prepay'] and t13['no'] and t13['unmatched'] and t13['declined'], f"Not This Order takes the link off, on the record, and the line waits in Banking: {t13}")
+    U = await pg.evaluate(UJS)
     c.ok(U['pred'] == U['bank'] == U['catch'] == 16, f"one number: PRED {U['pred']} · bankUnmatched {U['bank']} · Caught for You {U['catch']}")
     c.ok(sum(v['n'] for v in U['by'].values()) == U['pred'] and '2026-08' in U['by'] and '2026-09' in U['by'], f"by month adds up: {U['by']}")
     # a bank line matched to a PO line: the estimate line follows
@@ -376,12 +394,23 @@ async def sec_match(p, c):
     # Banking shows the count per month; Home catches it; Ask answers per month and in total
     await go(pg, 'bank')
     t = await text_of(pg, 'bank')
-    c.ok(re.search(r'Not Matched to a Line', t) and re.search(r'August[^\n]*\d', t) and re.search(r'September[^\n]*\d', t), 'Banking shows unmatched lines by month')
+    # Re-based 2026-12-17: the accounting pages (src/acctpages.js) state the count once, at the top of Banking, and
+    # hide the old "Not Matched to a Line" strip that repeated it. The front gives the total and the month that
+    # closes next with its lines and dollars; both must be the numbers PRED and bankUnmatched give.
+    B = await pg.evaluate("() => { const U = bankUnmatched(['2026-08-01', '2026-08-31']).rows.filter(t => !t.exception); return {n: bankUnmatched().n, aug: U.length, augAmt: Math.round(U.reduce((s, t) => s + Math.abs(t.amt), 0)), by: PRED.unmatchedTxns.byMonth()['2026-08'].n}; }")
+    mt = re.search(r'(\d+) lines? to match', t)
+    ma = re.search(r'August closes only when its (\d+) lines?, \$([\d,]+)', t)
+    c.ok(mt and int(mt.group(1)) == B['n'] == 15, f"Banking states the lines to match once, and it is the one number: {mt and mt.group(0)} vs {B['n']}")
+    c.ok(ma and int(ma.group(1)) == B['aug'] == B['by'] and int(ma.group(2).replace(',', '')) == B['augAmt'], f"Banking states the closing month's unmatched lines and dollars: {ma and ma.group(0)} vs {B}")
     await go(pg, 'home')
-    t = await pg.evaluate("() => { const h = document.querySelector('.view.on .td-catch'); return h ? h.innerText : ''; }")
-    if not t:
-        await pg.evaluate("() => { tdCatchAll = true; render(); }")
+    # Re-based 2026-12-17: on the approved Today (src/today2.js) Caught for You sits behind the quiet row, which
+    # says how many were caught; a tap opens it. The row's number and the open list's number must be one number.
+    quiet = await pg.evaluate("() => { const q = document.querySelector('.view.on [data-td2quiet]'); return q ? q.innerText : ''; }")
+    if not await pg.evaluate("() => !!document.querySelector('.view.on .td-catch')"):
+        await click_js(pg, '.view.on [data-td2quiet]')
     cnt = await pg.evaluate("() => { const e = document.querySelector('.view.on [data-tdcaught]'); return e ? +e.dataset.tdcaught : -1; }")
+    mq = re.search(r'(\d+) caught for you', quiet)
+    c.ok(mq and int(mq.group(1)) == cnt, f"Home's quiet row and the open Caught for You list give one number: {quiet!r} vs {cnt}")
     rows = await pg.evaluate("() => CATCH.find(x => x.name === 'unmatchedTxns').rows().map(r => r.what)")
     c.ok(cnt >= 15 and rows and all(r.startswith(('Not matched', 'Paid before approval')) for r in rows), f'Home Caught for You counts {cnt} and names the lines ({rows[:2]})')
     a = await ask(pg, 'how many bank lines are unmatched in August')
