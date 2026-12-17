@@ -321,7 +321,16 @@ function p0JobPrepaid(p, R) {
 if ("function" == typeof jobFin && "function" == typeof jobFinDerive) {
   const base = jobFin;
   jobFin = function (p, range) {
-    const J = base.apply(this, arguments);
+    // this layer derives the percent again, so the revenue-basis hold (ctHoldBasis, src/app.js) waits for it: it is
+    // kept off while the figures beneath are read, and applied once here on the percent the job ends with
+    const hold = "undefined" != typeof ctHoldOff && "function" == typeof ctHoldBasis;
+    let J;
+    hold && ctHoldOff++;
+    try {
+      J = base.apply(this, arguments);
+    } finally {
+      hold && ctHoldOff--;
+    }
     try {
       const pre = J && p ? p0JobPrepaid(p, range || ["", today()]) : 0;
       if (pre > 0.005 && "number" == typeof J.actual) {
@@ -333,6 +342,18 @@ if ("function" == typeof jobFin && "function" == typeof jobFinDerive) {
       J && (J.prepaidNotProgress = pre);
     } catch (e) {
       console.warn("p0 job prepaid", e);
+    }
+    if (hold) {
+      // a read made from inside another job read (a layer beneath comparing two ranges) still gets its own hold
+      const was = ctHoldOff;
+      ctHoldOff = 0;
+      try {
+        ctHoldBasis(J, p, range);
+      } catch (e) {
+        console.warn("revenue basis", e);
+      } finally {
+        ctHoldOff = was;
+      }
     }
     return J;
   };

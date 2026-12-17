@@ -191589,7 +191589,13 @@ if ("function" == typeof clDecHtml) {
 // The basis is anchored at its first live read each day; a move of more than 5 points in the day holds
 // revenue at the anchor until the PM reviews the cost to complete (ctcReview), which releases it.
 const CT_BASIS_STEP = 0.05;
+// The hold is the last word on a job's percent. A later layer that derives the percent again (src/p0money.js keeps
+// money paid ahead out of progress) raises ctHoldOff while it reads the figures beneath it and applies the hold itself,
+// once, on the percent it ends with. Before this the later layer derived the percent after the hold and the hold was
+// lost on any job with a prepayment, with its anchor taken from a percent the screens never showed.
+let ctHoldOff = 0;
 function ctHoldBasis(J, p, range) {
+  if (ctHoldOff) return;
   if (!J || !p || !J.contract || fin3Raw) return;
   const td = today();
   if (range && (range[0] || (range[1] && range[1] < td))) return;
@@ -191602,13 +191608,16 @@ function ctHoldBasis(J, p, range) {
     reviewed = String(p.ctcReviewed || "").slice(0, 10) === td;
   if (!a || a.on !== td || reviewed) return void (A[p.id] = { on: td, pct: raw });
   if (Math.abs(raw - a.pct) <= CT_BASIS_STEP) return;
+  // the figures that follow the percent, as jobFinDerive writes them: earned is the contract earned plus what was
+  // billed back to the client, and the backlog is the contract not yet earned
   (J.pctRaw = raw),
     (J.pct = a.pct),
-    (J.earned = r2(J.contract * J.pct)),
+    (J.earnedContract = r2(J.contract * J.pct)),
+    (J.earned = r2(J.earnedContract + (+J.rebillBilled || 0))),
     (J.overUnder = r2(J.billed - J.earned)),
     (J.over = Math.max(0, J.overUnder)),
     (J.under = Math.max(0, -J.overUnder)),
-    (J.backlog = r2(Math.max(0, J.contract - J.earned))),
+    (J.backlog = r2(Math.max(0, J.contract - J.earnedContract))),
     (J.backlogGP = r2((J.estGP || 0) * (1 - J.pct))),
     (J.pctHeld = {
       since: a.on,
