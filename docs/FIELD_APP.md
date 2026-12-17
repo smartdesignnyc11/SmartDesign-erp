@@ -254,6 +254,13 @@ Think past (mine, 12-16):
     - Actions: Verify or Not to Plan on work; Order on a material need; Open a sent list; Remind the person an answer is waiting on; Ask Alberto; Mark Reviewed. Holding any line gives the same options as a message (Create: RFI, RFQ, Change Order, Report, Punch List; task; follow-up).
   - The first-day walkthrough question was not clear to him; restated in plain words 12-17.
   - Page 14 (the foreman's tap questions, drawn earlier with Angel) now overlaps page 9. To fold when we reach it.
+- **Page 10, the foreman approves hours (shown to Alan 12-17).** "Okay let's move on." Redrawn to the settled rules before he saw it:
+  - It is Alberto's screen as foreman at 603 Bergen; Alberto and Angel are off the crew list. Crew: Diego, Luis, Marco, Satesh, Tyler.
+  - Two cards need the foreman: time off site with no reason (45 min held: Supply Run, Break or Not Work), and a man more than 20 minutes past closing, with his own answer shown (Confirm or Fix Time).
+  - Shown but needing no tap: a break that ran 7 minutes long, not paid; a 31-minute late arrival (the clock starts when he arrives, which is still my proposal).
+  - What the Hours Were For adds up to the crew total (39 h 09 min), from each person's end-of-day answer.
+  - Notes removed. Approve 3 covers the three with nothing open; the two cards wait.
+  - Open for him: where the foreman's own hours go (proposed: to the PM); whether the foreman can change what the hours were for (proposed: yes, by tapping a line).
 - **Page 9, fourth round (Alan 12-17).**
   - **"The ai response buttons should be smaller."** Quick-answer buttons are 32 px high with 13 px text, the size of the suggestions under a chat message. They show only under the question being asked.
   - **"The questions should not come all at the same time. It should be very natural and conversational."** One question at a time: the next one comes after the answer and picks up from it ("Nice work on the east wall. About how much of the north wall is done?"). Pages 9, 9a, 9b and 9e are redrawn as conversations.
