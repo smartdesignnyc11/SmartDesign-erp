@@ -73,6 +73,16 @@ async def tap(pg, sel, text=None):
     return True
 
 
+async def which_job(pg):
+    """with no usable reading a hand Clock In asks which job (Alan, 12-17, rule 8): he takes the job it offers"""
+    await pg.wait_for_timeout(300)
+    if 'Which Job Are You At?' in await mbm_text(pg):
+        await tap(pg, '#mbm #mbm-ok')
+        await pg.wait_for_timeout(300)
+        return True
+    return False
+
+
 async def clear_today(pg):
     await pg.evaluate("() => { const e = myEmp(); DB.time = DB.time.filter(t => !(t.empId === e.id && t.date === today())); save(); render(); }")
 
@@ -215,8 +225,9 @@ async def s_list(pg, c):
     await tap(pg, '#fcrew-body [data-fappr="te_auto2"]')
     await pg.evaluate("() => { const i = document.querySelector('#mbm [data-f=note]'); i && (i.value = 'Framing, he told me'); }")
     await tap(pg, '#mbm #mbm-ok')
-    st = await pg.evaluate("() => { const e = DB.time.find(t => t.id === 'te_auto2'); return [e.status, e.approvedBy, e.approveWhy || '']; }")
-    c.ok(st[0] == 'approved' and 'Angel' in st[1] and 'Framing' in st[2], f'list: the foreman approves it from the row, with his reason kept ({st})')
+    st = await pg.evaluate("() => { const e = DB.time.find(t => t.id === 'te_auto2'); return [e.status, (e.fmOk || {}).by || '', e.approveWhy || '']; }")
+    # Alan 12-17 rule 9: the foreman's approval is the first step; the day is sent on to the PM, who approves it finally
+    c.ok(st[0] == 'submitted' and 'Angel' in st[1] and 'Framing' in st[2], f'list: the foreman approves it from the row, with his reason kept, and it goes on to the PM ({st})')
 
 
 async def s_overlap(pg, c):
@@ -318,7 +329,9 @@ async def s_overlap(pg, c):
     c.ok(st[1] == 'void' and not r['weekPick'] and not r['hoursPick'] and r['approve'] == [base['id']], f"overlap: picked, the other is voided and the kept punch offers Approve again ({st}, {r['approve']})")
     await tap(pg, f"#fcrew-body [data-fappr=\"{base['id']}\"]")
     st = await pg.evaluate(ST, [base['id'], auto])
-    c.ok(st == ['approved', 'void'], f'overlap: and Approve goes through ({st})')
+    fm = await pg.evaluate("id => !!(DB.time.find(t => t.id === id) || {}).fmOk", base['id'])
+    # Alan 12-17 rule 9: the foreman's Approve is the first step (fmOk), the PM's is final
+    c.ok(st == ['submitted', 'void'] and fm, f'overlap: and Approve goes through, on to the PM ({st}, foreman approved {fm})')
 
 
 async def s_handoff(pg, c):
@@ -432,8 +445,10 @@ async def s_today(pg, c):
     c.ok(await pg.evaluate("() => DB.time.length") == n0, 'today: Not Now punches nothing')
     await tap(pg, '#clock-in')
     await tap(pg, '#mbm #mbm-ok')
+    asked = await which_job(pg)
     await pg.wait_for_timeout(500)
     r = await pg.evaluate("n0 => { const e = myEmp(), nw = DB.time.find(t => t.empId === e.id && !t.out); return { n: DB.time.length - n0, of: nw ? nw.overlapOf || '' : 'none', toast: (document.getElementById('toast') || {}).innerText || '' }; }", n0)
+    c.ok(asked, 'today: with no reading, Clock In asks which job before it punches (Alan, 12-17)')
     # the seeded day ends at 4:48 PM: before then a second shift overlaps it and says so; after it, it is clean
     want = day['id'] if day and day['ahead'] else ''
     c.ok(r['n'] == 1 and r['of'] == want and (not want or 'not counted twice' in r['toast']), f"today: Start Another Shift punches once, marked as overlapping only while the sent day has not ended ({r}, want overlap of {want!r})")
@@ -450,6 +465,7 @@ async def s_today(pg, c):
     await sign_in(pg, 'u_alex'); await go(pg, 'time')
     await pg.evaluate("() => { window.getGeo = async () => null; const e = myEmp(); DB.time = DB.time.filter(t => !(t.empId === e.id && t.date === today())); save(); render(); }")
     await tap(pg, '#clock-in')
+    await which_job(pg)
     await pg.wait_for_timeout(500)
     r = await pg.evaluate("() => { const e = myEmp(), L = DB.time.filter(t => t.empId === e.id && t.date === today()); return { n: L.length, open: L.filter(t => !t.out).length, of: L.map(t => t.overlapOf || '').join(''), ov: tkTimeOverlaps(e.id).length, modal: !!document.getElementById('mbm'), toast: (document.getElementById('toast') || {}).innerText || '' }; }")
     await shot(pg, 'today_first_clockin')
@@ -457,6 +473,7 @@ async def s_today(pg, c):
     await pg.evaluate("() => { const e = myEmp(), t = DB.time.find(x => x.empId === e.id && !x.out), td = today(); t.in = td + 'T07:30:00'; t.out = td + 'T07:31:00'; t.status = 'open'; save(); render(); }")
     n0 = await pg.evaluate("() => DB.time.length")
     await tap(pg, '#clock-in')
+    await which_job(pg)
     await pg.wait_for_timeout(500)
     r = await pg.evaluate("n0 => ({ n: DB.time.length - n0, modal: !!document.getElementById('mbm') })", n0)
     c.ok(r['n'] == 1 and not r['modal'], f'today: back from a break, Clock In just clocks in ({r})')

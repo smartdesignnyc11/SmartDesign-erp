@@ -386,6 +386,11 @@ async def piece_clock(pg, ctx):
     except Exception:
         try: await tap_text(pg, 'Clock Out', wait=2500)
         except Exception as ex: return await fail(pg, 'crew member clocks out by tap', f'no Clock Out on the Clock screen: {str(ex)[:80]}')
+    # 12-17: Clock Out asks Lunch, Break or Done for the Day; he is done
+    ask = await modal_text(pg)
+    if await visible(pg, '#mbm [data-tko="done"]'):
+        step('Clock Out asks Lunch, Break or Done for the Day', all(w in ask for w in ('Lunch', 'Break', 'Done for the Day')), ask.split('\n')[0][:80])
+        await tap(pg, '#mbm [data-tko="done"]', 1200)
     m = await modal_text(pg)
     tt = await toasts(pg)
     if 'Which of today' in m:
@@ -402,7 +407,14 @@ async def piece_clock(pg, ctx):
     st = await pg.evaluate(f"() => (DB.time.find(t => t.id === '{eid}') || {{}}).status")
     step('hours not yet approved stay out of the job\'s labor cost', abs(lab1 - lab0) < 0.01 or st == 'approved',
          f'121 State labor cost {lab0} -> {lab1} while the entry is "{st}": unapproved hours already count in job cost (jobFin counts every entry not rejected)')
-    # the foreman approves
+    # no lunch was punched: the app asks him first, on his own Clock page, and never deducts on its own
+    await tab(pg, 'time')
+    said = ''
+    if await visible(pg, '[data-tklsa="yes"]'):
+        said = await text(pg, '[data-tklself]')
+        await tap(pg, '[data-tklsa="yes"]', 900)
+    step('with no lunch punched he is asked "Did you take lunch today?" and answers Yes', 'Did you take lunch' in said, said[:90] or 'no lunch question on his Clock page')
+    # the foreman approves: he confirms the lunch first, then approves; a first step, sent on to the PM
     await sign_in(pg, 'u_angel')
     found = ''
     for v in ('fcrew', 'ftoday'):
@@ -412,13 +424,31 @@ async def piece_clock(pg, ctx):
     approved = False
     if found:
         try:
+            if await visible(pg, f'[data-tklunch="took"][data-tkid="{eid}"]'):
+                await tap(pg, f'[data-tklunch="took"][data-tkid="{eid}"]', 900)
+            lq = await pg.evaluate(f"() => {{ const t = DB.time.find(x => x.id === '{eid}'); return t ? {{ q: t.lunchQ || null, h: hoursOf(t) }} : null; }}")
+            step('the foreman confirms the lunch: Took Lunch, 30 min not paid, with his name', bool(lq and lq['q'] and lq['q'].get('ok') == 'took' and lq['q'].get('by') == 'Angel'), f"{lq}")
             await tap(pg, f'[data-fappr="{eid}"]', 900)
             if await visible(pg, '#mbm-ok'): await tap(pg, '#mbm-ok', 900)
-            st = await pg.evaluate(f"() => (DB.time.find(t => t.id === '{eid}') || {{}}).status")
-            approved = st == 'approved'
-            step('the foreman approves the day', approved, f'Crew > Approve on Alberto\'s 9/4; entry status {st}; {(await toasts(pg))[:100]}')
+            r = await pg.evaluate(f"() => {{ const t = DB.time.find(x => x.id === '{eid}') || {{}}; return {{ st: t.status, fm: (t.fmOk || {{}}).by || '' }}; }}")
+            step('the foreman approves the day (a first step: sent on to the PM)', r['fm'] == 'Angel' and r['st'] == 'submitted', f'Crew > Approve on Alberto\'s 9/4; {r}; {(await toasts(pg))[:100]}')
         except Exception as ex:
-            await fail(pg, 'the foreman approves the day', f'no Approve for this entry on his Crew page: {str(ex)[:100]}')
+            await fail(pg, 'the foreman approves the day (a first step: sent on to the PM)', f'no Approve for this entry on his Crew page: {str(ex)[:100]}')
+    # the PM approves on his Today (the phone's Approvals open there), and sees what the foreman did
+    await sign_in(pg, 'u_alan')
+    try:
+        await tab(pg, 'home')
+        card = f'.view.on .td-card[data-kind="time"][data-id="{eid}"]'
+        # Today shows the first rows; the Approvals chip lists every one waiting on him
+        if not await visible(pg, card) and await visible(pg, '[data-tdytabbtn="appr"]'): await tap(pg, '[data-tdytabbtn="appr"]', 900)
+        row = await text(pg, card) if await visible(pg, card) else ''
+        await tap(pg, card + ' [data-tdverb]', 1200)
+        if await visible(pg, '#mbm-ok'): await tap(pg, '#mbm-ok', 900)
+        st = await pg.evaluate(f"() => (DB.time.find(t => t.id === '{eid}') || {{}}).status")
+        approved = st == 'approved'
+        step('the PM approves it on his Today, where the row says the foreman approved it', approved and 'Approved by Angel' in row, f'entry status {st}; row "{row[:100]}"')
+    except Exception as ex:
+        await fail(pg, 'the PM approves it on his Today, where the row says the foreman approved it', f'{type(ex).__name__}: {str(ex)[:120]}')
     # payroll: the controller builds the run from approved time
     await sign_in(pg, 'u_controller')
     inrun = None
@@ -440,9 +470,11 @@ async def piece_clock(pg, ctx):
     lab2 = await pg.evaluate("() => jobFin(DB.projects.find(p => p.id === 'p121')).laborCost")
     st = await pg.evaluate(f"() => (DB.time.find(t => t.id === '{eid}') || {{}}).status")
     step('the approved hours are in the job\'s labor cost', st == 'approved' and lab2 > lab0, f'entry {st}; 121 State labor cost {lab0} -> {lab2}')
-    rules = await pg.evaluate("() => ({lunch: siteHours(DB.projects.find(p => p.id === 'p121')).lunch, stillH: typeof TKG_STILL_H !== 'undefined' ? TKG_STILL_H : null, otWeek: typeof OT_WEEK_H !== 'undefined' ? OT_WEEK_H : null, otRate: typeof OT_RATE !== 'undefined' ? OT_RATE : null, away: TKG_AWAY_MIN, radius: (DB.projects.find(p => p.id === 'p121').project.geo || {}).radius})")
-    step('the coded rules match the plan (75 ft line, 3 min hold, week Monday to Sunday)', rules['radius'] <= 23 and rules['away'] <= 3,
-         f"coded: site radius {rules['radius']} m, away {rules['away']} min before clock-out, lunch {rules['lunch']} min, still-working ask at {rules['stillH']} h, overtime past {rules['otWeek']} h a week at x{rules['otRate']}")
+    # 12-17: the line is the lot (geo.lot, 15 m by default) plus 75 ft (22.86 m); 3 minutes past it clocks out
+    rules = await pg.evaluate("() => { const p = DB.projects.find(p => p.id === 'p121'), g = p.project.geo || {}; return {lunch: siteHours(p).lunch, stillH: typeof TKG_STILL_H !== 'undefined' ? TKG_STILL_H : null, otWeek: typeof OT_WEEK_H !== 'undefined' ? OT_WEEK_H : null, otRate: typeof OT_RATE !== 'undefined' ? OT_RATE : null, away: TKG_AWAY_MIN, lot: +g.lot > 0 ? +g.lot : 15, line: typeof tkgLineM === 'function' ? tkgLineM(p) : null}; }")
+    want = round(rules['lot'] + 22.86, 2)
+    step('the coded rules match the plan (lot plus 75 ft line, 3 min hold, week Monday to Sunday)', rules['line'] is not None and abs(rules['line'] - want) < 0.01 and rules['away'] <= 3,
+         f"coded: lot {rules['lot']} m, line {rules['line']} m (plan {want} m), away {rules['away']} min before clock-out, lunch {rules['lunch']} min (asked, never deducted), still-working ask at {rules['stillH']} h, overtime past {rules['otWeek']} h a week at x{rules['otRate']}")
 
 
 # ------------------------------------------------------------------------------------------------- 4. Spanish
@@ -651,6 +683,7 @@ async def piece_offline(pg, ctx):
     await tab(pg, 'ftoday')
     try:
         await tap(pg, '[data-fclock="out"]', 2500)
+        if await visible(pg, '#mbm [data-tko="done"]'): await tap(pg, '#mbm [data-tko="done"]', 1200)
         for _ in range(3):
             if await visible(pg, '#mbm-ok'): await tap(pg, '#mbm-ok', 1200)
     except Exception as e:

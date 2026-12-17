@@ -405,6 +405,9 @@ async def s_clock(pg, c):
       const m = document.getElementById('mbm'), asked = { text: m ? m.innerText : '', n: DB.time.filter(t => t.empId === e.id).length };
       const ok = m && m.querySelector('#mbm-ok'); ok && ok.click();
       await new Promise(r => setTimeout(r, 400));
+      // Alan 12-17 rule 8: with no reading a hand clock-in asks which job; he takes the one offered
+      const wj = document.getElementById('mbm'); wj && /Which Job Are You At/.test(wj.innerText) && wj.querySelector('#mbm-ok').click();
+      await new Promise(r => setTimeout(r, 400));
       const nw = DB.time.find(t => t.empId === e.id && !t.out);
       return { before: n0, asked, after: DB.time.filter(t => t.empId === e.id).length, of: nw ? nw.overlapOf || '' : '', toast: (document.getElementById('toast') || {}).innerText || '' }; }""")
     c.ok('already sent for approval' in r['asked']['text'] and 'Start Another Shift' in r['asked']['text'] and r['asked']['n'] == r['before'], f"clock: Clock In on a day already sent says so first and punches nothing ({r['asked']})")
@@ -456,14 +459,14 @@ async def s_autoclock(pg, c):
     await tap(pg, '#toast a, #toast button', 'Undo')
     c.ok(await pg.evaluate(count) == 0, 'autoclock: Undo takes the punch back')
     r = await pg.evaluate(f"() => tkGeoTick({site}, {at('07:02')})")
-    # leaving: 10 minutes away is nothing, 15 clocks out at the time they left
+    # leaving (Alan 12-17 rule 2): 2 minutes past the line is nothing, 3 clocks out at the time they left
     # readings on site while he works: an automatic punch ends at the last one (the crew expert, 11-15)
     await pg.evaluate(f"() => tkGeoTick({site}, {at('11:25')})")
     r1 = await pg.evaluate(f"() => tkGeoTick({far}, {at('11:30')})")
-    r2 = await pg.evaluate(f"() => tkGeoTick({far}, {at('11:40')})")
-    r3 = await pg.evaluate(f"() => tkGeoTick({far}, {at('11:46')})")
+    r2 = await pg.evaluate(f"() => tkGeoTick({far}, {at('11:32')})")
+    r3 = await pg.evaluate(f"() => tkGeoTick({far}, {at('11:33')})")
     out = await pg.evaluate("id => { const e = DB.time.find(t => t.id === id); return e ? e.out : ''; }", r.get('id'))
-    c.ok(r2['did'] == 'none' and r3['did'] == 'out' and out.endswith('T11:30:00'), f'autoclock: away 15 minutes clocks out at the time they left ({r2}, {r3}, out {out})')
+    c.ok(r2['did'] == 'none' and r3['did'] == 'out' and out.endswith('T11:30:00'), f'autoclock: away 3 minutes past the line clocks out at the time they left (2 minutes does not) ({r2}, {r3}, out {out})')
     await tap(pg, '#toast a, #toast button', 'Undo')
     out = await pg.evaluate("id => DB.time.find(t => t.id === id).out", r.get('id'))
     c.ok(out == '', f'autoclock: Undo puts them back on the clock ({out!r})')

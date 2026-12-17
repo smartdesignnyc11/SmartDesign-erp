@@ -7,8 +7,10 @@ The walk, on a phone (390x844, touch) for the field and at the desk for the offi
 of records:
   1. Alberto (crew) clocks in at 121 State and clocks out: his day is submitted, the job's posted labor does not move,
      and the hours show as not approved.
-  2. Angel (foreman) sees the job's hours not approved on Crew, hours with no money, and approves Alberto's day: the
-     posted labor rises by exactly his hours times his loaded rate.
+  2. Angel (foreman) sees the job's hours not approved on Crew, hours with no money, answers the lunch question and
+     approves Alberto's day: a first step (Alan, 12-17 rule 9), so the posted labor does not move and the hours stay
+     not approved, now "with the PM". The PM approves it: the posted labor rises by exactly his hours times his loaded
+     rate.
   3. The owner rejects Alex's submitted day on Time: it is in neither figure.
   4. The posted figure and the not-approved figure are the same on the job's Budget, Reports > Project, the monthly
      Pack's labor table, the PM's Crew Hours vs Plan, and two Ask answers (labor on the job, labor cost on the job).
@@ -97,6 +99,8 @@ async def main():
         await tab(pg, 'time')
         try:
             await tap(pg, '#clock-out', 2500)
+            # Alan 12-17: Clock Out asks Lunch, Break or Done for the Day
+            if await visible(pg, '#mbm [data-tko="done"]'): await tap(pg, '#mbm [data-tko="done"]', 1200)
             if 'Which of today' in await modal_text(pg): await tap(pg, '#mbm-ok', 1200)
         except Exception as e:
             step('Alberto clocks out', False, f'{type(e).__name__}: {str(e)[:120]}')
@@ -121,12 +125,36 @@ async def main():
         w = await pg.evaluate("() => { const e = document.querySelector('[data-labwait=\"p121\"]'); return e ? e.innerText : ''; }")
         step('the foreman\'s Crew shows the job\'s hours not approved, the same figure as the job', w == J1['field'], f'"{w}" vs "{J1["field"]}"')
         step('the foreman sees hours and no dollar amount', bool(w) and '$' not in w, w)
+        # no lunch punched on his 8 h day: the foreman answers first (the review of 12-18): Worked Through, and why, so
+        # the hours stand as clocked and the arithmetic below is his whole day
+        if await visible(pg, f'[data-tklunch="through"][data-tkid="{E["id"]}"]'):
+            await tap(pg, f'[data-tklunch="through"][data-tkid="{E["id"]}"]', 900)
+            await pg.locator('#mbm [data-f="why"]').first.fill('He set the beams through lunch, I was there')
+            await tap(pg, '#mbm-ok', 900)
         ok = False
         if await visible(pg, f'[data-fappr="{E["id"]}"]'):
             await tap(pg, f'[data-fappr="{E["id"]}"]', 900)
             if await visible(pg, '#mbm-ok'): await tap(pg, '#mbm-ok', 900)
+            r = await pg.evaluate(f"() => {{ const t = DB.time.find(t => t.id === '{E['id']}') || {{}}; return {{ st: t.status, fm: (t.fmOk || {{}}).by || '' }}; }}")
+            ok = r['st'] == 'submitted' and r['fm'] == 'Angel'
+        step('the foreman approves Alberto\'s day on Crew: a first step, on to the PM (Alan 12-17 rule 9)', ok, '')
+        Jf = await pg.evaluate(JOB)
+        step('the foreman\'s approval leaves the posted labor unchanged', abs(Jf['lab'] - J1['lab']) < 0.005 and abs(Jf['h'] - J1['h']) < 0.005, f"labor {J1['lab']} -> {Jf['lab']}")
+        step('the foreman\'s approval leaves the hours in not approved', abs(Jf['nh'] - J1['nh']) < 0.005, f"{J1['nh']} -> {Jf['nh']}")
+        wh = await pg.evaluate("() => { const e = document.querySelector('[data-labwhere=\"p121\"]'); const w = document.querySelector('[data-labwait=\"p121\"]'); return [e ? e.innerText : '', w ? w.innerText : '', !!(w && w.closest('.hd'))]; }")
+        step('the job\'s row on Crew keeps the one figure and says where the hours wait: with the PM', wh[1] == Jf['field'] and 'with the PM' in wh[0] and not wh[2], str(wh))
+        # the PM approves it on his Today (the phone's Approvals open there)
+        await sign_in(pg, 'u_alan')
+        await tab(pg, 'home')
+        card = f'.view.on .td-card[data-kind="time"][data-id="{E["id"]}"]'
+        if not await visible(pg, card) and await visible(pg, '[data-tdytabbtn="appr"]'): await tap(pg, '[data-tdytabbtn="appr"]', 900)
+        ok = False
+        if await visible(pg, card + ' [data-tdverb]'):
+            await tap(pg, card + ' [data-tdverb]', 1200)
+            if await visible(pg, '#mbm-ok'): await tap(pg, '#mbm-ok', 900)
             ok = await pg.evaluate(f"() => (DB.time.find(t => t.id === '{E['id']}') || {{}}).status") == 'approved'
-        step('the foreman approves Alberto\'s day on Crew', ok, '')
+        step('the PM approves Alberto\'s day on his Today', ok, '')
+        await sign_in(pg, 'u_angel')
         J2 = await pg.evaluate(JOB)
         step('approval raises the posted labor by exactly his hours times his loaded rate', abs(J2['lab'] - J1['lab'] - want_nl) < 0.015,
              f"labor {J1['lab']} -> {J2['lab']} (+{round(J2['lab'] - J1['lab'], 2)}); {E['h']} h x {round(E['rate'], 4)} x true-up {E['tu']} = {want_nl}")
