@@ -563,6 +563,13 @@ function jpNextHtml(p) {
       : '<p class="jp-empty">Nothing due on this job this week.</p>'
   }${jpMay("tasks") ? `<div class="jp-pf"><button type="button" class="jp-link jp-tap" data-jpgo="tasks">Tasks on This Job</button></div>` : ""}</section>`;
 }
+// 12-17 (J1): what was noted on the deal before it was won (the walk-through), on the job it became. Read from the
+// job's own log (src "deal", written when the job opens: dealTieNewJob). No card when the sale left no notes.
+function jpSaleHtml(p) {
+  const N = ((p && p.log) || []).filter((l) => l && "deal" === l.src && l.msg);
+  if (!N.length) return "";
+  return `<section class="jp-card0" id="jp-sale"><div class="jp-ph"><h3>Notes from the Sale</h3><span>${N.length} note${1 === N.length ? "" : "s"}</span></div>${N.map((n) => `<p class="jp-salenote" data-nocase>${esc(n.msg)}${n.by || n.at ? `<span class="small muted"> · ${esc([n.by, n.at ? fmt(n.at) : ""].filter(Boolean).join(", "))}</span>` : ""}</p>`).join("")}</section>`;
+}
 function jpReadyHtml(p) {
   const R = jpReady(p.id);
   return `<section class="jp-ready" id="jp-rtb"><b>Ready to Bill on This Job</b><span>${
@@ -615,9 +622,9 @@ function jpOverview() {
   phone || jpSub || (jpPanel = jpPanel || "risk");
   if (phone && jpSub) host.innerHTML = `<h2 class="jp-vh">Overview</h2>${jpPanelHtml(jpSub, p)}`;
   else if (phone)
-    host.innerHTML = `<h2 class="jp-vh">Overview</h2><div class="jp-tiles">${jpTiles(p)}</div>${jpForecastHtml(p)}${jpNextHtml(p)}${jpReadyHtml(p)}${jpUpdateHtml(p)}${jpSectionsHtml(p)}${jpMoreLinks(["proj"])}`;
+    host.innerHTML = `<h2 class="jp-vh">Overview</h2><div class="jp-tiles">${jpTiles(p)}</div>${jpForecastHtml(p)}${jpNextHtml(p)}${jpSaleHtml(p)}${jpReadyHtml(p)}${jpUpdateHtml(p)}${jpSectionsHtml(p)}${jpMoreLinks(["proj"])}`;
   else
-    host.innerHTML = `<h2 class="jp-vh">Overview</h2><div class="jp-tiles">${jpTiles(p)}</div><div class="jp-two"><div class="jp-main">${jpPanelHtml(jpPanel, p)}</div><aside class="jp-aside">${jpForecastHtml(p)}${jpNextHtml(p)}${jpReadyHtml(p)}${jpUpdateHtml(p)}${jpMoreLinks(["proj", "sboard"])}</aside></div>`;
+    host.innerHTML = `<h2 class="jp-vh">Overview</h2><div class="jp-tiles">${jpTiles(p)}</div><div class="jp-two"><div class="jp-main">${jpPanelHtml(jpPanel, p)}</div><aside class="jp-aside">${jpForecastHtml(p)}${jpNextHtml(p)}${jpSaleHtml(p)}${jpReadyHtml(p)}${jpUpdateHtml(p)}${jpMoreLinks(["proj", "sboard"])}</aside></div>`;
   // the job's pinned sheets (Alan, 2026-10-19: they live on the job's page) sit beside Next Up, drawn here: the old
   // layout they were put into is not drawn on a job's page any more
   !jpSub &&

@@ -9556,6 +9556,22 @@ function estTieNewJob(p) {
     return (c.activity = c.activity || []).push({ t: nowStamp(), by: (S && S.project && S.project.userName) || "", text: note }), !0;
   });
 }
+// 12-17, the ten-journey walk (J1): what the owner noted on the deal (the walk-through) stayed on the deal when it
+// was won, so whoever opened the new job found none of it. The client's won deal (the one at this address when there
+// are several) goes on the job it became: the link both ways, and each of its notes in the job's log, marked as from
+// the sale (src "deal"). The job's Overview shows them (jpSaleHtml). The same class as estTieNewJob above.
+function dealTieNewJob(p) {
+  const key = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(),
+    W = (DB.leads || []).filter((l) => l && "won" === l.stage && l.clientId && l.clientId === p.clientId && !l.wonJobId),
+    at = W.filter((l) => key(l.addr) && (key(p.project.addr).includes(key(l.addr)) || key(p.project.name).includes(key(l.addr)))),
+    l = 1 === at.length ? at[0] : 1 === W.length ? W[0] : null;
+  if (!l) return null;
+  (l.wonJobId = p.id), (p.project.fromDealId = l.id), (p.log = p.log || []);
+  (l.notes_ || [])
+    .filter((n) => n && n.body && !/^Converted to an opportunity/.test(n.body))
+    .forEach((n) => p.log.push({ t: nowStamp(), ts: appNowIso(), msg: n.body, by: n.by || "", src: "deal", dealId: l.id, noteId: n.id || "", at: n.at || "" }));
+  return l;
+}
 // The estimate's Project select: the client's jobs, a blank while none is chosen (so what shows is what is saved),
 // and New Project, which opens the job in place and puts the estimate on it.
 var estNewJobFor = null;
@@ -21536,6 +21552,7 @@ function newProjectDialog(forClientId) {
           }));
       }
       DB.projects.push(p);
+      dealTieNewJob(p);
       // the estimate that asked for this job (its Project select's New Project) goes on it and is shown again; any
       // other estimate of the client's with no job yet, at this address, goes on it too (estTieNewJob)
       const ask = estNewJobFor;

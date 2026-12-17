@@ -2545,6 +2545,7 @@ tr.rx-detail td.rx-dcell{background:var(--paper-2);padding:8px 12px 10px 14px;bo
 .ov-pg-n{font-size:12.5px;color:var(--ink-2)}
 .ov-pg-s{font-size:12.5px;color:var(--ink-3);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .ov-pg svg{flex:none;width:16px;height:16px;fill:none;stroke:var(--ink-3);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.jp-salenote{margin:8px 0 0;font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}
 .ov-flags{display:flex;flex-direction:column;gap:8px;margin:0 0 14px}
 .ov-flag{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:var(--warn-2);border:1px solid var(--rule);border-radius:12px;box-shadow:inset 4px 0 0 var(--warn);font-size:13.5px}
 .ov-flag>span{flex:1;min-width:200px}
