@@ -1253,6 +1253,13 @@ def draft_po_mail(p, number):
         p.expect(False, f'{number}\'s vendor email is on file, so its mail is addressed', 'To is empty: "' + (p.scr.toast or 'no email on file') + '"')
         if vend: p.do_ctls([('type', to, f'{vend.title()} <{VENDOR_MAIL[vend]}>')])
     p.tap('Save to Mailbox Drafts', exact=True)
+    # Re-based 12-17: the sheet slides shut (0.16 s, longer on a loaded machine) and its button turns back to a plain
+    # "Save" as it goes. Read in that moment, the walk took a closing sheet for one still open: it failed "saves on the
+    # first tap", looked for a button that was gone and stopped J6 here, while the records show the draft saved by that
+    # one tap (PO-2026-049's emailDraft, 9/4 13:41, on the 12-17 run). A person watches the sheet close: it gets up to
+    # 4 seconds (the walk's own limit for a tap to land), then the same check judges it as before.
+    t0 = time.time()
+    while p.look().sheet and 'email to vendor' in norm(p.scr.sheet_title) and time.time() - t0 < 4: time.sleep(0.5)
     if p.look().sheet and 'email to vendor' in norm(p.scr.sheet_title):   # the tap after typing was lost (as on the estimate's Save)
         p.expect(False, 'Save to Mailbox Drafts saves on the first tap after typing the To', 'the sheet stayed open')
         p.tap('Save to Mailbox Drafts', exact=True)
