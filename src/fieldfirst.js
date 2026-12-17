@@ -7,8 +7,8 @@
 
    1. The first-day walkthrough. The first time a person opens the field app it covers the frame, one page at a time:
       language (only where Spanish is open to that person: a field role, and the Spanish reviewed or already theirs,
-      the rule the menu's Language row keeps, faEsOpen), look, the clock (field roles only; Allow Location asks the
-      browser on that tap and nowhere else), what the assistant does, its name, then the feature pages (chats, the plus
+      the rule the menu's Language row keeps, faEsOpen), look, the clock (field roles only; Allow Location opens the
+      location notice, and only I Agree turns the automatic clock on and asks the browser), what the assistant does, its name, then the feature pages (chats, the plus
       button, plans and documents, To Do and hours, and for a foreman running the job), notifications last (Allow
       Notifications asks the browser on that tap only). Back goes a page back; Skip Tour is on the feature pages only
       and goes to notifications. The page reached is kept on the person, so closing the browser resumes there; once
@@ -289,9 +289,9 @@ function ffAgain() {
 // a choice's Open: during the walkthrough, the page it was made on; after it, where it is changed (Settings, Language)
 function ffOpenSetting(kind) {
   const u = faMe(),
-    page = { look: "look", name: "name", lang: "lang" }[kind];
+    page = { look: "look", name: "name", lang: "lang", clock: "clock" }[kind];
   if (u && ffNeeds(u) && page && ffPagesFor(u).includes(page)) return ffGo(page);
-  faGoOwn("lang" === kind ? "language" : "name" === kind ? "asstname" : "settings");
+  faGoOwn("lang" === kind ? "language" : "name" === kind ? "asstname" : "clock" === kind ? "clock" : "settings");
 }
 
 // ---- the pages drawn ---------------------------------------------------------------------------------------------------------
@@ -506,7 +506,13 @@ document.addEventListener("click", (e) => {
     e.preventDefault();
     const k = ffPage(faMe());
     if ("clock" === k) {
-      // the browser is asked here, on the person's tap, and nowhere else in the walkthrough
+      // "Your clock runs itself" is true only for a person who read the location notice and agreed, so Allow Location
+      // opens that notice (tkGeoNotice, the one the Clock page uses). I Agree turns the automatic clock on and asks the
+      // browser, on that tap; Not Now asks nothing and leaves the clock manual. Either way the walkthrough moves on.
+      const me = faMe();
+      if ("function" == typeof tkGeoNotice && "function" == typeof tkgAcked && me && !tkgAcked(me))
+        return void tkGeoNotice({ laterNotify: !0, open: () => ffOpenSetting("clock"), after: () => ffStep(1) });
+      // already agreed (the walkthrough seen again): the browser is asked here, on the person's tap
       try {
         "function" == typeof getGeo ? getGeo().catch(() => {}) : navigator.geolocation && navigator.geolocation.getCurrentPosition(() => {}, () => {});
       } catch (x) {}

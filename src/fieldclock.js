@@ -74,38 +74,53 @@ const TKG_NOTICE = [
   "SmartDesign uses this for your hours, payroll and job costs only.",
   "When lunch or a break runs out, when the site closes, and after 8 hours 15 minutes, the app asks you. It never clocks you out or back in because of the time. If you do not answer after one reminder, your foreman is told.",
 ];
-function tkGeoNotice() {
+// o.after(agreed) is told once how the notice ended, so the first-day walkthrough moves on either way; o.laterNotify
+// leaves the notifications question to the caller's own page; o.open is where the toast's Open goes
+function tkGeoNotice(o) {
+  o = o || {};
   const u = tkgMe();
   if (!u.id) return null;
+  let told = !1;
+  const tell = (yes) => {
+    told || ((told = !0), "function" == typeof o.after && o.after(yes));
+  };
   const m = mbModal(
     "Automatic Clock-In by Location",
     `${TKG_NOTICE.map((p) => `<p>${esc(p)}</p>`).join("")}<p class="small muted">Saying no keeps the clock manual. You can change your mind on the Clock page.</p>`,
     {
       submit: "I Agree",
-      onSubmit: () => (tkGeoAgree(u), !0),
+      onSubmit: () => (tkGeoAgree(u, o), tell(!0), !0),
     },
   );
   const c = m && m.querySelector("#mbm-cancel");
   c && (c.textContent = "Not Now");
+  // Not Now, the close button and a tap outside all mean no: the clock stays manual
+  m &&
+    (c && c.addEventListener("click", () => tell(!1)),
+    m.querySelector(".mbm-x").addEventListener("click", () => tell(!1)),
+    m.addEventListener("click", (e) => {
+      e.target === m && tell(!1);
+    }));
   return m;
 }
-function tkGeoAgree(u) {
+function tkGeoAgree(u, o) {
+  o = o || {};
   u.geoAck = { at: appNowIso(), v: TKG_NOTICE_V, lang: u.lang || "en" };
   // the "are you still working" question reaches the phone as a notification while the app is open or in the
-  // background, when he allows it; asked here, with the agreement (tkStillNotify)
+  // background, when he allows it; asked here, with the agreement (tkStillNotify), unless the caller asks on its own page
   try {
-    "Notification" in window && "default" === Notification.permission && Notification.requestPermission().catch(() => {});
+    o.laterNotify || ("Notification" in window && "default" === Notification.permission && Notification.requestPermission().catch(() => {}));
   } catch (e) {}
   try {
     audit("consent", u.id, "auto-clock-by-location", "", `agreed to notice v${TKG_NOTICE_V}`, u.name || "");
   } catch (e) {}
   save();
   try {
-    "function" == typeof askNotify && askNotify();
+    o.laterNotify || ("function" == typeof askNotify && askNotify());
     startGeofence();
   } catch (e) {}
   render();
-  toast("Automatic clock-in is on: the app clocks you in at a job site", [{ label: "Open", run: () => setView(tkgHome()) }]);
+  toast("Automatic clock-in is on: the app clocks you in at a job site", [{ label: "Open", run: "function" == typeof o.open ? o.open : () => setView(tkgHome()) }]);
 }
 function tkGeoOff(u) {
   u.geoAck = Object.assign({}, u.geoAck || {}, { off: appNowIso() });

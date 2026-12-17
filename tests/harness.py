@@ -85,6 +85,13 @@ async def finish_first_day(pg):
             await pg.locator(sel).first.tap(timeout=3000)
         except Exception:
             pass  # a button the person cannot tap is not pressed some other way: the page stays, and the loop reports it
+        # Allow Location opens the location notice. The harness answers Not Now, so every suite starts with the clock
+        # manual, as before; field_first_walk.py is the suite that agrees.
+        try:
+            if at.startswith('clock') and await pg.locator('#mbm #mbm-cancel').count():
+                await pg.locator('#mbm #mbm-cancel').tap(timeout=3000)
+        except Exception:
+            pass
         try:
             await pg.wait_for_function("(was) => ((() => { const w = document.querySelector('#ff-first [data-ff-page]'); return w ? w.dataset.ffPage + '|' + (w.dataset.ffN || '') : ''; })()) !== was", arg=at, timeout=5000)
         except Exception:

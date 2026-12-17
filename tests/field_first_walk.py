@@ -143,6 +143,20 @@ ENGLISH = """(k) => { const P = FF_PAGES[k] || {}, u = faMe(); const L = [P.titl
   ffRowsOf(k, u).forEach((r) => L.push(r[1], r[2])); return L; }"""
 
 OFF_PAGE = {'on': False, 'page': '', 'n': 0, 'total': 0, 'text': '', 'aria': '', 'skip': False, 'back': False, 'next': '', 'prim': 0, 'small': [], 'gaps': [], 'sideways': 0, 'ground': ''}
+NOTICE = """() => { const m = document.getElementById('mbm'); const u = faMe() || {};
+  return { on: !!m, title: m ? (m.querySelector('h3') || {}).innerText || '' : '', text: m ? m.innerText : '',
+    ok: m ? ((m.querySelector('#mbm-ok') || {}).innerText || '').trim() : '', no: m ? ((m.querySelector('#mbm-cancel') || {}).innerText || '').trim() : '',
+    acked: !!(u.geoAck && u.geoAck.at && !u.geoAck.off), geo: window.__ffAsk ? window.__ffAsk.geo : -1, note: window.__ffAsk ? window.__ffAsk.note : -1,
+    wide: m ? Math.round(m.querySelector('.mbm-box').getBoundingClientRect().right) : 0,
+    eng: m ? ((m.querySelector('.mbm-bd') || m).innerText.match(/(When |the app|clocks you|your foreman|It never|job site)/g) || []) : [] }; }"""
+
+async def notice(pg):
+    try:
+        await pg.wait_for_selector('#mbm #mbm-ok', timeout=3000)
+    except Exception:
+        pass
+    return await pg.evaluate(NOTICE)
+
 async def page(pg):
     P = await pg.evaluate(PAGE)
     return P if P.get('on') else dict(OFF_PAGE)
@@ -193,6 +207,8 @@ async def walk_all(pg, who, look):
         step(rgb_hex(P['ground']) == LOOKS[look], f'{who}: page {P["page"]} is drawn in the {look} look ({rgb_hex(P["ground"])})')
         was = P['page']
         await tap(pg, '#ff-first [data-ff-next]')
+        if was == 'clock' and (await notice(pg))['on']:
+            await tap(pg, '#mbm #mbm-cancel')  # a person who has not agreed is asked again, and says Not Now again
         P = await wait_page(pg, None, was)
     return seen
 
@@ -278,15 +294,39 @@ async def walk(pg, errs):
         step(not left and P['next'] and P['next'] != 'Allow Location', f'{who}: the clock page reads in Spanish (English left {left}, button {P["next"]!r})')
         await page_rules(pg, who, P)
         await shot(pg, 'es_20b_clock')
+        # Allow Location opens the location notice: "Your clock runs itself" is true only after I Agree
         await tap(pg, '#ff-first [data-ff-next]')
+        N = await notice(pg)
+        step(N['on'] and N['ok'] == 'Estoy de Acuerdo' and N['no'] == 'Ahora No' and '75' in N['text'] and 'I Agree' not in N['text'],
+             f'{who}: Allow Location opens the location notice in Spanish, with the 75 feet rule ({N["title"]!r}, {N["ok"]!r}, {N["no"]!r})')
+        step(not N['eng'], f'{who}: every paragraph of the notice they agree to is in Spanish (English left: {N["eng"]})')
+        step(N['geo'] == 0 and not N['acked'] and N['wide'] <= 390, f'{who}: nothing is asked of the browser or turned on until they answer, and the notice fits the phone ({N["geo"]} asks, on {N["acked"]}, right edge {N["wide"]})')
+        await shot(pg, 'es_20b_notice')
+        await tap(pg, '#mbm #mbm-cancel')
         P = await wait_page(pg, 'asst')
-        asked1 = await pg.evaluate("() => window.__ffAsk ? window.__ffAsk.geo : -1")
-        step(asked1 >= 1 and P['page'] == 'asst', f'{who}: Allow Location asks the browser on that tap and moves on ({asked1} asks, page {P.get("page")})')
+        N = await pg.evaluate(NOTICE)
+        step(P['page'] == 'asst' and not N['on'] and not N['acked'] and N['geo'] == 0, f'{who}: Not Now moves on with the clock manual and the browser never asked (page {P.get("page")}, on {N["acked"]}, {N["geo"]} asks)')
         await tap(pg, '#ff-first [data-ff-back]')
         P = await wait_page(pg, 'clock')
         step(P['page'] == 'clock', f'{who}: Back goes a page back ({P.get("page")})')
         await tap(pg, '#ff-first [data-ff-next]')
+        N = await notice(pg)
+        step(N['on'], f'{who}: after Not Now, Allow Location asks again ({N["on"]})')
+        await tap(pg, '#mbm #mbm-ok')
         P = await wait_page(pg, 'asst')
+        N = await pg.evaluate(NOTICE)
+        t = await toast(pg)
+        watch = await pg.evaluate("() => typeof geoWatch !== 'undefined' && null != geoWatch")
+        step(P['page'] == 'asst' and N['acked'] and N['geo'] >= 1 and watch, f'{who}: I Agree turns the automatic clock on, asks the browser on that tap and moves on (page {P.get("page")}, on {N["acked"]}, {N["geo"]} asks, watching {watch})')
+        step(N['note'] == 0 and 'Abrir' in t, f'{who}: agreeing does not ask about notifications, which have their own page, and toasts with Open ({N["note"]} asks, {t!r})')
+        rec = await pg.evaluate("() => { const u = faMe(); return [(u.geoAck || {}).at || '', (u.geoAck || {}).lang || '', (DB.audit || []).some((a) => /auto-clock-by-location/.test(JSON.stringify(a)))]; }")
+        step(rec[0].startswith('2026-09-03') and rec[1] == 'es' and rec[2], f'{who}: the agreement is recorded on the app\'s day, in the language it was read in, in the audit trail ({rec})')
+        await tap(pg, '#ff-first [data-ff-back]')
+        P = await wait_page(pg, 'clock')
+        await tap(pg, '#ff-first [data-ff-next]')
+        P = await wait_page(pg, 'asst')
+        N = await pg.evaluate(NOTICE)
+        step(P['page'] == 'asst' and not N['on'], f'{who}: once agreed, Allow Location does not ask to agree again (page {P.get("page")}, notice {N["on"]})')
         E = await pg.evaluate(ENGLISH, 'asst')
         rows = await pg.evaluate("() => document.querySelectorAll('#ff-first .ff-row').length")
         left = [x for x in E if x in P['text']]
@@ -428,7 +468,15 @@ async def walk(pg, errs):
                 step('English' in P['text'] and P['next'] == 'Continue', f'{who}: his English is selected, the walkthrough reads in English ({P["next"]!r})')
             await shot(pg, names.get(P['page'], P['page']))
             was = P['page']
+            geo0 = await pg.evaluate("() => window.__ffAsk ? window.__ffAsk.geo : -1")
             await tap(pg, '#ff-first [data-ff-next]')
+            if was == 'clock':
+                N = await notice(pg)
+                step(N['on'] and N['ok'] == 'I Agree' and N['no'] == 'Not Now' and N['geo'] == geo0, f'{who}: Allow Location opens the location notice in English, the browser not yet asked ({N["ok"]!r}, {N["no"]!r}, {N["geo"] - geo0} asks)')
+                await shot(pg, '20b_notice')
+                await tap(pg, '#mbm .mbm-x')
+                N = await pg.evaluate(NOTICE)
+                step(not N['on'] and not N['acked'] and N['geo'] == geo0, f'{who}: closing the notice is a no: the clock stays manual and the browser is not asked (on {N["acked"]}, {N["geo"] - geo0} asks)')
             P = await wait_page(pg, None, was)
         step(seen == ['lang', 'look', 'clock', 'asst', 'name', 'chats', 'plus', 'plans', 'todo', 'job', 'notify'],
              f'{who}: the pages in order, with Running the Job before notifications ({seen})')
