@@ -1609,5 +1609,7 @@ esAdd({
   "No phases in these four weeks": "No hay fases en estas cuatro semanas",
   "Nothing on the schedule in the next two weeks": "Nada en el calendario en las próximas dos semanas",
   "That phase is no longer on the schedule": "Esa fase ya no está en el calendario",
+  "Running Late sent to {x} for {x}": "Aviso de atraso enviado a {x} por {x}",
+  "Report Done sent to {x} for {x}": "Aviso de terminado enviado a {x} por {x}",
   "Inspection {x}": "Inspección {x}",
 });

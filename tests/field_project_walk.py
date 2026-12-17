@@ -34,7 +34,7 @@ OFF_JS = """() => { const vis = (e) => !!e && e.getClientRects().length > 0;
   const ftoday = { view: (document.querySelector('.view.on') || {}).id, h3: [...document.querySelectorAll('.view.on h3')].filter(vis).map((h) => h.innerText.trim().split('\\n')[0]).filter(Boolean).slice(0, 20) };
   return { job, ftoday, fa: !!document.querySelector('#fa-top, #fa-page, #fa-bar, #fp-project') }; }"""
 # one task the PM gave the foreman on the job beforehand (down the chain: his at once), so Today has his own row
-SETUP = """() => { signIn('u_alan'); const m = crCreateTask({ for: 'p:p121', due: today(), title: 'Walk the third floor with the inspector', assignee: 'Angel', handoff: false }); save(); return !!m; }"""
+SETUP = """() => { signIn('u_alan'); const m = crCreateTask({ for: 'p:p121', due: today(), title: 'Walk the third floor with the inspector', assignee: 'Angel', handoff: false }); signIn('u_alberto'); const p = DB.projects.find((x) => x.id === 'p121'); const b = tkBlock(p, p.tasks.find((t) => t.id === 'frame'), 'Waiting on material', 'LVL for the header not here'); save(); return !!m && !!b; }"""
 
 results = []
 def step(ok, msg):
@@ -232,11 +232,26 @@ async def main():
         before = await pg.evaluate("() => JSON.stringify(DB.projects.find((p) => p.id === 'p121').tasks.find((t) => t.id === 'frame'))")
         await tap(pg, '#fa-page [data-fp-bar="frame"]')
         s = await screen(pg)
-        ph = await pg.evaluate("() => ({ dates: (document.querySelector('#fa-page [data-fp-dates]') || {}).innerText || '', n: +((document.querySelector('#fa-page [data-fp-phase-n]') || {}).innerText || -1), rows: document.querySelectorAll('#fa-page [data-fp-phase-tasks] [data-tkopen]').length, want: tkAll({ open: true }).filter((t) => t.projectId === 'p121' && (tdyRec(t) || {}).schedTaskId === 'frame').length, photos: document.querySelectorAll('#fa-page [data-fp-photo]').length, late: !!document.querySelector('#fa-page [data-fp-late]'), done: !!document.querySelector('#fa-page [data-fp-done]') })")
+        ph = await pg.evaluate("() => ({ dates: (document.querySelector('#fa-page [data-fp-dates]') || {}).innerText || '', n: +((document.querySelector('#fa-page [data-fp-phase-n]') || {}).innerText || -1), rows: document.querySelectorAll('#fa-page [data-fp-phase-tasks] [data-tkopen]').length, want: tkAll({ open: true }).filter((t) => t.projectId === 'p121' && tkLinks(tdyRec(t) || {}).some((l) => l.kind === 'sched' && l.id === 'frame')).length, photos: document.querySelectorAll('#fa-page [data-fp-photo]').length, late: !!document.querySelector('#fa-page [data-fp-late]'), done: !!document.querySelector('#fa-page [data-fp-done]') })")
         step(s['own'] == 'phase' and 'Framing' in s['top'] and ph['dates'] and ph['late'] and ph['done'], f'{who}: a bar opens its phase: dates, Running Late and Report Done ({s["top"][:50]!r}, {ph["dates"]!r})')
         step(ph['photos'] >= 1, f'{who}: the phase shows the photos taken on it ({ph["photos"]})')
         await rules(pg, who, 'the phase')
         await shot(pg, '6h_phase_foreman')
+        # a task blocked on the phase through tkBlock (rec.link kind sched) is on the phase's Tasks; count equals rows
+        BL = await pg.evaluate("() => ({ rows: [...document.querySelectorAll('#fa-page [data-fp-phase-tasks] [data-tkopen]')].map((r) => r.innerText.split('\\n')[0]), n: +((document.querySelector('#fa-page [data-fp-phase-n]') || {}).innerText || -1) })")
+        step(any(r.startswith('Blocked:') for r in BL['rows']) and BL['n'] == len(BL['rows']) and BL['n'] == ph['want'], f'{who}: a task blocked on the phase (tkBlock) shows on it; count equals rows ({BL})')
+        # nothing on any phase's task list carries money (the PM's Watch tasks included)
+        MW = await pg.evaluate("() => { const rx = /\\$\\s?\\d|\\b\\d[\\d,]*\\.\\d\\d\\b|\\bbudget\\b|\\bcontract value\\b/i, out = []; DB.projects.forEach((p) => (p.tasks || []).forEach((t) => fpPhaseTasks(p, t).forEach((x) => rx.test(x.title || '') && out.push(x.title)))); return out; }")
+        step(not MW, f'{who}: no task on any phase\'s list carries money words {MW or ""}')
+        await tap(pg, '#fa-page [data-fp-done]')
+        O = await pg.evaluate("() => [...document.querySelectorAll('#fp-sheet [data-fp-open-task]')].map((r) => r.innerText.split('\\n')[0])")
+        n0 = await pg.evaluate("() => DB.field.raises.length")
+        await tap(pg, '#fp-sheet [data-fp-send]')
+        n1 = await pg.evaluate("() => DB.field.raises.length")
+        still = await pg.evaluate("() => !!document.getElementById('fp-sheet')")
+        step(any(x.startswith('Blocked:') for x in O) and n1 == n0 and still, f'{who}: Report Done lists the blocked task and does not send without a note ({O}, {n0} to {n1}, sheet open {still})')
+        await pg.locator('#fp-sheet [data-fp-sheetx]').tap(position={'x': 40, 'y': 40})
+        await pg.wait_for_timeout(250)
         # Running Late
         await tap(pg, '#fa-page [data-fp-late]')
         sh = await pg.evaluate("() => (document.getElementById('fp-sheet') || {}).innerText || ''")
@@ -269,7 +284,7 @@ async def main():
         await fill(pg, '#fp-nt-title', 'Fire blocking at the top plate, north wall')
         await pick(pg, '#fp-nt-who', 'u_alberto')
         await tap(pg, '#fa-page [data-fp-create]')
-        rec = await pg.evaluate("() => { const a = DB.projects.find((p) => p.id === 'p121').actions.find((x) => /^Fire blocking/.test(x.title)); return a ? { sched: a.schedTaskId, assignee: a.assignee, handoff: !!a.handoff, by: a.assignedByUid || '' } : null; }")
+        rec = await pg.evaluate("() => { const a = DB.projects.find((p) => p.id === 'p121').actions.find((x) => /^Fire blocking/.test(x.title)); return a ? { sched: (tkLinks(a).find((l) => l.kind === 'sched') || {}).id || '', assignee: a.assignee, handoff: !!a.handoff, by: a.assignedByUid || '' } : null; }")
         step(rec and rec['sched'] == 'frame' and rec['assignee'] == 'Alberto' and not rec['handoff'] and rec['by'] == 'u_angel', f'{who}: the task is made through the one task creator, on the phase, Alberto\'s at once (down the chain) ({rec})')
         t = await toast_text(pg)
         step('Alberto' in t and 'Open' in t, f'{who}: the toast names who has it, with Open ({t[:90]!r})')
@@ -330,20 +345,36 @@ async def main():
         await shot(pg, '6_tasks_crew')
         await tap(pg, '#fa-page [data-fp-newtask]')
         s = await screen(pg)
-        NT = await pg.evaluate("() => ({ radios: document.querySelectorAll('#fa-page [data-fp-nt-sched]').length, sug: (document.querySelector('#fa-page [data-fp-nt-phase]') || {}).dataset?.fpNtPhase || '' })")
+        NT = await pg.evaluate("() => ({ radios: document.querySelectorAll('#fa-page [data-fp-nt-sched]').length })")
         step(s['own'] == 'newtask' and NT['radios'] == 0, f'{who}: New Task does not show the crew the schedule list ({NT})')
         await rules(pg, who, 'New Task')
         await shot(pg, '6i_newtask_crew')
         await fill(pg, '#fp-nt-title', 'Sweep the third floor landing')
         await tap(pg, '#fa-page [data-fp-create]')
-        rec = await pg.evaluate("() => { const a = DB.projects.find((p) => p.id === 'p121').actions.find((x) => /^Sweep the third floor landing/.test(x.title)); return a ? { sched: a.schedTaskId || '', assignee: a.assignee } : null; }")
+        rec = await pg.evaluate("() => { const a = DB.projects.find((p) => p.id === 'p121').actions.find((x) => /^Sweep the third floor landing/.test(x.title)); return a ? { sched: (tkLinks(a).find((l) => l.kind === 'sched') || {}).id || '', assignee: a.assignee } : null; }")
         step(rec and rec['sched'] == 'frame' and rec['assignee'] == 'Alberto', f'{who}: his task takes the suggested phase without him choosing ({rec})')
         t = await toast_text(pg)
         step('Open' in t, f'{who}: the toast has Open ({t[:80]!r})')
-        await tap(pg, '#fa-bar [data-fa-tab="todo"]') or await tap(pg, '#fa-top [data-fa-back]')
+        # the project page has no bar (as in a chat): Back to the Tasks tab, Back to Projects, then To Do on the bar
+        while (await screen(pg))['own'] in ('project', 'newtask', 'folder', 'phase'):
+            if not await tap(pg, '#fa-top [data-fa-back]'):
+                break
         await tap(pg, '#fa-bar [data-fa-tab="todo"]')
         td = await pg.evaluate("() => (document.getElementById('fa-todo') || {}).innerText || ''")
         step('Fire blocking' in td and 'Sweep the third floor landing' in td, f'{who}: both tasks are on his To Do ({td[:120]!r})')
+        # in Spanish: the tabs and Today's headings read in his language, and nothing scrolls sideways
+        await pg.evaluate("() => { DB.users.find((u) => u.id === 'u_alberto').lang = 'es'; save(); render(); }")
+        await pg.wait_for_timeout(300)
+        await tap(pg, '#fa-bar [data-fa-tab="projects"]')
+        await tap(pg, f'#fa-projects [data-fa-job="{PID}"]')
+        await pg.wait_for_timeout(400)
+        s = await screen(pg)
+        ES = await pg.evaluate("() => ({ tabs: [...document.querySelectorAll('#fa-page [data-fp-tab]')].map((b) => b.innerText.trim()), heads: [...document.querySelectorAll('#fa-page .fp-ch')].map((h) => h.innerText.split('\\n')[0].trim()) })")
+        want = ['Hoy', 'Documentos', 'Fotos', 'Personas', 'Tareas']
+        step(s['own'] == 'project' and ES['tabs'] == want and any(h.startswith('Hoy') for h in ES['heads']) and not any(h.startswith('Today') or h.startswith('Needs You') or h.startswith('On Site') for h in ES['heads']) and s['sideways'] <= 0,
+             f'{who}: in Spanish the project page\'s tabs and Today\'s headings read in Spanish, no sideways scroll ({ES}, {s["sideways"]}px)')
+        await shot(pg, '6e_today_crew_es')
+        await pg.evaluate("() => { DB.users.find((u) => u.id === 'u_alberto').lang = 'en'; save(); render(); }")
 
         # ---- 3. the PM
         who = 'PM'
@@ -357,13 +388,13 @@ async def main():
         await tap(pg, '#fa-page [data-fp-row="frame"]')
         rep = await pg.evaluate("() => [...document.querySelectorAll('#fa-page [data-fp-reported]')].map((r) => r.innerText).join(' | ')")
         step('Running Late' in rep and 'Report Done' in rep, f'{who}: the phase shows both reports to the PM ({rep[:120]!r})')
-        ph = await pg.evaluate("() => ({ n: +((document.querySelector('#fa-page [data-fp-phase-n]') || {}).innerText || -1), rows: [...document.querySelectorAll('#fa-page [data-fp-phase-tasks] [data-tkopen]')].map((r) => r.innerText.split('\\n')[0]), want: tkAll({ open: true }).filter((t) => t.projectId === 'p121' && (tdyRec(t) || {}).schedTaskId === 'frame').length })")
+        ph = await pg.evaluate("() => ({ n: +((document.querySelector('#fa-page [data-fp-phase-n]') || {}).innerText || -1), rows: [...document.querySelectorAll('#fa-page [data-fp-phase-tasks] [data-tkopen]')].map((r) => r.innerText.split('\\n')[0]), want: tkAll({ open: true }).filter((t) => t.projectId === 'p121' && tkLinks(tdyRec(t) || {}).some((l) => l.kind === 'sched' && l.id === 'frame')).length })")
         step(ph['want'] >= 2 and ph['n'] == ph['want'] and len(ph['rows']) == ph['n'], f'{who}: the phase\'s Tasks reads the one task list by its phase; count equals rows ({ph})')
         await tap(pg, '#fa-page [data-fp-addtask]')
         await fill(pg, '#fp-nt-title', 'Check the header nailing before the inspector')
         await pick(pg, '#fp-nt-who', 'u_angel')
         await tap(pg, '#fa-page [data-fp-create]')
-        rec = await pg.evaluate("() => { const a = DB.projects.find((p) => p.id === 'p121').actions.find((x) => /^Check the header nailing/.test(x.title)); return a ? { sched: a.schedTaskId, assignee: a.assignee, handoff: !!a.handoff } : null; }")
+        rec = await pg.evaluate("() => { const a = DB.projects.find((p) => p.id === 'p121').actions.find((x) => /^Check the header nailing/.test(x.title)); return a ? { sched: (tkLinks(a).find((l) => l.kind === 'sched') || {}).id || '', assignee: a.assignee, handoff: !!a.handoff } : null; }")
         step(rec and rec['sched'] == 'frame' and rec['assignee'] == 'Angel' and not rec['handoff'], f'{who}: the PM\'s task on the phase is the foreman\'s at once ({rec})')
         await shot(pg, '6h_phase_pm')
         # upward: the foreman to the PM is an offer, not his at once (tkGivesAtOnce)
@@ -382,7 +413,7 @@ async def main():
         await pg.wait_for_timeout(400)
         txt = await pg.evaluate("() => (document.querySelector('.view.on') || {}).innerText || ''")
         fa = await pg.evaluate("() => document.body.classList.contains('fa-on')")
-        step(not fa and 'Fire blocking at the top plate' in txt, f'{who}: with the switch off, the task made on the phase is on the platform\'s Tasks page')
+        step(not fa and 'Fire blocking at the top plate' in txt, f'crew: with the switch off, the task made on the phase is on the platform\'s Tasks page')
         step(not errs, f'no page errors during the walk {errs[:3] or ""}'.strip())
         await b.close()
     bad = [m for ok, m in results if not ok]

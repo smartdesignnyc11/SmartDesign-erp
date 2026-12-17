@@ -27,8 +27,9 @@
      Tasks: the person's own on this job (tkMineOpen), offers waiting on them, what they gave others, and for those who
      see the schedule everyone else's. New Task (and Add Task on a phase) makes the task through the one creator
      (crCreateTask): to whom follows tkGivesAtOnce (down the chain at once, else the hand-off offer); the task carries
-     its phase in one new field, schedTaskId (a schedule line's id in p.tasks, as photos, requests, raises and issues
-     name it with their taskId; on a task record taskId would read as the task's own id). The phase whose dates hold the
+     its phase on the link a task already has to a schedule line, rec.link = { kind: "sched", id } (the one tkBlock
+     writes, src/taskfield.js; read with rec.links[] through tkLinks, src/meeting.js), so a task blocked on a phase and
+     a task made on it are the same list. The phase whose dates hold the
      due date is Suggested and chosen; crew take it without seeing the list. Putting a task on a phase never moves the
      schedule's dates.
 
@@ -153,10 +154,17 @@ function fpWhoOn(p, t) {
   fpPhaseTasks(p, t).forEach((x) => add(tkFirst(x.owner || x.assignee || "")));
   return out.filter(Boolean);
 }
-// the one task list, read for a phase: open tasks on the job whose record names this phase
+// the schedule lines a task is linked to: rec.link and rec.links[] of kind "sched" (tkBlock and New Task write them),
+// and the older kind "task" an action used for a schedule line (actionDue reads it that way)
+function fpSchedIds(x) {
+  const r = tdyRec(x) || {},
+    L = "function" == typeof tkLinks ? tkLinks(r) : [r.link].concat(r.links || []);
+  return L.filter((l) => l && ("sched" === l.kind || "task" === l.kind) && l.id).map((l) => l.id);
+}
+// the one task list, read for a phase: open tasks on the job linked to this phase
 function fpPhaseTasks(p, t) {
   try {
-    return tkAll({ open: !0 }).filter((x) => x.projectId === p.id && !x.approval && "sched" !== x.kind && (tdyRec(x) || {}).schedTaskId === t.id);
+    return tkAll({ open: !0 }).filter((x) => x.projectId === p.id && !x.approval && "sched" !== x.kind && fpSchedIds(x).includes(t.id));
   } catch (e) {
     return [];
   }
@@ -216,12 +224,14 @@ function fpEvents(p, day, running) {
     .forEach((s) => out.push({ k: "sub", tag: "Sub", title: s.vendor, sub: [s.trade, { noshow: "No-show", unconfirmed: "Not confirmed", confirmed: "Confirmed", onsite: "On site" }[s.status] || ""].filter(Boolean).join(" · "), bad: "noshow" === s.status, taskId: fpLine(p, s.taskId) && fpIsBuild(fpLine(p, s.taskId)) ? s.taskId : "" }));
   return out;
 }
-// who is clocked in on the job today: their names (other people's hours are not the field's to see)
+// who is clocked in on the job now: today's time rows clocked in by now and not clocked out by now (on the app's
+// clock), by name (other people's hours are not the field's to see)
 function fpOnSite(p) {
   const td = today(),
+    now = appNowIso(),
     E = DB.employees || [],
     names = [];
-  (DB.time || []).filter((t) => t.date === td && t.projectId === p.id).forEach((t) => {
+  (DB.time || []).filter((t) => t.date === td && t.projectId === p.id && (!t.in || t.in <= now) && (!t.out || t.out > now)).forEach((t) => {
     const e = E.find((x) => x.id === t.empId);
     e && e.name && !names.includes(e.name) && names.push(e.name);
   });
@@ -440,7 +450,7 @@ function fpOfferHtml(t) {
   return `<div class="tkr-row fa-offer" data-tkopen="${k}" role="button" tabindex="0"><div class="tkr-mid"><b data-nocase>${fpE(t.title || "")}</b><span class="tkr-m"><span>Offered by</span> <span data-nocase>${fpE(tkFirst(H.by || H.from || "someone"))}</span></span></div><div class="fa-offer-acts"><button type="button" class="btn" data-tkoffacc="${k}">Accept</button><button type="button" class="btn" data-tkoffdec="${k}">Decline</button></div></div>`;
 }
 function fpTaskPhaseName(p, t) {
-  const id = (tdyRec(t) || {}).schedTaskId,
+  const id = fpSchedIds(t)[0],
     l = id && fpLine(p, id);
   return l ? fpName(l) : "";
 }
@@ -650,7 +660,15 @@ function fpReport() {
   if ("late" === kind && !note) return toast("Say what is holding it up"), void (tx && tx.focus());
   if (open.length && !note) return toast("Say what happens to the open tasks"), void (tx && tx.focus());
   (!S || S.id !== p.id) && setCurrent(p.id);
-  const r = fSend({ type: kind, projectId: p.id, taskId: t.id, to: "pm", title: `${"late" === kind ? "Running late" : "Done"}: ${t.name}`, note: note, openTasks: open.map((x) => x.key) });
+  // fSend toasts "Sent to <PM>"; this report says more (what, which phase) and opens the phase, so it is the one toast
+  const tw = toast;
+  let r = null;
+  toast = () => {};
+  try {
+    r = fSend({ type: kind, projectId: p.id, taskId: t.id, to: "pm", title: `${"late" === kind ? "Running late" : "Done"}: ${t.name}`, note: note, openTasks: open.map((x) => x.key) });
+  } finally {
+    toast = tw;
+  }
   try {
     audit("schedule", t.id, "late" === kind ? "reported running late" : "reported done", "", r ? r.id : "", `${t.name}: ${note}`);
   } catch (e) {}
@@ -775,7 +793,7 @@ function fpNtCreate() {
   other && !offered && ((made.rec.assignedBy = u.name || ""), (made.rec.assignedByUid = u.id || ""));
   const line = sched && fpLine(p, sched);
   if (line) {
-    made.rec.schedTaskId = line.id;
+    "function" == typeof tkAddLink ? tkAddLink(made.rec, { kind: "sched", id: line.id }) : (made.rec.link = { kind: "sched", id: line.id });
     try {
       audit("task", made.rec.id, "on the schedule", "", line.id, `${title} on ${line.name}`);
     } catch (e) {}
