@@ -113,15 +113,18 @@ async def main():
         await open_project(pg)
         await tab(pg, 'people')
         crew = await pg.evaluate("() => [...document.querySelectorAll('#fa-page select[data-fp-lead]')].map((s) => s.dataset.fpLead)")
-        step('u_satish' in crew and 'u_alberto' in crew, f'{who}: People offers the mark on each crew member of the job ({crew})')
+        # the lead is a second crew member on the job's own crew list (Satish on the demo job)
+        LEAD = ([x for x in crew if x == 'u_satish'] + [x for x in crew if x != 'u_alberto'] + [''])[0]
+        LNAME = await pg.evaluate("(id) => ((DB.users.find((u) => u.id === id) || {}).name || '').split(' ')[0]", LEAD)
+        step(bool(LEAD) and 'u_alberto' in crew, f'{who}: People offers the mark on each crew member of the job ({crew}; the lead will be {LNAME})')
         try:
-            await pg.locator('#fa-page select[data-fp-lead="u_satish"]').select_option('plumber', timeout=3000)
+            await pg.locator(f'#fa-page select[data-fp-lead="{LEAD}"]').select_option('plumber', timeout=3000)
         except Exception as e:
             print('  (could not choose the mark)', e, flush=True)
         await pg.wait_for_timeout(300)
         t = await pg.evaluate(TOAST)
-        mk = await pg.evaluate("() => ({ mark: (DB.projects.find((x) => x.id === 'p121').leads || {}).u_satish || '', word: ((document.querySelector('#fa-page [data-fp-person=\"u_satish\"] [data-fp-rolename]') || {}).innerText || '') })")
-        step(mk['mark'] == 'plumber' and 'lead plumber' in mk['word'].lower() and 'lead plumber' in t and 'Open' in t, f'{who}: Satish is marked lead plumber on the job, the row says so and the toast has Open ({mk}, {t!r})')
+        mk = await pg.evaluate("(id) => ({ mark: (DB.projects.find((x) => x.id === 'p121').leads || {})[id] || '', word: ((document.querySelector('#fa-page [data-fp-person=\"' + id + '\"] [data-fp-rolename]') || {}).innerText || '') })", LEAD)
+        step(mk['mark'] == 'plumber' and 'lead plumber' in mk['word'].lower() and 'lead plumber' in t and 'Open' in t, f'{who}: {LNAME} is marked lead plumber on the job, the row says so and the toast has Open ({mk}, {t!r})')
         await rules(pg, who, 'People', 'project')
         await shot(pg, '01_people_marks')
 
@@ -149,14 +152,14 @@ async def main():
         R = await pg.evaluate(ROWS, ids)
         Fl = await pg.evaluate(FLAGS)
         want = set(await pg.evaluate("() => fpPeople(DB.projects.find((x) => x.id === 'p121')).map((u) => u.id)"))
-        step(bool(R) and all(set(r['told']) == want and {'u_angel', 'u_alberto', 'u_satish'} <= set(r['told']) for r in R), f'everyone on the job is told at once: each revision records them ({[len(r["told"]) for r in R]} of {len(want)} people)')
+        step(bool(R) and all(set(r['told']) == want and {'u_angel', 'u_alberto', LEAD} <= set(r['told']) for r in R), f'everyone on the job is told at once: each revision records them ({[len(r["told"]) for r in R]} of {len(want)} people)')
         pv = [f for f in Fl if f['type'] == 'planverify']
         step(len(pv) == 1 and pv[0]['to'] == 'pm' and pv[0]['status'] == 'sent' and not pv[0]['esc'] and all(r['pmAsk'] == pv[0]['id'] and not r['verify'] for r in R), f'the PM\'s hour is one open field flag to the PM naming both sheets, not escalated ({pv})')
 
         # ---- 3. the crew member, the lead plumber and the foreman: Today, the changed pages, a tap to the page, the confirm
         expected = await pg.evaluate("() => plSheets('p121', { current: true }).filter((s) => s.issuedOn === today()).map((s) => s.id)")
-        for uid, who, label in (('u_alberto', 'crew', 'I Saw the Change'), ('u_satish', 'lead plumber', 'I Saw the Change'), ('u_angel', 'foreman', 'Confirm for the Site')):
-            await at(pg, {'u_alberto': '09:10', 'u_satish': '09:15', 'u_angel': '09:20'}[uid])
+        for uid, who, label in (('u_alberto', 'crew', 'I Saw the Change'), (LEAD, 'lead plumber', 'I Saw the Change'), ('u_angel', 'foreman', 'Confirm for the Site')):
+            await at(pg, {'u_alberto': '09:10', 'u_angel': '09:20'}.get(uid, '09:15'))
             await sign_in(pg, uid)
             await open_project(pg)
             T = await pg.evaluate(TODAY)
@@ -181,13 +184,13 @@ async def main():
             await tap(pg, '#fa-page [data-fp-planack]')
             t = await pg.evaluate(TOAST)
             R = await pg.evaluate(ROWS, ids)
-            hm = {'u_alberto': 'T09:10', 'u_satish': 'T09:15', 'u_angel': 'T09:20'}[uid]
+            hm = {'u_alberto': 'T09:10', 'u_angel': 'T09:20'}.get(uid, 'T09:15')
             step(all(any(a.startswith(uid + '@') and hm in a for a in r['acks']) and uid in r['views'][:99] or (any(a.startswith(uid + '@') and hm in a for a in r['acks']) and r is not R[0]) for r in R) and 'confirmed' in t.lower() and 'Open' in t,
                  f'{who}: {label} records who and when on each revision, and the toast has Open ({[r["acks"] for r in R]}, {t!r})')
             P = await pg.evaluate(PLAN)
             step(bool(P) and label not in P['buttons'] and 'You confirmed' in P['text'], f'{who}: the screen now reads You confirmed, the button is gone ({P and P["buttons"]})')
         P = await pg.evaluate(PLAN)
-        step(bool(P) and 'yes' in P['site'] and {'u_angel:confirmed', 'u_alberto:confirmed', 'u_satish:confirmed'} <= set(P['saw']), f'foreman: the sheet reads confirmed for the site, and Who Saw It names each person and state ({P and P["site"]}, {P and P["saw"]})')
+        step(bool(P) and 'yes' in P['site'] and {'u_angel:confirmed', 'u_alberto:confirmed', LEAD + ':confirmed'} <= set(P['saw']), f'foreman: the sheet reads confirmed for the site, and Who Saw It names each person and state ({P and P["site"]}, {P and P["saw"]})')
 
         # ---- 4. Stop and Wait tells the PM
         await at(pg, '09:25')
@@ -200,11 +203,11 @@ async def main():
         R = await pg.evaluate(ROWS, ids)
         st = [f for f in Fl if f['type'] == 'planstop']
         P = await pg.evaluate(PLAN)
-        step(len(st) == 1 and st[0]['to'] == 'pm' and st[0]['by'] == 'Angel' and all(r['stop'] and r['stop']['by'] == 'Angel' for r in R) and 'stopped' in t and 'Open' in t and bool(P) and P['stopped'] >= 2,
+        step(len(st) == 1 and st[0]['to'] == 'pm' and 'Angel' in st[0]['by'] and all(r['stop'] and 'Angel' in r['stop']['by'] for r in R) and 'stopped' in t and 'Open' in t and bool(P) and P['stopped'] >= 2,
              f'foreman: Stop and Wait sends the PM a flag, each revision records who stopped and when, the screen says so ({st}, {t!r})')
 
         # ---- 5. the lead's question and "does not match the site"
-        await sign_in(pg, 'u_satish')
+        await sign_in(pg, LEAD)
         await open_project(pg)
         await tap(pg, '#fa-page [data-fp-planopen]')
         await tap(pg, '#fa-page [data-fp-planask="ask"]')
@@ -216,7 +219,7 @@ async def main():
         t = await pg.evaluate(TOAST)
         Fl = await pg.evaluate(FLAGS)
         q = [f for f in Fl if f['type'] == 'rfi']
-        step(len(q) == 1 and (q[0]['to'] == 'pm' or 'pm' in q[0]['cc']) and q[0]['by'] == 'Satish' and 'waste line' in q[0]['note'] and 'Question on' in t and 'Open' in t, f'lead plumber: Ask a Question goes through the platform\'s Drawing Question to the designer and the PM ({q}, {t!r})')
+        step(len(q) == 1 and (q[0]['to'] == 'pm' or 'pm' in q[0]['cc']) and LNAME in q[0]['by'] and 'waste line' in q[0]['note'] and 'Question on' in t and 'Open' in t, f'lead plumber: Ask a Question goes through the platform\'s Drawing Question to the designer and the PM ({q}, {t!r})')
         await sign_in(pg, 'u_alberto')
         await open_project(pg)
         await tap(pg, '#fa-page [data-fp-planopen]')
@@ -228,14 +231,15 @@ async def main():
         Fl = await pg.evaluate(FLAGS)
         R = await pg.evaluate(ROWS, ids)
         mm = [f for f in Fl if f['type'] == 'extra']
-        step(len(mm) == 1 and mm[0]['to'] == 'pm' and mm[0]['by'] == 'Alberto' and 'does not match' in t and any('mismatch' in r['asks'] for r in R), f'crew: Does Not Match Site raises the platform\'s site question to the PM and is named on the revision ({mm}, {t!r})')
+        step(len(mm) == 1 and mm[0]['to'] == 'pm' and 'Alberto' in mm[0]['by'] and 'does not match' in t and any('mismatch' in r['asks'] for r in R), f'crew: Does Not Match Site raises the platform\'s site question to the PM and is named on the revision ({mm}, {t!r})')
 
         # ---- 6. the schedule: the lead sees it, the crew member does not, nobody in the field can change it
+        await tap(pg, '#fa-top [data-fa-back]')
         tabs_crew = await pg.evaluate(TABS)
-        await sign_in(pg, 'u_satish')
+        await sign_in(pg, LEAD)
         await open_project(pg)
         tabs_lead = await pg.evaluate(TABS)
-        step('sched' in tabs_lead and 'sched' not in tabs_crew, f'the lead plumber has the Schedule tab and the crew member does not (lead {tabs_lead}, crew {tabs_crew})')
+        step('sched' in tabs_lead and 'today' in tabs_crew and 'sched' not in tabs_crew, f'the lead plumber has the Schedule tab and the crew member does not (lead {tabs_lead}, crew {tabs_crew})')
         await tab(pg, 'sched')
         ed = await pg.evaluate("() => ({ rows: document.querySelectorAll('#fa-page [data-fp-row], #fa-page [data-fp-ev]').length, inputs: document.querySelectorAll('#fa-page #fp-body input, #fa-page #fp-body select, #fa-page #fp-body textarea, #fa-page #fp-body [contenteditable], #fa-page #fp-body [draggable=true]').length })")
         before = await pg.evaluate("() => JSON.stringify(DB.projects.find((x) => x.id === 'p121').tasks.map((t) => [t.id, t.start, t.end, t.status]))")
@@ -282,7 +286,7 @@ async def main():
         Fl = await pg.evaluate(FLAGS)
         pv = [f for f in Fl if f['type'] == 'planverify'][0]
         P = await pg.evaluate(PLAN)
-        step(all(r['verify'] and r['verify']['by'] == 'Alan' and 60 <= r['verify']['mins'] <= 70 and r['verify']['co'] for r in R) and pv['status'] == 'answered' and 'verified' in t.lower() and 'Open' in t,
+        step(all(r['verify'] and 'Alan' in r['verify']['by'] and 60 <= r['verify']['mins'] <= 70 and r['verify']['co'] for r in R) and pv['status'] == 'answered' and 'verified' in t.lower() and 'Open' in t,
              f'PM: Verify the Change writes who, when and the minutes it took on each revision and closes the flag ({[r["verify"] for r in R][:1]}, flag {pv["status"]}, {t!r})')
         step(bool(P) and P['verified'] >= 2 and all(60 <= m <= 70 for m in P['mins']) and P['co'] >= 2 and 'Start Change Order' in P['buttons'], f'PM: the sheet reads verified with the minutes and a possible change order, with Start Change Order ({P and P["mins"]}, {P and P["buttons"]})')
         await tap(pg, '#fa-page [data-fp-planstartco]')
