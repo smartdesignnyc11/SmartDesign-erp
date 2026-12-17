@@ -524,11 +524,23 @@ function tkrMount(root, where) {
   if (!html) return;
   where ? where.insertAdjacentHTML("afterend", html) : root.insertAdjacentHTML("afterbegin", html);
 }
-// what is put on the crew member (a meeting's action item, a task Angel gave him), drawn on his Clock
+// THE list of what is put on a person (a meeting's action item, a task Angel gave him): open, theirs, not a schedule line
+// and not an approval. One question, one number: the crew's Put on You card, the field app's To Do badge and screen and
+// its Projects rows ("N tasks for you") all read this (lane FA1, 12-17).
+function tkMineOpen(uid) {
+  const id = uid || tkrMe().id;
+  if (!id) return [];
+  try {
+    return tkAll({ open: !0, uid: id }).filter((t) => t.ownerUid === id && "sched" !== t.kind && !t.approval);
+  } catch (e) {
+    return [];
+  }
+}
+// what is put on the crew member, drawn on his Clock
 function tkMineCardHtml(o) {
   const me = tkrMe();
   if (!me.id) return "";
-  const L = tkAll({ open: !0, uid: me.id }).filter((t) => t.ownerUid === me.id && "sched" !== t.kind && !t.approval);
+  const L = tkMineOpen(me.id);
   if (!L.length) return "";
   const late = L.filter((t) => t.due && t.due < today()).length;
   return `<div class="card f-card f-mine tkr-mine"><div class="hd"><h3>Put on You</h3><span class="small muted">${late ? `${late} past due` : `${L.length} open`}</span></div>${L.slice(0, 8)
