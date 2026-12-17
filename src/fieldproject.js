@@ -894,7 +894,7 @@ function fpPlanRows(p, u) {
     .filter((s) => s.issuedOn === td || (s.told && (!fpVerified(s) || (s.told.some((x) => x.uid === me.id) && fpIsFieldU(me) && !fpAckOf(s, me.id)) || (boss && plAckState(s).pending.some((n) => n.uid)))))
     .sort((a, b) => String(a.number).localeCompare(String(b.number), void 0, { numeric: !0 }));
 }
-const fpPlanCount = (nCh, nSh) => `<span>${nCh}</span> <span>${1 === nCh ? "change" : "changes"}</span> <span>on</span> <span>${nSh}</span> <span>${1 === nSh ? "sheet" : "sheets"}</span>`;
+const fpPlanCount = (nCh, nSh) => `<span>${nCh}</span> <span>${1 === nCh ? "change" : "changes"}</span> · <span>${nSh}</span> <span>${1 === nSh ? "sheet" : "sheets"}</span>`;
 function fpPlanSheetRow(s) {
   const n = fpChanges(s).length;
   return `<button type="button" class="fp-row fp-sheet" data-fp-review data-fp-plansheet="${fpE(s.id)}"><span class="fp-num" data-nocase>${fpE(s.number)}</span><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(String(s.title || "").replace(/\s*\u2014\s*/g, ", "))}</span><span class="fp-rs"><span>Rev</span> <span data-nocase>${fpE(s.rev)}</span> · <span>${n}</span> <span>${1 === n ? "change" : "changes"}</span></span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
@@ -914,10 +914,10 @@ function fpPlanState(p, s, u) {
   out.push(`<span><span>Posted by</span> ${nm(s.issuedBy || s.issuer)}${s.issuedAt ? " " + tm(s.issuedAt) : ""}</span>`);
   if (fpVerified(s)) {
     const v = s.verify;
-    out.push(v.self ? `<span class="ok" data-fp-verified><span>Verified by</span> ${nm(v.by)} <span>on posting</span></span>` : `<span class="ok" data-fp-verified><span>Verified by</span> ${nm(v.by)} ${tm(v.at)}, <span>in</span> <span data-fp-mins>${v.mins}</span> <span>min</span></span>`);
+    out.push(v.self ? `<span class="ok" data-fp-verified><span>Verified by</span> ${nm(v.by)} <span>on posting</span></span>` : `<span class="ok" data-fp-verified><span>Verified by</span> ${nm(v.by)} ${tm(v.at)} · <span data-fp-mins>${v.mins}</span> <span>min</span></span>`);
     v.co && out.push(`<span data-fp-co>Possible change order</span>`);
-  } else if (r && r.escalated) out.push(`<span class="bad" data-fp-unverified="owner"><span>Not verified yet</span> · <span>with</span> ${nm(owner ? owner.name : "the owner")} <span>since</span> ${tm(r.escalatedAt)}</span>`);
-  else if (r && fpRaiseOpen(r)) out.push(`<span data-fp-unverified="pm"><span>Not verified yet</span> · <span>goes to</span> ${nm(owner ? owner.name : "the owner")} <span>at</span> ${tm(appIso(new Date(new Date(r.at).getTime() + 36e5)))}</span>`);
+  } else if (r && r.escalated) out.push(`<span class="bad" data-fp-unverified="owner"><span>Not verified yet</span> · <span>now with</span> ${nm(owner ? owner.name : "the owner")} · ${tm(r.escalatedAt)}</span>`);
+  else if (r && fpRaiseOpen(r)) out.push(`<span data-fp-unverified="pm"><span>Not verified yet</span> · <span>goes to</span> ${nm(owner ? owner.name : "the owner")} · ${tm(appIso(new Date(new Date(r.at).getTime() + 36e5)))}</span>`);
   else out.push(`<span data-fp-unverified><span>Not verified yet</span></span>`);
   s.stop && out.push(`<span class="bad" data-fp-stopped><span>Work stopped by</span> ${nm(s.stop.by)} ${tm(s.stop.at)}</span>`);
   plAckState(s)
@@ -969,7 +969,7 @@ function fpPlanHtml(p, u) {
     seen = F.filter((x) => "no" !== x.st).length,
     names = fpMaySched(u, p) || boss,
     who = fpCard(
-      `<span>Who Saw It</span> <span class="fp-n" data-fp-saw-n><span>${seen}</span> <span>of</span> <span>${F.length}</span></span>`,
+      `<span>Who Saw It</span> <span class="fp-n" data-fp-saw-n><span data-nocase>${seen} / ${F.length}</span></span>`,
       names
         ? F.map(
             (x) =>
