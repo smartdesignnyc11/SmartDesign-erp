@@ -30,6 +30,13 @@ Two agents, never the same files. Starts from master at the 12-17 "Running Late 
 - **FA2: merged at 8691378** after the fixes in 278ad44. Merged build: `field_chat_walk` 69, `field_app_walk` 109, `tasks_field_test` 100.
 - **FAC-B: in fixes** (eight items from the review). It merges master into its branch and owns the three places it meets FAC-A: `time_posting_test`'s approval step, the foreman's Hours to Approve header, `labour_rules_test`.
 - **FA3, the project page: started** from 8691378. New `src/fieldproject.js`, `tests/field_project_walk.py`; `src/fieldapp.js` only at the hand-over; one new field on the task record for its phase. Design gate: the job's schedule and phases, files, photos, team and the one task list; no new store. Not in it: marking up a sheet, the plan-change approval flow, the clock's files.
+
+**Status 12-17, about 12:00 UTC.**
+- **FA3: merged at 4dce17d** after one hold (a second link field from a task to its phase; fixed in 98aa21c by reading the task's existing link).
+- **FAC-B: merged at 879d528** after the second pay review held it on three faults, fixed by the main session on the lane's branch (a0c9daa): the coordinator stands in only with a reason, a day is judged whole, changed times go back to the foreman.
+- **Merged master, each suite once:** `clock_rules_test` 85, `time_posting_test` 34, `field_project_walk` 79, `field_app_walk` 109, `field_chat_walk` 69, `tasks_field_test` 100, `spanish_test` 120, `punch_safe_test` 187, `pay_seen_test` 86, `fieldclock_test` 122, `labour_rules_test` 66, `baseline_test` 10, `smoke_test` 2814, `counts_lint` 0 flags, `reports_test` 450, `finance_xcheck` 0 flags. `field_stage0_walk` 53 pass, 13 fail, 1 not run of 67, none in the clock part.
+- **FA4, the first day and To Do: running** from 879d528. New `src/fieldfirst.js`, `tests/field_first_walk.py`; Help in the menu; To Do to mock-up 9d; My Hours; `tests/field_app_walk.py` waits on the screen. Design gate: the one task list and its count, `DB.time`, the user's own settings; no new store.
+- **Next, one at a time behind FA4:** the PM's desktop handling of Running Late and Report Done; Assigned by You folded into Waiting On; the daily log telling the PM. Nothing is deployed.
 - **Next:** FA4 (the first day and To Do) after FA3 lands, since both edit `src/fieldapp.js` at the hand-over.
 
 The contract between them: the last state of a time entry stays `approved`. FAC-B adds the foreman's step as a state before it; FAC-A posts on `approved` only. FA1 touches neither file. Both clock lanes append Spanish words to `src/field_es_words.js`; the main session joins those on merge.
