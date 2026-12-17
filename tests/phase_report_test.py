@@ -6,7 +6,7 @@ schedule line changes through that button, and the report closes when the line c
 The foreman reads what the PM did on the phase. Run: tests/slot.sh python3 phase_report_test.py"""
 import asyncio, sys
 from playwright.async_api import async_playwright
-from harness import open_app, sign_in, Checks, URL
+from harness import open_app, sign_in, Checks, http_url
 
 PID = 'p121'
 RAISE = "(t, k) => { const r = DB.field.raises.filter((x) => x.projectId === 'p121' && x.taskId === t && x.type === k).pop(); return r ? { id: r.id, status: r.status, answer: r.answer || '', by: r.answeredBy || '', to: r.to } : null; }"
@@ -58,10 +58,11 @@ async def as_pm(pg, phone):
 
 
 async def as_foreman(pg):
-    # the way back in is the link (Use the Full Platform holds until then): save, open the link again, sign in
+    # the way back in is the link (Use the Full Platform holds until then): save, open the link again, sign in.
+    # The walk reloads, so it runs over the harness's local web server, as the hosted app is opened (http_url)
     await pg.set_viewport_size({'width': 390, 'height': 844})
     await pg.evaluate("async () => { await saveNow(); }")
-    await pg.goto(URL + '?field=1')
+    await pg.goto(http_url() + '?field=1')
     await pg.wait_for_function("document.body.dataset.booted==='1'", timeout=60000)
     await sign_in(pg, 'u_angel')
     await pg.wait_for_timeout(300)
@@ -94,7 +95,7 @@ async def main():
     c = Checks()
     async with async_playwright() as p:
         b, pg, errs = await open_app(p, phone=True)
-        await pg.goto(URL + '?field=1')
+        await pg.goto(http_url() + '?field=1')
         await pg.wait_for_function("document.body.dataset.booted==='1'", timeout=60000)
 
         # ---- the foreman sends four reports from the phase page
