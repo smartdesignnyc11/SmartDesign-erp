@@ -32,11 +32,18 @@ async def tap(pg, sel, nth=0):
     try:
         await L.scroll_into_view_if_needed(timeout=2000)
         await L.tap(timeout=3000)
-    except Exception:
-        print('  (could not tap ' + sel + ')', flush=True)
+    except Exception as e:
+        print('  (could not tap ' + sel + ': ' + str(e).replace('\n', ' ')[:260] + ')', flush=True)
         return False
     await pg.wait_for_timeout(250)
     return True
+
+async def toast_gone(pg):
+    """the toast of the step before is read and goes, as it does for the person, before the next tap under it"""
+    try:
+        await pg.wait_for_function("() => !document.getElementById('toast').classList.contains('on')", timeout=9000)
+    except Exception:
+        pass
 
 async def shot(pg, name):
     if SHOTS:
@@ -224,6 +231,7 @@ async def main():
         n = await pg.evaluate("() => +((document.querySelector('#fa-page [data-fr-docs-n]') || {}).dataset || {}).frDocsN")
         folders = await pg.evaluate("() => [...document.querySelectorAll('#fa-page [data-fp-folder]')].map((r) => +((r.querySelector('[data-fp-n]') || {}).dataset || {}).fpN || 0)")
         step(n == 2 and len(folders) in (9, 10), f'{who}: the job\'s Documents has a Reports row counting his two reports ({n}), under the folders ({len(folders)})')
+        await toast_gone(pg)
         await tap(pg, '#fa-page [data-fr-list]')
         L = await pg.evaluate("() => [...document.querySelectorAll('#fa-page [data-fr-open]')].map((r) => ({ t: r.innerText.replace(/\\n+/g, ' | '), st: (r.querySelector('[data-fr-state]') || { dataset: {} }).dataset.frState }))")
         step(len(L) == 2 and sorted(x['st'] for x in L) == ['not', 'sent'] and all(JOB in x['t'] for x in L), f'{who}: Reports lists both, the weekly as Sent and the daily as Not Sent ({[x["t"][:60] for x in L]})')
@@ -231,8 +239,8 @@ async def main():
         await tap(pg, '#fa-page [data-fr-open]')
         await wait_screen(pg, 'frpdf')
         await tap(pg, '#fa-page [data-fr-pdf]')
-        await pg.wait_for_timeout(600)
-        v = await pg.evaluate("() => ({ on: !!document.querySelector('#viewer.on'), name: (document.getElementById('v-name') || {}).innerText || '', pdf: !!document.querySelector('#v-main iframe') })")
+        await pg.wait_for_timeout(900)
+        v = await pg.evaluate("() => ({ on: !!document.querySelector('#viewer.on'), name: (document.getElementById('v-name') || {}).innerText || '', pdf: !!document.querySelector('#v-main iframe'), cur: (S || {}).id, inS: !!(S && (S.files || []).some((f) => f.report)), scr: faScr, btn: !!document.querySelector('#fa-page [data-fr-pdf]') })")
         step(v['on'] and v['name'].endswith('.pdf') and v['pdf'], f'{who}: a row opens the report, and Open PDF shows the file ({v})')
         await pg.evaluate("() => { const v = document.getElementById('viewer'); v && v.classList.remove('on'); }")
         bad = await pg.evaluate("() => { frStart({ kind: 'client' }); return frS ? frS.kind : ''; }")

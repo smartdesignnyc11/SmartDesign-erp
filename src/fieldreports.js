@@ -650,7 +650,7 @@ function frListHtml(u) {
         sent = frSentTo(f);
       return `<button type="button" class="fp-row" data-fr-open="${frE(f.id)}"><span class="fp-num">${frSvg("report", 20)}</span><span class="fp-mid"><span class="fp-rt"><span>${FR_NAME[r.kind]}</span></span><span class="fp-rs"><span data-nocase>${frE(msgJobName(p))}</span> \u00b7 ${frPeriodHtml(r.kind, r.from)}</span><span class="fp-rs"><span data-nocase>${frE(fpFirst(r.by))}</span> \u00b7 <span data-nocase>${frE(stampText(r.madeAt))}</span></span></span><span class="fp-tag${sent.length ? "" : " warn"}" data-fr-state="${sent.length ? "sent" : "not"}">${sent.length ? "Sent" : "Not Sent"}</span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
     }).join("");
-  return `${one ? `<div class="fr-job" data-nocase>${frE(msgJobName(one))}</div>` : ""}${fpCard(`<span>Reports</span> ${fpCnt(L.length, " data-fr-n")}`, rows || fpEmpty("No reports made yet"), " data-fr-list")}${frMay(u) ? frBottom(`<button type="button" class="fp-btn fp-primary fp-wide" data-fr-new="${frE(frListPid)}" data-fa-primary>Create Report</button>`) : ""}`;
+  return `${one ? `<div class="fr-job" data-nocase>${frE(msgJobName(one))}</div>` : ""}${fpCard(`<span>Reports</span> ${fpCnt(L.length, " data-fr-n")}`, rows || fpEmpty("No reports made yet"), " data-fr-rows")}${frMay(u) ? frBottom(`<button type="button" class="fp-btn fp-primary fp-wide" data-fr-new="${frE(frListPid)}" data-fa-primary>Create Report</button>`) : ""}`;
 }
 function frMakeHtml(u) {
   const p = frJob();
