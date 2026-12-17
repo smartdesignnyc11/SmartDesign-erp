@@ -183,6 +183,16 @@ Think past (mine, 12-16):
 - **How they see the actual plans (Alan asked 12-16):** Projects, the job, Documents, a folder, then the sheets in it by number and title with revision and date (mock-up 6b), then the sheet itself full screen (6c): the real PDF page from Drive, pinch to zoom, turn the phone for a wider view, swipe between sheets, changes clouded and numbered, Compare for before and after, Mark Up to draw on it and ask, Send to Chat. Saved on the phone for cellars. Tapping the drawing on a plan-change screen opens the same viewer. **Not yet tested:** splitting a multi-page set into sheets and reading each sheet number and title from the title block; how large a full set is on the phone. Both go in stage 0.
 - **Mark Up (Alan 12-16):** "Mark up should give them the ability to add a picture or video as well." Mark Up has five tools: Draw, Note, Photo, Video, Voice. What he adds is pinned to the spot he marked, goes to the designer and the PM, and stays on the sheet for everyone on the job (mock-up 6d).
 - **Splitting sheets (Alan 12-16):** "Splitting the sheets may create a lot of files. Do you think that is better than just going to the entire set?" Recommended to him: do not split. One file per set, as the designer saves it; the app keeps a list of its pages (sheet number and title) so a tap jumps to the page. No extra files in Drive or on the phone. Waiting on his yes.
+- **Who is told and who confirms (Alan 12-17):** "The field should get the notification. It's best everyone is on the same page. Foreman still approves/confirms." Everyone on the job gets the plan-change alert and can open the sheet. The foreman is the one who must confirm. The sheet shows how many of the crew have seen it.
+- **Sheet-set test, 12-17, on a real 8-sheet DOB demolition and framing set Alan supplied (kept out of the repo):**
+  - The set is one 1.9 MB file of 8 landscape sheets, 36 by 24 inches, drawn as vectors with real text, not scans.
+  - Sheet number read from the title block: 8 of 8, and the 8 match the drawing list on the cover sheet.
+  - Sheet title read from the title block: 8 of 8.
+  - Revision table read: number and description for all three revisions.
+  - Room names and dimensions are text, so search by room works, and a zoomed phone-width crop is sharp.
+  - Rendering a page took 0.2 to 0.7 seconds on the test machine. The heaviest sheet has about 158,000 line pieces. Speed on a real phone is not measured; stage 0.
+  - Not tested: finding what changed between two revisions (only one revision was supplied); a scanned or hand-marked set; a set from another architect's title block.
+  - What it settles: one file per set with a page list works for this set, with no splitting. The viewer must be built for landscape sheets, and mock-up 6c, drawn portrait, is to be redrawn. One sheet holds more than one drawing (two floors), so the list can later jump to a drawing inside a sheet.
 - **Page 7, a plan changed:** redrawn 12-16 in three states (7a before the PM verifies, 7 after, 7b does not match site) and shown to Alan. Waiting on his ok.
 
 ## The mock-ups (12-16)
