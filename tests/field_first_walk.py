@@ -268,7 +268,10 @@ async def walk(pg, errs):
         P = await wait_page(pg, 'clock')
         asked0 = await pg.evaluate("() => window.__ffAsk ? window.__ffAsk.geo : -1")
         bad = [w for w in ('lunch', 'break', 'almuerzo', 'descanso', 'it asks', 'never guesses', 'pregunta') if w in P['text'].lower()]
-        step(P['page'] == 'clock' and not bad and P['back'], f'{who}: the clock page has arrive, leave and steps, no lunch, break or "it asks" lines {bad or ""}, and Back')
+        step(P['page'] == 'clock' and not bad and P['back'], f'{who}: the clock page has arrive and leave, no lunch, break or "it asks" lines {bad or ""}, and Back')
+        built = await pg.evaluate("() => typeof tkSteps === 'function'")
+        said = 'pasos' in P['text'].lower() or 'steps' in P['text'].lower()
+        step(said == built, f'{who}: the clock page says steps are counted only when the app counts them (says {said}, counts {built})')
         step(asked0 == 0, f'{who}: the browser has not been asked for the location before Allow Location ({asked0})')
         E = await pg.evaluate(ENGLISH, 'clock')
         left = [x for x in E if x in P['text']]
@@ -292,10 +295,18 @@ async def walk(pg, errs):
         await tap(pg, '#ff-first [data-ff-next]')
         P = await wait_page(pg, 'name')
         step(P['page'] == 'name' and not P['skip'], f'{who}: the name page comes next and cannot be skipped by Skip Tour ({P.get("page")}, skip {P.get("skip")})')
+        exn = await pg.evaluate("() => (document.querySelector('#ff-first [data-ff-exname]') || {}).innerText || ''")
+        step(exn == 'Mi Asistente', f'{who}: with no name yet, the example\'s heading is in Spanish ({exn!r})')
         await pg.locator('#ff-name').tap()
         await pg.keyboard.type('Sol')
         ex = await pg.evaluate("() => (document.querySelector('#ff-first [data-ff-ex]') || {}).innerText || ''")
         step('Sol' in ex, f'{who}: the example line uses the name as it is typed ({ex[:90]!r})')
+        for _ in range(3):
+            await pg.keyboard.press('Backspace')
+        await pg.wait_for_timeout(200)
+        exn = await pg.evaluate("() => (document.querySelector('#ff-first [data-ff-exname]') || {}).innerText || ''")
+        step(exn == 'Mi Asistente', f'{who}: with the name cleared, the heading is in Spanish again ({exn!r})')
+        await pg.keyboard.type('Sol')
         await page_rules(pg, who, await page(pg))
         await tap(pg, '#ff-first [data-ff-next]')
         P = await wait_page(pg, 'chats')
@@ -427,9 +438,11 @@ async def walk(pg, errs):
         await tap(pg, '#fa-bar [data-fa-tab="todo"]')
         R = await pg.evaluate("""() => ({ head: +((document.querySelector('#fa-todo [data-ff-hrsn]') || {}).innerText || -1),
             rows: [...document.querySelectorAll('#fa-todo [data-ff-hrsjob]')].map((r) => ({ pid: r.dataset.ffHrsjob, n: +r.querySelector('[data-ff-hrsrow-n]').dataset.ffHrsrowN, text: r.innerText })),
-            truth: faJobs(faMe()).map((p) => ({ pid: p.id, n: fHoursToApprove(p).entries.length })).filter((x) => x.n) })""")
+            truth: faJobs(faMe()).map((p) => ({ pid: p.id, n: fHoursToApprove(p).entries.filter((t) => t.empId !== (myEmp() || {}).id).length })).filter((x) => x.n),
+            own: faJobs(faMe()).reduce((a, p) => a + fHoursToApprove(p).entries.filter((t) => t.empId === (myEmp() || {}).id).length, 0) })""")
         step(R['rows'] and sum(x['n'] for x in R['rows']) == R['head'] and [(x['pid'], x['n']) for x in R['rows']] == [(x['pid'], x['n']) for x in R['truth']],
              f'{who}: To Do shows the hours waiting on him per job, the heading\'s count is its rows ({R})')
+        step(R['own'] >= 1, f'{who}: his own sent day is among the hours waiting, so the next step proves something ({R["own"]})')
         T = await todo_truth(pg)
         step(T['badge'] == T['n'] == T['mine'] + T['offers'], f'{who}: the To Do badge is unchanged: his tasks plus offers ({T})')
         await shot(pg, 'todo_foreman')
@@ -441,8 +454,8 @@ async def walk(pg, errs):
             except Exception:
                 pass
             s = await pg.evaluate(SCREEN)
-            n = await pg.evaluate("() => document.querySelectorAll('#fcrew-body [data-fhrs]').length")
-            step(s['host'] and s['view'] == 'fcrew' and n == first['n'] and s['back'], f'{who}: the row opens Crew > Hours to Approve with as many entries as it said ({n} rows, row said {first["n"]}: {first["text"]!r})')
+            n = await pg.evaluate("(me) => [...document.querySelectorAll('#fcrew-body [data-fhrs]')].filter((r) => { const t = DB.time.find((x) => x.id === r.dataset.fhrs); return t && t.empId !== me; }).length", await pg.evaluate("() => (myEmp() || {}).id || ''"))
+            step(s['host'] and s['view'] == 'fcrew' and n == first['n'] and s['back'], f'{who}: the row opens Crew > Hours to Approve with as many entries he can act on as it said, his own day not counted ({n} rows, row said {first["n"]}: {first["text"]!r})')
             await tap(pg, '#fa-top [data-fa-back]')
         # My Hours and Help for the foreman
         await tap(pg, '#fa-top [data-fa-menu]')

@@ -104,6 +104,8 @@ function ffEmp() {
   }
 }
 const FF_FEATURE = ["chats", "plus", "plans", "todo", "job"];
+// the step counter is not built: the clock page tells a person their steps are counted only once something counts them
+const FF_STEPS_BUILT = () => "function" == typeof tkSteps;
 // each page: what it says and, for a row, whether this person has it today
 const FF_PAGES = {
   lang: { name: "Language" },
@@ -112,11 +114,11 @@ const FF_PAGES = {
     name: "The Clock",
     title: "Your clock runs itself",
     sub: "The app needs your location while you work.",
-    rows: [
-      ["arrive", "Arrive at the site", "You are clocked in. No button."],
-      ["leave", "Leave the site", "You are clocked out. A trip to the van at the curb does not count."],
-      ["steps", "Steps", "Counted only while you are clocked in."],
-    ],
+    rows: () =>
+      [
+        ["arrive", "Arrive at the site", "You are clocked in. No button."],
+        ["leave", "Leave the site", "You are clocked out. A trip to the van at the curb does not count."],
+      ].concat(FF_STEPS_BUILT() ? [["steps", "Steps", "Counted only while you are clocked in."]] : []),
     btn: "Allow Location",
   },
   asst: {
@@ -319,7 +321,7 @@ let ffDraft = null; // the name as it is being typed
 const ffExLine = (u, n) => (n ? `Hi ${ffFirst(u) || "there"}. I am ${n}. Do you need any materials for tomorrow?` : `Hi ${ffFirst(u) || "there"}. I am your assistant. Do you need any materials for tomorrow?`);
 function ffNameHtml(u, id) {
   const n = null !== ffDraft ? ffDraft : ffAsstName(u);
-  return `${ffHead(FF_PAGES.name.title, FF_PAGES.name.sub)}<label class="ff-lab" for="${id}">Name</label><input id="${id}" class="ff-in" type="text" maxlength="24" autocomplete="off" enterkeyhint="done" placeholder="Sol" value="${ffE(n)}" data-nocase><div class="ff-ex" data-ff-ex><div class="ff-exh"><span class="ff-exav" aria-hidden="true">${ffSvg("spark", 18)}</span><span class="ff-mid"><b data-ff-exname data-nocase>${ffE(n || "My Assistant")}</b><span class="ff-rs">Your assistant</span></span></div><div class="ff-b a" data-ff-exline>${ffE(ffExLine(u, n))}</div><div class="ff-b me">Two boxes of 3 inch screws.</div><div class="ff-b a">I wrote the request. Send it?<span class="ff-chips" aria-hidden="true"><span>Send</span><span>Change</span></span></div></div>`;
+  return `${ffHead(FF_PAGES.name.title, FF_PAGES.name.sub)}<label class="ff-lab" for="${id}">Name</label><input id="${id}" class="ff-in" type="text" maxlength="24" autocomplete="off" enterkeyhint="done" placeholder="Sol" value="${ffE(n)}" data-nocase><div class="ff-ex" data-ff-ex><div class="ff-exh"><span class="ff-exav" aria-hidden="true">${ffSvg("spark", 18)}</span><span class="ff-mid"><b data-ff-exname${n ? " data-nocase" : ""}>${ffE(n || "My Assistant")}</b><span class="ff-rs">Your assistant</span></span></div><div class="ff-b a" data-ff-exline>${ffE(ffExLine(u, n))}</div><div class="ff-b me">Two boxes of 3 inch screws.</div><div class="ff-b a">I wrote the request. Send it?<span class="ff-chips" aria-hidden="true"><span>Send</span><span>Change</span></span></div></div>`;
 }
 function ffBodyHtml(k, u, id) {
   if ("lang" === k) return ffLangHtml(u);
@@ -390,12 +392,14 @@ function ffAsstNameHtml(u) {
 }
 
 // ---- To Do: what the clock asks of the person (read from the clock; faTodoN is unchanged) ---------------------------------
-// the foreman's hours to approve, per job: the rows Crew > Hours to Approve draws for that job (fHoursToApprove)
+// the foreman's hours to approve, per job: the rows Crew > Hours to Approve draws for that job (fHoursToApprove), less his own
 function ffHoursToApprove(u) {
   if (!u || "foreman" !== ffRole(u) || !faMay("fcrew") || "function" != typeof fHoursToApprove) return [];
   return faJobs(u)
     .map((p) => {
-      const E = fHoursToApprove(p).entries || [];
+      // only hours he can act on: his own sent day goes to the coordinator, and shows on his My Hours as waiting
+      const me = (ffEmp() || {}).id,
+        E = (fHoursToApprove(p).entries || []).filter((t) => t.empId !== me);
       return { p: p, n: E.length, people: new Set(E.map((t) => t.empId)).size };
     })
     .filter((x) => x.n);
@@ -553,7 +557,10 @@ document.addEventListener("input", (e) => {
   if (!root) return;
   const nm = root.querySelector("[data-ff-exname]"),
     ln = root.querySelector("[data-ff-exline]");
-  nm && (nm.textContent = n || "My Assistant");
+  // with no name the heading is the app's own words, in the person's language; a name is theirs and is never translated
+  nm &&
+    (n ? nm.setAttribute("data-nocase", "") : nm.removeAttribute("data-nocase"),
+    (nm.textContent = n || ("function" == typeof esOn && esOn() && "function" == typeof esT ? esT("My Assistant") : "My Assistant")));
   ln && (ln.textContent = ffExLine(u, n));
 });
 document.addEventListener("keydown", (e) => {

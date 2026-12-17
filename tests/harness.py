@@ -64,8 +64,9 @@ async def sign_in(pg, uid, first_day=True):
         await pg.wait_for_function("() => !(typeof faOn === 'function' && faOn()) || !!document.querySelector('#fa-top')", timeout=5000)
     except Exception:
         pass
-    if first_day:
-        await finish_first_day(pg)
+    if first_day and not await finish_first_day(pg):
+        # a walkthrough that will not finish covers every screen behind it: no suite may read on underneath it
+        raise SystemExit('FAIL sign_in(%s): the first-day walkthrough did not finish, stuck on page %r' % (uid, await pg.evaluate(FF_PAGE)))
 
 # The field app's first-day walkthrough (src/fieldfirst.js) shows the first time a person opens the field app. A suite
 # that is not about it finishes it as the person would: Continue on each page, Skip Tour where the page offers it
