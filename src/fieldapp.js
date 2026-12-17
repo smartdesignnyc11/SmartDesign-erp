@@ -142,9 +142,12 @@ const faClockView = () => (faMay("time") && ["crew", "driver", "foreman"].includ
 // marks); else the frame's own To Do, the list put on the person (tkMineOpen, src/taskfield.js), whose count is the badge
 const faTodoPage = () => faMay("tkall");
 const faMine = (u) => ("function" == typeof tkMineOpen ? tkMineOpen((u || faMe() || {}).id) : []);
+// what waits on the person's yes or no (the one list of offers, tkOfferedToMe): not theirs until they accept, so not in
+// faMine, but it needs them, so the To Do badge is their own open tasks plus these (lane FA2, review 12-17)
+const faOffers = (u) => ("function" == typeof tkOfferedToMe ? tkOfferedToMe((u || faMe() || {}).id).filter((t) => !t.approval) : []);
 function faTodoN() {
   try {
-    return faTodoPage() ? ("function" == typeof tkTasksBadgeN ? tkTasksBadgeN() : 0) : faMine().length;
+    return faTodoPage() ? ("function" == typeof tkTasksBadgeN ? tkTasksBadgeN() : 0) : faMine().length + faOffers().length;
   } catch (e) {
     return 0;
   }
@@ -169,7 +172,9 @@ const FA_MENU = [
 ];
 // what the plus creates (mock-up 5b's Create), only what exists and works today for the person
 const FA_CREATE = [
-  { k: "camera", t: "Camera", s: "A photo on the job", ic: "camera", may: () => faMay("files"), go: () => faOpenView("files", "Camera", null, () => faPress('[data-fm-shoot="photo"]', "#file-cam")) },
+  { k: "camera", t: "Camera", s: "A photo on the job", ic: "camera", may: () => faMay("files") || faInChat(), go: () => faOpenView("files", "Camera", null, () => faPress('[data-fm-shoot="photo"]', "#file-cam")), chat: () => faChatFile(!0) },
+  // in a chat only (mock-up 5b): a photo already on the phone, posted in the chat
+  { k: "photos", t: "Photos", s: "From this phone", ic: "camera", only: "chat", may: () => faInChat(), chat: () => faChatFile(!1) },
   { k: "request", t: "Request Material", s: "Say what you need", ic: "request", may: () => faMay("req"), go: () => faOpenView("req", "Material Requests") },
   {
     k: "delivery",
@@ -180,8 +185,18 @@ const FA_CREATE = [
     go: () => (faFieldRole() && faMay("files") ? faOpenView("files", "Delivery", null, () => faPress('[data-fm-shoot="ticket"]')) : faMay("recv") ? faOpenView("recv", "Deliveries") : faOpenView("files", "Delivery", null, () => faPress("#file-cam"))),
   },
   { k: "flag", t: "Flag", s: "A problem or a question", ic: "flag", may: () => faMay("fraise"), go: () => faOpenView("fraise", "Flag") },
-  { k: "document", t: "Document", s: "A file from this phone", ic: "document", may: () => faMay("files"), go: () => faOpenView("files", "Document", null, () => faPress("#file-up")) },
+  { k: "document", t: "Document", s: "A file from this phone", ic: "document", may: () => faMay("files") || faInChat(), go: () => faOpenView("files", "Document", null, () => faPress("#file-up")), chat: () => faChatFile(!1) },
 ];
+// the plus inside a chat (src/fieldchat.js): the same list; a photo or a file is posted in the chat, the rest open their
+// page on the chat's job
+const faInChat = () => "chat" === faScr;
+function faChatFile(cam) {
+  const f = document.getElementById("chat-file");
+  if (!f) return toast("Photos cannot be added here");
+  cam && f.setAttribute("capture", "environment");
+  f.click();
+  cam && setTimeout(() => f.removeAttribute("capture"), 1500);
+}
 const faFieldRole = () => ["foreman", "crew", "driver"].includes(role());
 // press the page's own control for the action (a file picker opens from the person's own tap)
 function faPress(...sels) {
@@ -211,7 +226,10 @@ let faScr = "home", // home | projects | settings | language | host
   faWasOn = !1;
 const FA_OWN_TITLE = { home: "Chats", projects: "Projects", settings: "Settings", language: "Language", todo: "To Do" };
 function faPush() {
-  faHist.push({ scr: faScr, view: faHostView, title: faHostTitle, key: "chat" === faHostView && "undefined" != typeof msgKey ? msgKey : null });
+  // the field app's own chat screen (src/fieldchat.js) keeps which chat and which of its screens was up
+  "chat" === faScr && "undefined" != typeof fcKey
+    ? faHist.push({ scr: "chat", key: fcKey, sub: fcSub, mid: fcReadMid })
+    : faHist.push({ scr: faScr, view: faHostView, title: faHostTitle, key: "chat" === faHostView && "undefined" != typeof msgKey ? msgKey : null });
   faHist.length > 30 && faHist.shift();
 }
 // the platform under one of the frame's own screens rests on the person's first page, never on a conversation (an open
@@ -247,6 +265,7 @@ function faOpenView(v, title, at, then, tab) {
   if (then) then();
 }
 function faOpenChat(key, title) {
+  if ("function" == typeof fcOpen) return fcOpen(key);
   faPush();
   (faScr = "host"), (faHostView = "chat"), (faHostTitle = title || ""), (faMenuOn = !1), (faSheetOn = !1);
   faNav = !0;
@@ -261,6 +280,7 @@ function faBack() {
   const e = faHist.pop();
   (faMenuOn = !1), (faSheetOn = !1);
   if (!e) return faGoOwn("home", !1);
+  if ("chat" === e.scr && "function" == typeof fcRestore) return fcRestore(e), faGoOwn("chat", !1);
   if ("host" !== e.scr) return faGoOwn(e.scr, !1);
   (faScr = "host"), (faHostView = e.view), (faHostTitle = e.title);
   faNav = !0;
@@ -416,11 +436,25 @@ function faSettingsHtml(u) {
 }
 // the frame's own To Do for the field: what is put on the person, each row the platform's own (it opens the sheet, Done)
 function faTodoHtml(u) {
-  const L = faMine(u)
-    .slice()
-    .sort((a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")));
-  if (!L.length) return `<div class="fa-empty" data-fa-empty>Nothing needs you right now.</div>`;
-  return `<div class="fa-sec fa-todo-h"><span>Put on You</span> <span class="fa-cnt" data-fa-count>${L.length}</span></div><div class="fa-todo">${L.map((t) => tkRowOpenHtml(t)).join("")}</div>`;
+  const byDue = (a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")),
+    L = faMine(u).slice().sort(byDue),
+    O = faOffers(u).slice().sort(byDue),
+    offers = O.length
+      ? `<div class="fa-sec fa-todo-h" data-fa-offers><span>Offered to You</span> <span class="fa-cnt" data-fa-offers-n>${O.length}</span></div><div class="fa-todo">${O.map((t) => {
+          const H = t.handoff || {},
+            k = faEsc(t.key),
+            meta = [`Offered by ${tkFirst(H.by || H.from || "someone")}`, t.project, "function" == typeof tkrDueSay ? tkrDueSay(t.due) : ""].filter(Boolean).map(faEsc).join('<span class="tk2-dot"> · </span>');
+          return `<div class="tkr-row fa-offer" data-tkopen="${k}" role="button" tabindex="0"><div class="tkr-mid"><b>${faEsc(t.title || "")}</b><span class="tkr-m">${meta}</span></div><div class="fa-offer-acts"><button type="button" class="btn" data-tkoffacc="${k}">Accept</button><button type="button" class="btn" data-tkoffdec="${k}">Decline</button></div></div>`;
+        }).join("")}</div>`
+      : "",
+    // what the person gave someone else stays in their sight until it is done (lane FA2: tkAssignedBy, src/taskfield.js)
+    G = ("function" == typeof tkAssignedBy ? tkAssignedBy(u.id) : []).slice().sort(byDue),
+    given = G.length
+      ? `<div class="fa-sec fa-todo-h" data-fa-given><span>Assigned by You</span> <span class="fa-cnt">${G.length}</span></div><div class="fa-todo">${G.map((t) => tkRowOpenHtml(t, { meta: `Assigned by you to ${tkFirst(t.owner || t.assignee || "")}`, noDone: !0 })).join("")}</div>`
+      : "";
+  if (!L.length && !O.length) return `<div class="fa-empty" data-fa-empty>Nothing needs you right now.</div>${given}`;
+  // own tasks carry Done; an offer carries Accept and Decline, never Done (it is not theirs until they accept)
+  return `${offers}${L.length ? `<div class="fa-sec fa-todo-h"><span>Put on You</span> <span class="fa-cnt" data-fa-count>${L.length}</span></div><div class="fa-todo">${L.map((t) => tkRowOpenHtml(t)).join("")}</div>` : ""}${given}`;
 }
 const faEsOpen = (u) => "function" == typeof esSetLang && ["foreman", "crew", "driver"].includes(u.role) && ("es" === u.lang || ("function" == typeof esReviewed && esReviewed()));
 function faLanguageHtml(u) {
@@ -452,7 +486,7 @@ function faMenuHtml(u) {
 }
 function faSheetHtml(u) {
   const job = S && S.id && (DB.projects || []).some((p) => p.id === S.id) ? msgJobName(S) : "",
-    L = FA_CREATE.filter((x) => x.may());
+    L = FA_CREATE.filter((x) => (!x.only || faInChat()) && x.may());
   return `<div class="fa-scrim" data-fa-close></div><div class="fa-sheet" role="dialog" aria-label="Create"><div class="fa-grab" aria-hidden="true"></div><div class="fa-sheet-h"><span class="fa-sheet-t">Create</span>${job ? `<span class="fa-sheet-s"><span>For</span> <span data-nocase>${faEsc(job)}</span></span>` : ""}</div><div class="fa-grid">${L.map(
     (x) => `<button type="button" class="fa-ci" data-fa-create="${x.k}">${faSvg(x.ic, 24, 1.7)}<span class="fa-cl"><b>${x.t}</b><span>${x.s}</span></span></button>`,
   ).join("")}</div></div>`;
@@ -489,12 +523,15 @@ function faDraw() {
   const u = faMe();
   b.classList.add("fa-on");
   faApplyLook();
-  const own = "host" !== faScr;
+  const own = "host" !== faScr,
+    chat = "chat" === faScr && "function" == typeof fcDrawPage;
   b.classList.toggle("fa-own", own);
   b.classList.toggle("fa-host", !own);
+  b.classList.toggle("fa-chat", chat);
+  chat && fcCss();
   // the header: the menu on a top screen, Back on anything else
   const top = faEl("fa-top", "header"),
-    back = "host" === faScr || "settings" === faScr || "language" === faScr,
+    back = "host" === faScr || "settings" === faScr || "language" === faScr || chat,
     title = faTitleNow(),
     tools =
       "home" === faScr
@@ -502,11 +539,13 @@ function faDraw() {
         : "projects" === faScr
           ? `<button type="button" class="fa-ib" data-fa-search aria-label="Search">${faSvg("search", 22)}</button>`
           : "";
-  const topHtml = `${back ? `<button type="button" class="fa-ib" data-fa-back aria-label="Back">${faSvg("back", 24, 2)}</button>` : `<button type="button" class="fa-ib" data-fa-menu aria-label="Menu" aria-expanded="${faMenuOn}">${faSvg("menu", 24)}</button>`}<div class="fa-title" ${"host" === faScr ? "data-nocase" : ""}>${faEsc(title)}</div>${tools}`;
+  const topHtml = `${back ? `<button type="button" class="fa-ib" data-fa-back aria-label="Back">${faSvg("back", 24, 2)}</button>` : `<button type="button" class="fa-ib" data-fa-menu aria-label="Menu" aria-expanded="${faMenuOn}">${faSvg("menu", 24)}</button>`}${chat ? fcTopHtml(u) : `<div class="fa-title" ${"host" === faScr ? "data-nocase" : ""}>${faEsc(title)}</div>`}${tools}`;
   top.innerHTML !== topHtml && (top.innerHTML = topHtml);
   // the page: the frame's own screen, or nothing (the platform's page shows between the header and the bar)
   const pg = faEl("fa-page");
-  if (own) {
+  if (chat) (pg.hidden = !1), fcDrawPage(pg, u);
+  else if (own) {
+    pg.dataset.fcLast = "";
     const html = "home" === faScr ? `<section data-fa-screen="home" id="fa-home">${faHomeHtml(u)}</section>` : "projects" === faScr ? `<section data-fa-screen="projects" id="fa-projects">${faProjectsHtml(u)}</section>` : "settings" === faScr ? `<section data-fa-screen="settings" id="fa-settings">${faSettingsHtml(u)}</section>` : "todo" === faScr ? `<section data-fa-screen="todo" id="fa-todo">${faTodoHtml(u)}</section>` : `<section data-fa-screen="language" id="fa-language">${faLanguageHtml(u)}</section>`;
     pg.innerHTML !== html && (pg.innerHTML = html);
     pg.hidden = !1;
@@ -542,6 +581,7 @@ function faAfterRender() {
     faParked = view;
     if ("chat" === view) return faGoOwn("home", !1);
   }
+  if (!faNav && "chat" === view && "function" == typeof fcTake && fcTake()) return faDraw();
   if (!faNav) {
     if ("host" === faScr && view !== faHostView) {
       // the page moved on inside (a row, a link, a toast's Open): Back returns to the page it came from
@@ -612,7 +652,7 @@ document.addEventListener("click", (e) => {
   if ((b = t.closest("[data-fa-create]"))) {
     e.preventDefault();
     const x = FA_CREATE.find((y) => y.k === b.dataset.faCreate);
-    return void (x && x.may() ? x.go() : faDraw());
+    return void (x && x.may() ? (faInChat() && x.chat ? ((faSheetOn = !1), faDraw(), x.chat()) : x.go ? x.go() : faDraw()) : faDraw());
   }
   if ((b = t.closest("[data-fa-row]"))) {
     e.preventDefault();
@@ -695,6 +735,8 @@ body.fa-host #fa-top .fa-title{font-size:18px}
 .fa-opt{min-height:64px}
 .fa-todo{background:var(--fa-card);padding:0 16px}
 .fa-todo-h{display:flex;align-items:center;gap:6px}
+.fa-offer-acts{display:flex;gap:8px;flex:none}
+.fa-offer-acts .btn{min-height:44px;padding:0 14px}
 .fa-cnt{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--fa-tint);color:var(--fa-ink);font-size:12px;display:inline-flex;align-items:center;justify-content:center}
 .fa-tick{color:var(--fa-active);display:flex;flex:none}
 .fa-sw{width:40px;height:40px;border-radius:50%;border:1px solid var(--fa-rule);display:flex;align-items:center;justify-content:center;gap:3px;flex:none;overflow:hidden}

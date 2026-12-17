@@ -106341,9 +106341,10 @@ if ("function" == typeof fRenderToday) {
       if (!root || root.querySelector(".f-mine")) return;
       const me = tkMe();
       if (!me) return;
-      const mine = tkItems().filter(
-        (x) => !x.done && x.assignee && tkOwnerMatch(x.assignee, me) && "sched" !== x.kind,
-      );
+      // one question, one number (lane FA2): the list put on the foreman is tkMineOpen (src/taskfield.js), the same
+      // list and count as his To Do in the field app; it used to count by its own name match
+      const myId = ((typeof currentUser === "function" && currentUser()) || {}).id || "",
+        mine = "function" == typeof tkMineOpen ? tkMineOpen(myId) : tkItems().filter((x) => !x.done && x.assignee && tkOwnerMatch(x.assignee, me) && "sched" !== x.kind);
       if (!mine.length) return;
       const late = mine.filter((x) => x.late).length,
         html =
@@ -206908,32 +206909,54 @@ function msgFileReplies() {
   });
   return n && save(), n;
 }
-// ---- one tap: a message becomes a task, through the one task creator; the line links to it and shows it
-function msgMakeTask(key, mid) {
+// ---- one tap: a message becomes a task, through the one task creator; the line links to it and shows it.
+// o (lane FA2, 12-17; stage 0 found every task from a message was made for the person pressing, due today):
+//   o.toUid  the person it is for (Assign to Someone): it is theirs at once (no offer to accept), in their one task list and To Do count,
+//            and the record keeps who gave it (assignedBy, assignedByUid) so the giver keeps it in sight until done
+//   o.offer  true: it goes to o.toUid as the platform's hand-off offer (Accept or Decline) and stays the giver's until
+//            accepted. The caller decides by the one rule (tkGivesAtOnce, src/taskfield.js: at once only down the chain)
+//   o.due    its date (Follow Up: a dated task for the person pressing it); today when not given
+function msgMakeTask(key, mid, o) {
+  o = o || {};
   const u = msgMe(),
     T = msgThread(key, u),
     m = T && T.all().find((x) => x.id === mid);
   if (!T || !m || "function" != typeof crCreateTask) return;
   if (m.taskId) return msgOpenTask(key, mid);
-  const text = String(m.text || "").replace(/^To [^:]{1,40}:\s*/, "").replace(MSG_ASK_RX, " ").trim(),
+  const to = o.toUid ? msgUser(o.toUid) : null;
+  if (o.toUid && !to) return void toast("That person is no longer on the team");
+  const other = !!(to && to.id !== u.id),
+    due = o.due || today(),
+    text = String(m.text || "").replace(/^To [^:]{1,40}:\s*/, "").replace(MSG_ASK_RX, " ").trim(),
     title = ("function" == typeof clipWords ? clipWords(text, 90) : text.slice(0, 90)) || `Follow up on ${m.by || "a"} message`,
     made = crCreateTask({
       title: title,
       for: T.pid ? "p:" + T.pid : "me",
-      assignee: "function" == typeof tkMe ? tkMe() : u.name,
-      due: today(),
+      assignee: other ? to.name : "function" == typeof tkMe ? tkMe() : u.name,
+      due: due,
       notes: `From ${m.by || "a message"} in ${T.title} (${T.sub}), ${m.t || ""}: "${String(m.text || "").slice(0, 400)}"`,
       source: { label: `${m.by || "a"}'s message in ${T.title}`, chat: { key: key, id: m.id } },
-      area: msgIsField(u) ? "field" : "",
+      area: msgIsField(u) || (other && msgIsField(to)) ? "field" : "",
+      // down the chain the person chosen has it at once; o.offer sends it through the one create-time hand-off
+      // (today section, crCreateTask) instead
+      handoff: other && !o.offer ? !1 : void 0,
     });
   if (!made) return;
+  const offered = !!(other && o.offer && made.offeredTo);
+  other && !offered && made.rec && ((made.rec.assignedBy = u.name || ""), (made.rec.assignedByUid = u.id || ""));
   (m.taskId = made.id), (m.taskKind = made.kind), (m.taskPid = made.projectId || "");
   try {
-    audit("chat", m.id, "message-to-task", "", made.id, title);
+    audit("chat", m.id, "message-to-task", "", made.id, other ? `${title} (${offered ? "offered to" : "for"} ${to.name}, from ${u.name || "someone"})` : title);
   } catch (e) {}
   save(), render();
-  const go = () => ("function" == typeof crOpenTask ? crOpenTask(made) : null);
-  "function" == typeof crToast ? crToast(`Task for ${made.assignee || "you"}, due today — it is on ${made.where}`, { label: "Open", run: go }) : toast(`Task made: ${title}`, go);
+  const go = () => ("function" == typeof crOpenTask ? crOpenTask(made) : null),
+    when = due === today() ? "due today" : `due ${"function" == typeof fmt ? fmt(due) : due}`,
+    say = offered
+      ? `Offered to ${to.name}, ${when}. It stays yours until ${msgFirst(to.name)} accepts`
+      : other
+        ? `Task for ${to.name}, ${when}. It is on ${msgFirst(to.name)}'s To Do`
+        : `Task for ${made.assignee || "you"}, ${when} — it is on ${made.where}`;
+  "function" == typeof crToast ? crToast(say, { label: "Open", run: go }) : toast(say, go);
   return made;
 }
 function msgOpenTask(key, mid) {

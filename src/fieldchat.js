@@ -1,0 +1,839 @@
+/*<<fieldchat.js>>*/
+/* ==== the field app's chat screen (lane FA2, Alan 12-16/17: docs/FIELD_APP.md pages 2, 3, 4, 5b, 12; mock-ups Chat,
+   Options, Info, PlusChat, Mention, MentionFilter, ColorM_Chat) ==================================================
+   The frame (src/fieldapp.js) used to open the platform's own conversation inside itself, which showed the thread's
+   name twice and kept the platform's colors. This is the field app's own chat screen, drawn in #fa-page while the
+   switch is on (faOn); with it off nothing here draws and the platform's chat is unchanged.
+
+   What it is. One header (Back, the chat's name and what it belongs to; a tap opens Info), the lines, and the composer
+   (the plus, the box, Send). A line is the platform's own line (msgLineHtml with its wrappers: the reader's version
+   from msgTextFor, cards and photos through msgCardHtml, which never shows the field an amount; msgVisible decides who
+   reads a line), restyled with the frame's --fa-* colors. Sending puts the words in the platform's box and calls the
+   outermost sendChat, so every rule of a send still runs (the job's comm and proposal, the plans check, mentions,
+   msgStamp, a direct or group thread's msgPostDm, notifications). Opening a thread marks it read with msgSeenSet (the
+   platform's markers; p2nav's read rows for Who Read It), so Home's counts are the platform's own numbers.
+
+   Hold a message (or tap the small button beside it): one sheet of what exists and works for that person: Make a
+   Task, Follow Up (a dated task for the person doing it), Assign to Someone (the firm's people in the chat, never a client;
+   msgMakeTask with the person chosen: down the chain it is theirs at once and the record keeps who assigned it; to the
+   same rank or upward it is the platform's hand-off offer, by tkGivesAtOnce), Create (RFQ, Change Order where the person may
+   make them), Flag, Reply, See Original (only where a translation is on the line), Who Read It (the sender, PMs,
+   designers, the coordinator and the owner; from the read rows the platform keeps), with one nudge per message.
+
+   Tagging: @ lists the people in this chat (fcPeople); letters after it narrow by first name only; Everyone is offered
+   to foremen, PMs and the owner, and a line that tags Everyone names every person in the chat (msgMentionsOf).
+
+   No signal: a line written while the phone is offline says Waiting until it has gone (the phone is back online and,
+   on the hosted copy, the sync holds nothing back), then changes by itself. Which lines are waiting is a fact about
+   this phone, so it is kept on the phone (localStorage), never in the shared records.
+
+   Design gate (BACKLOG §1.16): extends the message thread and its lines (msgThreadsFor, msgVisible, msgLineHtml,
+   sendChat), the one task list (msgMakeTask, tkMineOpen), the existing read markers (msgSeenSet, T.t.read,
+   DB.msgReads) and mention handling (msgMentionsOf). The plus sheet is FA1's Create list (FA_CREATE). No new store,
+   list, queue or menu item. Suite: tests/field_chat_walk.py.
+--------------------------------------------------------------------------------------------------------------------- */
+let fcKey = "", // the open thread
+  fcSub = "", // "" the conversation, "info" the chat's people, "read" Who Read It
+  fcReadMid = "",
+  fcLastKey = "",
+  fcLastHtml = "",
+  fcSeenIds = null,
+  fcSheetMid = "",
+  fcSheetStep = "",
+  fcHeldAt = 0;
+const FC_WAIT_KEY = "sd.fc.waiting";
+const FC_IC = {
+  more: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>',
+  send: '<path d="M12 19V5"/><path d="M5.5 11.5L12 5l6.5 6.5"/>',
+  task: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',
+  follow: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  assign: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5"/><path d="M16 11h6M19 8v6"/>',
+  create: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M12.5 11v6M9.5 14h6"/>',
+  flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
+  reply: '<path d="M9 14l-5-5 5-5"/><path d="M4 9h10a6 6 0 016 6v5"/>',
+  translate: '<path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/><circle cx="12" cy="12" r="8"/>',
+  read: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  open: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.3.3 4 2 4.5 4.9"/>',
+  plans: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  files: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  chev: '<path d="M9 5l7 7-7 7"/>',
+};
+const fcSvg = (k, n, w) => `<svg viewBox="0 0 24 24" width="${n || 22}" height="${n || 22}" fill="none" stroke="currentColor" stroke-width="${w || 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FC_IC[k] || FA_IC[k] || ""}</svg>`;
+const fcRoleOf = (u) => String((u && u.role) || ""),
+  fcRoleName = (u) => String(("undefined" != typeof ROLE_NAMES && ROLE_NAMES[fcRoleOf(u)]) || fcRoleOf(u) || "").toLowerCase(),
+  fcIni = (n) => (String(n || "?").trim().charAt(0) || "?").toUpperCase();
+// who may tag Everyone (Alan 12-17: "only foremen, PMs and above")
+const FC_EVERYONE_ROLES = ["foreman", "pm", "owner"];
+// who opens Who Read It on any message (Alan 12-16: "the sender, plus PMs, designers, Jeanette, or higher")
+const FC_READ_ROLES = ["pm", "designer", "coord", "owner"];
+const fcOnScreen = () => {
+  try {
+    return faOn() && "chat" === faScr;
+  } catch (e) {
+    return !1;
+  }
+};
+function fcT(u) {
+  try {
+    return fcKey ? msgThread(fcKey, u || msgMe()) : null;
+  } catch (e) {
+    return null;
+  }
+}
+const fcMsg = (T, mid) => (T ? T.all().find((m) => m && m.id === mid) || null : null);
+
+// ---- the people in a chat: a direct or group chat's members; a job's thread: its crew, its PM and the office people who
+// wrote in it; a client thread: the client's people and the office people who wrote in it --------------------------------
+function fcPeople(T) {
+  const ids = [],
+    add = (id) => id && !ids.includes(id) && msgUser(id) && ids.push(id);
+  if (!T) return [];
+  if (T.t) (T.t.members || []).forEach(add);
+  else if (T.p) {
+    if ("job" === T.kind) {
+      msgTeam(T.p).forEach(add);
+      try {
+        const pm = "function" == typeof tkJobPm ? tkJobPm(T.p) : null;
+        pm && add(pm.id);
+      } catch (e) {}
+    } else (DB.users || []).forEach((x) => x && msgIsClient(x) && x.clientId && x.clientId === T.p.clientId && add(x.id));
+    T.all().forEach((m) => {
+      const w = m && m.fromUid && msgUser(m.fromUid);
+      w && ("client" === T.kind || !msgIsClient(w)) && add(w.id);
+    });
+  }
+  return ids.map(msgUser).filter(Boolean);
+}
+// who a task can be given to from a chat: the firm's own people in it, never a client or anyone outside the staff
+const fcStaff = (T, u) => fcPeople(T).filter((x) => x.id !== (u && u.id) && !msgIsClient(x) && "function" == typeof tkRankOf && tkRankOf(x) > 0);
+const fcMayEveryone = (u) => FC_EVERYONE_ROLES.includes(fcRoleOf(u));
+// a line that tags Everyone names every person in the chat, for the people who may tag everyone
+{
+  const base = msgMentionsOf;
+  msgMentionsOf = function (text, T) {
+    const out = base.apply(this, arguments);
+    try {
+      const u = msgMe();
+      if (T && /(^|[^\w@])@everyone\b/i.test(String(text || "")) && fcMayEveryone(u)) fcPeople(T).forEach((x) => x.id !== u.id && !out.includes(x.id) && out.push(x.id));
+    } catch (e) {}
+    return out;
+  };
+}
+
+// ---- the read rows the platform keeps (a direct or group thread's own row, a job team thread's DB.msgReads) ----------
+function fcReadRow(T) {
+  if (!T) return null;
+  if (T.t) return T.t.read || {};
+  if ("job" === T.kind) return (DB.msgReads && DB.msgReads[T.key]) || {};
+  return null;
+}
+// who read a line and when, and who has not: the people in the chat other than its writer
+function fcReaders(T, m) {
+  const row = fcReadRow(T),
+    all = T.all(),
+    k = all.indexOf(m),
+    by = m.fromUid || ((DB.users || []).find((x) => x.name === m.by) || {}).id || "",
+    L = fcPeople(T).filter((x) => x.id !== by),
+    read = [],
+    not = [];
+  L.forEach((x) => {
+    const r = row && row[x.id];
+    r && k > -1 && (+r.n || 0) > k ? read.push({ u: x, at: r.at || "" }) : not.push({ u: x });
+  });
+  read.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  return { read: read, not: not, total: L.length };
+}
+function fcMayWhoRead(T, u, m) {
+  if (!T || !m || m.system || !fcReadRow(T)) return !1;
+  return msgMine(m, u) || FC_READ_ROLES.includes(fcRoleOf(u));
+}
+
+// ---- no signal: which of this phone's lines have not gone yet ---------------------------------------------------------
+function fcWaitGet() {
+  try {
+    const v = JSON.parse(localStorage.getItem(FC_WAIT_KEY) || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch (e) {
+    return fcWaitMem;
+  }
+}
+let fcWaitMem = [];
+function fcWaitSet(L) {
+  fcWaitMem = L;
+  try {
+    L.length ? localStorage.setItem(FC_WAIT_KEY, JSON.stringify(L)) : localStorage.removeItem(FC_WAIT_KEY);
+  } catch (e) {}
+}
+function fcHeld() {
+  // the phone is offline, or the hosted copy still holds edits it has not sent
+  if (!1 === navigator.onLine) return !0;
+  try {
+    return "function" == typeof cloudOn && cloudOn() && "undefined" != typeof Cloud && Cloud.state && !!(Cloud.state.pending || Cloud.state.syncing);
+  } catch (e) {
+    return !1;
+  }
+}
+function fcWaiting(id) {
+  const L = fcWaitGet();
+  if (!L.length) return !1;
+  if (!fcHeld()) return fcWaitSet([]), !1;
+  return L.includes(id);
+}
+function fcDelivered() {
+  try {
+    return "function" == typeof cloudOn && cloudOn() && Cloud.user && Cloud.user() && !Cloud.state.pending && !Cloud.state.syncing && !Cloud.state.err;
+  } catch (e) {
+    return !1;
+  }
+}
+
+// ---- open, and the frame's hand-over ----------------------------------------------------------------------------------
+function fcOpen(key, sub) {
+  const u = msgMe(),
+    T = msgThread(key, u);
+  if (!T) return void toast("That conversation is not one you can open");
+  ("chat" !== faScr || fcKey !== key || fcSub !== (sub || "")) && faPush();
+  (faScr = "chat"), (faHostView = ""), (faHostTitle = ""), (faMenuOn = !1), (faSheetOn = !1);
+  // the chat's job is the one the plus files to; the job switch clears the platform's open thread, so it comes first
+  T.pid && (!S || S.id !== T.pid) && "function" == typeof setCurrent && setCurrent(T.pid);
+  (fcKey = key), (fcSub = sub || ""), (msgKey = key), (msgListMode = !1);
+  fcSheetClose();
+  faPark();
+  render();
+  fcScrollEnd();
+}
+// Back to a chat from the frame's history
+function fcRestore(e) {
+  (fcKey = e.key || fcKey), (fcSub = e.sub || ""), (fcReadMid = e.mid || ""), (msgKey = fcKey), (msgListMode = !1);
+}
+// the platform opened a conversation while the switch is on (a toast's Open, a notification, a card): this screen
+function fcTake() {
+  if (!msgKey || !msgThread(msgKey)) return !1;
+  const key = msgKey;
+  setTimeout(() => fcOpen(key), 0);
+  return !0;
+}
+function fcScrollEnd() {
+  try {
+    const l = document.getElementById("fc-list");
+    l && (l.scrollTop = l.scrollHeight);
+  } catch (e) {}
+}
+
+// ---- the header: the chat's name and what it belongs to, once ----------------------------------------------------------
+function fcTopHtml(u) {
+  const T = fcT(u);
+  if (!T) return `<div class="fa-title"></div>`;
+  if ("read" === fcSub) return `<div class="fa-title">Who Read It</div>`;
+  if ("info" === fcSub) return `<div class="fa-title">Chat Info</div>`;
+  const kind = msgKindLabel(T, u),
+    n = fcPeople(T).length;
+  return `<button type="button" class="fc-head" data-fc-info aria-label="Chat info"><span class="fc-hn" data-nocase>${faEsc(T.title)}${kind ? `<span class="fc-hk"> · ${faEsc(kind)}</span>` : ""}</span><span class="fc-hs"><span>${n} ${1 === n ? "person" : "people"}</span><span class="fc-dot"> · </span><span>tap for info</span></span></button>`;
+}
+
+// ---- the lines ---------------------------------------------------------------------------------------------------------
+function fcLinesHtml(T, u, vis) {
+  if (!vis.length) {
+    const empty = { job: "Post an update and everyone on the job sees it.", client: "Write to the client here. They read everything in this conversation.", direct: "Say hello. Only the two of you read this.", group: "Say hello. Only the people in this group read it." }[T.kind];
+    return `<div class="fc-empty"><b>No messages yet</b><span>${faEsc(empty || "")}</span></div>`;
+  }
+  let day = "",
+    out = "";
+  const sameAs = (a, b) => a && b && !a.system && !b.system && (a.fromUid || a.by) === (b.fromUid || b.by) && String(msgWhen(a)).slice(0, 10) === String(msgWhen(b)).slice(0, 10);
+  vis.forEach((m, i) => {
+    const d = String(msgWhen(m)).slice(0, 10),
+      prev = vis[i - 1],
+      next = vis[i + 1];
+    d && d !== day && ((day = d), (out += `<div class="msg-day" role="separator"><span>${faEsc(msgDayLabel(d))}</span></div>`));
+    let h = "";
+    try {
+      h = msgLineHtml(m, T, u, { first: !sameAs(prev, m) || (d && String(msgWhen(prev)).slice(0, 10) !== d), last: !sameAs(m, next), tick: !1, read: !1 });
+    } catch (e) {
+      console.warn("field chat line", e);
+    }
+    out += h;
+  });
+  return out;
+}
+// my lines' word: Waiting until it has gone; on my last line, Read by n of m (Read in a one-to-one), else Sent
+function fcStatusOf(T, u, vis) {
+  const st = {};
+  let last = null;
+  vis.forEach((m) => msgMine(m, u) && !m.system && (last = m));
+  vis.forEach((m) => {
+    if (!msgMine(m, u) || m.system) return;
+    if (fcWaiting(m.id)) return void (st[m.id] = "Waiting");
+    if (m !== last) return;
+    const R = fcReadRow(T) ? fcReaders(T, m) : null;
+    st[m.id] = R && R.read.length ? `Read by ${R.read.length} of ${R.total}` : fcDelivered() ? "Delivered" : "Sent";
+  });
+  return st;
+}
+function fcDecorate(list, T, u, st) {
+  list.querySelectorAll(".cm[data-mid]").forEach((row) => {
+    const mid = row.dataset.mid,
+      m = fcMsg(T, mid);
+    if (!m || m.system || row.classList.contains("sys")) return;
+    row.querySelector(".fc-more") ||
+      row.insertAdjacentHTML("beforeend", `<button type="button" class="fc-more" data-fc-more="${faEsc(mid)}" aria-label="Options for this message">${fcSvg("more", 20, 2)}</button>`);
+    const s = st[mid],
+      tm = row.querySelector(".msg-time");
+    tm && s && !tm.querySelector(".fc-st") && tm.insertAdjacentHTML("afterbegin", `<span class="fc-st${"Waiting" === s ? " wait" : ""}" data-fc-st="${"Waiting" === s ? "waiting" : "sent"}">${faEsc(s)}</span><span class="fc-dot"> · </span>`);
+  });
+}
+
+// ---- the conversation screen: drawn in place, so the box keeps what is being typed ----------------------------------------
+function fcComposeHtml(T, u) {
+  const ro = !msgIn(T, u);
+  if (ro) return `<div class="fc-ro"><span>You are reading this as the owner. Add yourself on the full platform to write in it.</span></div>`;
+  return `<div class="fc-at" id="fc-at" hidden></div><div class="fc-reply" id="fc-reply" hidden></div><div class="fc-compose" id="fc-compose"><button type="button" class="fc-plus" data-fc-plus aria-label="Add a photo, a request, a delivery or a flag" aria-expanded="false">${fcSvg("plus", 24, 2)}</button><label class="fc-box"><textarea id="fc-text" rows="1" placeholder="${faEsc(fcPlaceholder(T))}" aria-label="Message" enterkeyhint="send" autocomplete="off"></textarea></label><button type="button" class="fc-send" data-fc-send aria-label="Send">${fcSvg("send", 24, 2.2)}</button></div>`;
+}
+function fcPlaceholder(T) {
+  try {
+    return T.t ? `Message ${"group" === T.kind ? T.title : msgFirst(T.title)}` : "Message the team";
+  } catch (e) {
+    return "Message";
+  }
+}
+function fcDrawPage(pg, u) {
+  const T = fcT(u);
+  if (!T) return void (pg.innerHTML = `<section data-fa-screen="chat" id="fc-chat"><div class="fa-empty">That conversation is not one you can open.</div></section>`);
+  if ("info" === fcSub) return fcDrawSub(pg, "info", fcInfoHtml(T, u));
+  if ("read" === fcSub) return fcDrawSub(pg, "read", fcReadHtml(T, u));
+  let sec = document.getElementById("fc-chat");
+  if (!sec || sec.dataset.fcKey !== T.key || !pg.contains(sec)) {
+    pg.innerHTML = `<section data-fa-screen="chat" id="fc-chat" data-fc-key="${faEsc(T.key)}"><div class="fc-list" id="fc-list" role="log" aria-label="Messages"></div>${fcComposeHtml(T, u)}</section>`;
+    sec = document.getElementById("fc-chat");
+    (fcLastHtml = ""), (fcLastKey = T.key), (fcSeenIds = null);
+  }
+  const all = T.all(),
+    vis = all.filter((m) => msgVisible(m, T, u));
+  // a line of mine that appeared while the phone has no signal, or while the sync still holds edits, is waiting: it
+  // never reads Sent before it has gone
+  if (fcSeenIds && fcHeld()) {
+    const add = vis.filter((m) => msgMine(m, u) && !fcSeenIds.has(m.id)).map((m) => m.id);
+    add.length && fcWaitSet(fcWaitGet().concat(add.filter((x) => !fcWaitGet().includes(x))));
+  }
+  fcSeenIds = new Set(vis.map((m) => m.id));
+  const st = fcStatusOf(T, u, vis),
+    html = fcLinesHtml(T, u, vis),
+    sig = html + "|" + JSON.stringify(st),
+    list = document.getElementById("fc-list");
+  if (list && sig !== fcLastHtml) {
+    const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 80 || !fcLastHtml;
+    list.innerHTML = html;
+    fcDecorate(list, T, u, st);
+    try {
+      "function" == typeof pstFill && pstFill(list);
+    } catch (e) {}
+    try {
+      "function" == typeof msgVoiceFill && msgVoiceFill(list);
+    } catch (e) {}
+    fcLastHtml = sig;
+    atEnd && (list.scrollTop = list.scrollHeight);
+  }
+  fcReplyDraw(T);
+  // read: the open conversation is seen while it is on the screen (the platform's own markers and read rows)
+  try {
+    msgIn(T, u) && msgSeenSet(T, u) && save();
+  } catch (e) {}
+}
+function fcDrawSub(pg, kind, inner) {
+  const html = `<section data-fa-screen="chat-${kind}" id="fc-${kind}">${inner}</section>`;
+  pg.dataset.fcLast !== html && ((pg.innerHTML = html), (pg.dataset.fcLast = html));
+  fcLastHtml = "";
+}
+function fcReplyDraw(T) {
+  const b = document.getElementById("fc-reply");
+  if (!b) return;
+  const on = !!(msgReplyTo && T && msgReplyTo.key === T.key);
+  b.hidden = !on;
+  const h = on ? `<span class="fc-rq"><b>Replying to <span data-nocase>${faEsc(msgFirst(msgReplyTo.by))}</span></b><span data-verbatim>${faEsc(String(msgReplyTo.text || "").slice(0, 120))}</span></span><button type="button" class="fa-ib" data-fc-replyx aria-label="Cancel Reply">${fcSvg("x", 20, 2)}</button>` : "";
+  b.dataset.h !== h && ((b.innerHTML = h), (b.dataset.h = h));
+}
+
+// ---- sending: the platform's one door ------------------------------------------------------------------------------------
+function fcSend() {
+  const tx = document.getElementById("fc-text"),
+    raw = tx ? tx.value.trim() : "",
+    u = msgMe(),
+    T = fcT(u);
+  if (!T || !tx) return;
+  if (!raw) return toast("Write a message first"), void tx.focus();
+  const pt = document.getElementById("chat-text"),
+    to = document.getElementById("chat-to");
+  if (!pt) return void toast("The message box is not ready; try again");
+  to && (to.value = "");
+  // the root sendChat signs the line with #chat-name, which only the platform's chat redraw fills;
+  // the field screen never runs that redraw, so after a change of person the box held the last one's name
+  const nm = document.getElementById("chat-name");
+  nm && (nm.value = u.name || "");
+  (msgKey = T.key), (msgListMode = !1);
+  pt.value = raw;
+  tx.value = "";
+  fcAtClose(), fcGrow(tx);
+  try {
+    sendChat();
+  } catch (e) {
+    console.warn("field chat send", e), toast("That message did not send; it is back in the box"), (tx.value = raw);
+  }
+  // the platform's box is the platform's: nothing typed here is left in it
+  setTimeout(() => {
+    pt.value === raw && (pt.value = "");
+  }, 0);
+  (msgKey = T.key), fcSub || render();
+  fcScrollEnd();
+}
+function fcGrow(t) {
+  if (!t) return;
+  if (!t.value) return void (t.style.height = "");
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight, 140) + "px";
+}
+
+// ---- tagging with @ -------------------------------------------------------------------------------------------------------
+function fcAtQuery(tx) {
+  const pos = tx.selectionStart == null ? tx.value.length : tx.selectionStart,
+    m = /(^|\s)@([A-Za-z]*)$/.exec(tx.value.slice(0, pos));
+  return m ? m[2] : null;
+}
+function fcAtClose() {
+  const p = document.getElementById("fc-at");
+  p && ((p.hidden = !0), (p.innerHTML = ""));
+}
+function fcAtDraw() {
+  const tx = document.getElementById("fc-text"),
+    p = document.getElementById("fc-at"),
+    u = msgMe(),
+    T = fcT(u);
+  if (!tx || !p || !T) return;
+  const q = fcAtQuery(tx);
+  if (null === q) return fcAtClose();
+  const ql = q.toLowerCase(),
+    P = fcPeople(T).filter((x) => x.id !== u.id && msgFirst(x.name).toLowerCase().startsWith(ql)),
+    all = fcPeople(T).filter((x) => x.id !== u.id).length,
+    every = fcMayEveryone(u) && "everyone".startsWith(ql),
+    head = ql ? `Names Starting With ${q.charAt(0).toUpperCase() + q.slice(1)}` : "Tag People in This Chat";
+  if (!P.length && !every) return fcAtClose();
+  p.innerHTML = `<div class="fc-at-h">${faEsc(head)}</div>${
+    every ? `<button type="button" class="fc-at-r" data-fc-tag="Everyone"><span class="fc-av ev" aria-hidden="true">${fcSvg("people", 20)}</span><span class="fc-at-n"><span>Everyone</span><span class="fc-at-s"><span class="fc-dot"> · </span><span>all ${all}</span></span></span></button>` : ""
+  }${P.map((x) => `<button type="button" class="fc-at-r" data-fc-tag="${faEsc(msgFirst(x.name))}"><span class="fc-av" aria-hidden="true" data-nocase>${faEsc(fcIni(x.name))}</span><span class="fc-at-n"><span data-nocase>${faEsc(msgFirst(x.name))}</span><span class="fc-at-s"><span class="fc-dot"> · </span><span>${faEsc(fcRoleName(x))}</span></span></span></button>`).join("")}`;
+  p.hidden = !1;
+}
+function fcTag(name) {
+  const tx = document.getElementById("fc-text");
+  if (!tx) return;
+  const pos = tx.selectionStart == null ? tx.value.length : tx.selectionStart,
+    before = tx.value.slice(0, pos).replace(/@([A-Za-z]*)$/, "@" + name + " "),
+    after = tx.value.slice(pos);
+  tx.value = before + after;
+  tx.focus();
+  try {
+    tx.setSelectionRange(before.length, before.length);
+  } catch (e) {}
+  fcAtClose(), fcGrow(tx);
+}
+
+// ---- hold a message: the sheet of what exists and works for this person -------------------------------------------------
+function fcActions(T, u, m) {
+  const L = [],
+    inT = msgIn(T, u),
+    key = T.key,
+    mid = m.id,
+    lang = (u && u.lang) || "en";
+  if (inT && !msgIsClient(u)) {
+    if (m.taskId) L.push({ k: "opentask", t: "Open Task", ic: "open", run: () => (fcSheetClose(), msgOpenTask(key, mid)) });
+    else {
+      L.push({ k: "task", t: "Make a Task", ic: "task", run: () => (fcSheetClose(), msgMakeTask(key, mid)) });
+      L.push({ k: "follow", t: "Follow Up", ic: "follow", sub: "Remind me later", run: () => ((fcSheetStep = "follow"), fcSheetDraw()) });
+      fcStaff(T, u).length && L.push({ k: "assign", t: "Assign to Someone", ic: "assign", run: () => ((fcSheetStep = "assign"), fcSheetDraw()) });
+    }
+    const C = fcCreateKinds(T, u);
+    C.length && L.push({ k: "create", t: "Create", ic: "create", kinds: C });
+    T.p && faMay("fraise") && L.push({ k: "flag", t: "Flag", ic: "flag", sub: "Safety, damage, delay", run: () => (fcSheetClose(), fcFlag(T)) });
+    L.push({ k: "reply", t: "Reply", ic: "reply", run: () => (fcSheetClose(), msgReplyStart(key, mid), fcReplyDraw(T), document.getElementById("fc-text")?.focus()) });
+  }
+  // a translation is on the line: the reader can see the words as they were written, and back
+  if (m.tr && m.tr[lang] && ("function" == typeof esLineLang ? esLineLang(m) : m.lang || "en") !== lang && "function" == typeof esTranslateLine) {
+    const orig = "undefined" != typeof esTrShowOrig && esTrShowOrig.has(mid);
+    L.push({ k: "translate", t: orig ? "See Translation" : "See Original", ic: "translate", run: () => (fcSheetClose(), esTranslateLine(mid)) });
+  }
+  fcMayWhoRead(T, u, m) && L.push({ k: "read", t: "Who Read It", ic: "read", run: () => (fcSheetClose(), faPush(), (fcSub = "read"), (fcReadMid = mid), render()) });
+  return L;
+}
+// what can be made from a message: only the kinds that exist and the person may make (RFI, report and punch list do
+// not exist as records yet)
+function fcCreateKinds(T, u) {
+  const out = [];
+  if (!T.p) return out;
+  faMay("rfq") && "function" == typeof rfqStartFromLines && out.push({ k: "rfq", t: "RFQ", run: () => (fcSheetClose(), fcAtJob(T), rfqStartFromLines([], { pid: T.p.id })) });
+  !msgIsField(u) && faMay("cos") && T.p.clientId && "function" == typeof newChangeOrderDialog && out.push({ k: "co", t: "Change Order", run: () => (fcSheetClose(), fcAtJob(T), newChangeOrderDialog({ clientId: T.p.clientId, projectId: T.p.id })) });
+  return out;
+}
+const fcAtJob = (T) => T.pid && (!S || S.id !== T.pid) && "function" == typeof setCurrent && (setCurrent(T.pid), (msgKey = T.key));
+function fcFlag(T) {
+  fcAtJob(T);
+  faOpenView("fraise", "Flag");
+}
+function fcSheetHtml(T, u, m) {
+  const head = `<div class="fa-grab" aria-hidden="true"></div>`,
+    quote = `<div class="fc-sq"><b data-nocase>${faEsc(msgMine(m, u) ? "You" : msgFirst(m.by) || "Someone")}</b><span data-verbatim>${faEsc(String(msgPreview(m, u) || "").slice(0, 140))}</span></div>`;
+  if ("assign" === fcSheetStep) {
+    const P = fcStaff(T, u);
+    return `${head}<div class="fc-sh-t">Assign to Someone</div>${quote}<div class="fc-sh-l">${P.map(
+      (x) => `<button type="button" class="fc-sb" data-fc-assign="${faEsc(x.id)}"><span class="fc-av" aria-hidden="true" data-nocase>${faEsc(fcIni(x.name))}</span><span class="fc-sbt"><span data-nocase>${faEsc(x.name)}</span><span class="fc-sbs"><span class="fc-dot"> · </span><span>${faEsc(fcRoleName(x))}</span></span></span></button>`,
+    ).join("")}</div><button type="button" class="fc-sb fc-sb-x" data-fc-step="">Back</button>`;
+  }
+  if ("follow" === fcSheetStep) {
+    const td = parse(today()),
+      d = (n) => iso(addDays(td, n)),
+      opts = [
+        ["Tomorrow", d(1)],
+        ["In 2 Days", d(2)],
+        ["Next Week", d(7)],
+      ];
+    return `${head}<div class="fc-sh-t">Follow Up</div>${quote}<div class="fc-sh-l">${opts.map(([l, v]) => `<button type="button" class="fc-sb" data-fc-follow="${v}"><span class="fc-sbt">${l}</span><span class="fc-sbv" data-nocase>${faEsc(fmt(v))}</span></button>`).join("")}<label class="fc-sb fc-date"><span class="fc-sbt">Pick a Date</span><input type="date" data-fc-followpick min="${faEsc(today())}" aria-label="Pick a date"></label></div><button type="button" class="fc-sb fc-sb-x" data-fc-step="">Back</button>`;
+  }
+  const L = fcActions(T, u, m);
+  return `${head}${quote}<div class="fc-sh-l">${L.map((a) =>
+    a.kinds
+      ? `<div class="fc-sb fc-create"><span class="fc-sbi">${fcSvg(a.ic)}</span><span class="fc-sbt">${a.t}</span><div class="fc-chips">${a.kinds.map((k) => `<button type="button" class="fc-chip" data-fc-createk="${k.k}">${k.t}</button>`).join("")}</div></div>`
+      : `<button type="button" class="fc-sb" data-fc-act="${a.k}"><span class="fc-sbi">${fcSvg(a.ic)}</span><span class="fc-sbt">${a.t}</span>${a.sub ? `<span class="fc-sbv">${a.sub}</span>` : ""}</button>`,
+  ).join("")}</div>`;
+}
+function fcSheetOpen(mid) {
+  const u = msgMe(),
+    T = fcT(u),
+    m = fcMsg(T, mid);
+  if (!T || !m || m.system || "System" === m.by) return;
+  (fcSheetMid = mid), (fcSheetStep = "");
+  fcSheetDraw();
+}
+function fcSheetDraw() {
+  const u = msgMe(),
+    T = fcT(u),
+    m = fcMsg(T, fcSheetMid);
+  if (!T || !m) return fcSheetClose();
+  let el = document.getElementById("fc-sheet");
+  el || ((el = document.createElement("div")), (el.id = "fc-sheet"), document.body.appendChild(el));
+  el.className = "on";
+  el.innerHTML = `<div class="fa-scrim" data-fc-sheetx></div><div class="fa-sheet fc-sheet" role="dialog" aria-label="Options on a message">${fcSheetHtml(T, u, m)}</div>`;
+  document.body.classList.add("fa-over");
+}
+function fcSheetClose() {
+  const el = document.getElementById("fc-sheet");
+  el && el.remove();
+  (fcSheetMid = ""), (fcSheetStep = "");
+  try {
+    faMenuOn || faSheetOn || document.body.classList.remove("fa-over");
+  } catch (e) {}
+}
+
+// ---- Who Read It (mock-up 4) ---------------------------------------------------------------------------------------------
+const fcClockOf = (at) => {
+  try {
+    return at ? msgClock({ at: String(at) }) : "";
+  } catch (e) {
+    return "";
+  }
+};
+function fcReadHtml(T, u) {
+  const m = fcMsg(T, fcReadMid);
+  if (!m || !fcMayWhoRead(T, u, m)) return `<div class="fa-empty">Who read a message is shown to the person who sent it.</div>`;
+  const R = fcReaders(T, m),
+    row = (x, right, dim) => `<div class="fc-rr"><span class="fc-av${dim ? " dim" : ""}" aria-hidden="true" data-nocase>${faEsc(fcIni(x.name))}</span><span class="fc-rn" data-nocase>${faEsc(msgFirst(x.name))}</span><span class="fc-rt">${right}</span></div>`,
+    N = m.nudge || null,
+    mayNudge = msgIn(T, u) && R.not.length && !N;
+  return `<div class="fc-rb ${msgMine(m, u) ? "me" : ""}"><span data-verbatim>${faEsc(String(msgPreview(m, u) || "").slice(0, 300))}</span><span class="fc-rbs"><span>Sent</span> <span data-nocase>${faEsc(msgClock(m))}</span>${msgMine(m, u) ? "" : ` · <span data-nocase>${faEsc(msgFirst(m.by))}</span>`}</span></div>
+<div class="fc-card" data-fc-readby><div class="fc-ch ok">Read by ${R.read.length}</div>${R.read.map((x) => row(x.u, `<span data-nocase>${faEsc(fcClockOf(x.at))}</span>`)).join("") || `<div class="fc-none">Nobody yet</div>`}</div>
+<div class="fc-card" data-fc-notread><div class="fc-ch bad"><span>Not Read Yet</span><span class="fc-dot"> · </span><span>${R.not.length}</span></div>${R.not.map((x) => row(x.u, "Not opened", !0)).join("") || `<div class="fc-none">Everyone has read it</div>`}</div>
+${mayNudge ? `<button type="button" class="fc-primary" data-fc-nudge="${faEsc(m.id)}">Nudge ${R.not.length}</button>` : N ? `<div class="fc-nudged"><span>Nudged</span> <span data-nocase>${faEsc(fcClockOf(N.at))}</span></div>` : ""}`;
+}
+// one nudge per message: a reply to it that tags the people who have not read it (the existing mention handling tells them)
+function fcNudge(mid) {
+  const u = msgMe(),
+    T = fcT(u),
+    m = fcMsg(T, mid);
+  if (!T || !m || m.nudge) return void toast("This message was already nudged");
+  const R = fcReaders(T, m);
+  if (!R.not.length) return void toast("Everyone has read it");
+  const names = R.not.map((x) => msgFirst(x.u.name));
+  m.nudge = { at: appNowIso(), by: u.name || "", to: R.not.map((x) => x.u.id) };
+  try {
+    audit("chat", m.id, "nudge", "", names.join(", "), `${u.name || "Someone"} nudged ${names.join(", ")}`);
+  } catch (e) {}
+  msgReplyTo = { key: T.key, id: m.id, by: m.by || "", text: String(msgPreview(m, u) || "").replace(/\s+/g, " ").trim() };
+  const pt = document.getElementById("chat-text");
+  if (!pt) return;
+  (msgKey = T.key), (pt.value = `${names.map((n) => "@" + n).join(" ")} please read this`);
+  try {
+    sendChat();
+  } catch (e) {
+    console.warn("nudge", e);
+  }
+  save(), render();
+  toast(`Nudged ${names.join(", ")}`, () => fcOpen(T.key));
+}
+
+// ---- Info: the people in the chat, and what exists for it ---------------------------------------------------------------
+function fcInfoHtml(T, u) {
+  const P = fcPeople(T),
+    kind = msgKindLabel(T, u),
+    rows = [];
+  T.p && faMay("plans") && rows.push(`<button type="button" class="fc-ir" data-fc-plans="${faEsc(T.p.id)}">${fcSvg("plans")}<span class="fc-irt">Current Plans</span><span class="fa-chev">${fcSvg("chev", 18, 2)}</span></button>`);
+  T.p && faMay("files") && rows.push(`<button type="button" class="fc-ir" data-fc-files="${faEsc(T.p.id)}">${fcSvg("files")}<span class="fc-irt">Job Files</span><span class="fa-chev">${fcSvg("chev", 18, 2)}</span></button>`);
+  "job" === T.kind && T.p && "function" == typeof msgMayAssign && msgMayAssign(u) && rows.push(`<button type="button" class="fc-ir" data-fc-crew="${faEsc(T.p.id)}">${fcSvg("people")}<span class="fc-irt">Change Crew</span><span class="fa-chev">${fcSvg("chev", 18, 2)}</span></button>`);
+  return `<div class="fc-ih"><b data-nocase>${faEsc(T.title)}</b>${kind ? `<span>${faEsc(kind)}</span>` : ""}</div><div class="fc-card"><div class="fc-ch"><span>People</span><span class="fc-dot"> · </span><span>${P.length}</span></div>${P.map(
+    (x) => `<div class="fc-rr"><span class="fc-av" aria-hidden="true" data-nocase>${faEsc(fcIni(x.name))}</span><span class="fc-rn"><span data-nocase>${faEsc(x.name)}</span>${x.id === u.id ? " <span>(you)</span>" : ""}</span><span class="fc-rt">${faEsc(fcRoleName(x))}</span></div>`,
+  ).join("")}</div>${rows.length ? `<div class="fc-card fc-irs">${rows.join("")}</div>` : ""}`;
+}
+
+// ---- taps ------------------------------------------------------------------------------------------------------------------
+document.addEventListener(
+  "click",
+  (e) => {
+    // the click a finger's lift makes after a long press lands on the sheet's backdrop: it must not close the sheet
+    if (fcHeldAt && Date.now() - fcHeldAt < 800 && e.target && e.target.closest && e.target.closest("#fc-sheet [data-fc-sheetx]")) return e.preventDefault(), void e.stopPropagation();
+  },
+  !0,
+);
+document.addEventListener("click", (e) => {
+  const t = e.target && e.target.closest ? e.target : null;
+  if (!t || !t.closest("#fa-top, #fa-page, #fc-sheet")) return;
+  let b;
+  if ((b = t.closest("[data-fc-info]"))) return e.preventDefault(), faPush(), (fcSub = "info"), void render();
+  if ((b = t.closest("[data-fc-send]"))) return e.preventDefault(), void fcSend();
+  if ((b = t.closest("[data-fc-plus]"))) return e.preventDefault(), fcSheetClose(), (faSheetOn = !0), void faDraw();
+  if ((b = t.closest("[data-fc-more]"))) return e.preventDefault(), void fcSheetOpen(b.dataset.fcMore);
+  if ((b = t.closest("[data-fc-tag]"))) return e.preventDefault(), void fcTag(b.dataset.fcTag);
+  if ((b = t.closest("[data-fc-replyx]"))) return e.preventDefault(), (msgReplyTo = null), void fcReplyDraw(fcT());
+  if ((b = t.closest("[data-fc-sheetx]"))) return e.preventDefault(), void fcSheetClose();
+  if ((b = t.closest("[data-fc-step]"))) return e.preventDefault(), (fcSheetStep = b.dataset.fcStep), void fcSheetDraw();
+  if ((b = t.closest("[data-fc-nudge]"))) return e.preventDefault(), void fcNudge(b.dataset.fcNudge);
+  if ((b = t.closest("[data-fc-act]"))) {
+    e.preventDefault();
+    const u = msgMe(),
+      T = fcT(u),
+      m = fcMsg(T, fcSheetMid),
+      a = m && fcActions(T, u, m).find((x) => x.k === b.dataset.fcAct);
+    return void (a && a.run ? a.run() : fcSheetClose());
+  }
+  if ((b = t.closest("[data-fc-createk]"))) {
+    e.preventDefault();
+    const u = msgMe(),
+      T = fcT(u),
+      k = T && fcCreateKinds(T, u).find((x) => x.k === b.dataset.fcCreatek);
+    return void (k ? k.run() : fcSheetClose());
+  }
+  if ((b = t.closest("[data-fc-assign]"))) {
+    e.preventDefault();
+    const T = fcT(),
+      mid = fcSheetMid;
+    fcSheetClose();
+    const u = msgMe(),
+      to = fcStaff(T, u).find((x) => x.id === b.dataset.fcAssign);
+    if (!T || !to) return void toast("That person cannot take a task from this chat");
+    // down the chain it is theirs at once; to the same rank or upward it is offered (tkGivesAtOnce, the one rule)
+    return void msgMakeTask(T.key, mid, { toUid: to.id, offer: !("function" == typeof tkGivesAtOnce && tkGivesAtOnce(u, to)) });
+  }
+  if ((b = t.closest("[data-fc-follow]"))) {
+    e.preventDefault();
+    const T = fcT(),
+      mid = fcSheetMid;
+    fcSheetClose();
+    return void (T && msgMakeTask(T.key, mid, { due: b.dataset.fcFollow, follow: !0 }));
+  }
+  if ((b = t.closest("[data-fc-plans]"))) return e.preventDefault(), fcAtJob(fcT() || {}), void faOpenView("plans", "Current Plans");
+  if ((b = t.closest("[data-fc-files]"))) return e.preventDefault(), fcAtJob(fcT() || {}), void faOpenView("files", "Job Files");
+  if ((b = t.closest("[data-fc-crew]"))) return e.preventDefault(), void msgTeamEdit(b.dataset.fcCrew);
+});
+document.addEventListener("change", (e) => {
+  const f = e.target;
+  if (!f || !f.matches || !f.matches("#fc-sheet [data-fc-followpick]") || !f.value) return;
+  const T = fcT(),
+    mid = fcSheetMid,
+    v = f.value;
+  fcSheetClose();
+  T && msgMakeTask(T.key, mid, { due: v, follow: !0 });
+});
+document.addEventListener("input", (e) => {
+  if (!e.target || "fc-text" !== e.target.id) return;
+  fcGrow(e.target), fcAtDraw();
+});
+document.addEventListener("keydown", (e) => {
+  if (!e.target || "fc-text" !== e.target.id) return;
+  if ("Enter" === e.key && !e.shiftKey && !e.isComposing) return e.preventDefault(), void fcSend();
+  "Escape" === e.key && fcAtClose();
+});
+// the long press: half a second, the finger did not move; the lift that follows does not reach the sheet
+{
+  let timer = 0,
+    at = null,
+    held = !1;
+  const off = () => (clearTimeout(timer), (timer = 0));
+  document.addEventListener(
+    "touchstart",
+    (e) => {
+      const line = e.target && e.target.closest && e.target.closest("#fc-list .cm[data-mid]");
+      held = !1;
+      if (!line || e.target.closest("button, a, audio, input, textarea")) return;
+      const t = e.touches[0];
+      at = [t.clientX, t.clientY];
+      off();
+      timer = setTimeout(() => {
+        timer = 0;
+        held = !0;
+        fcHeldAt = Date.now();
+        fcSheetOpen(line.dataset.mid);
+        try {
+          navigator.vibrate && navigator.vibrate(10);
+        } catch (x) {}
+      }, 500);
+    },
+    { passive: !0 },
+  );
+  document.addEventListener("touchmove", (e) => at && timer && Math.hypot(e.touches[0].clientX - at[0], e.touches[0].clientY - at[1]) > 8 && off(), { passive: !0 });
+  document.addEventListener(
+    "touchend",
+    (e) => {
+      off();
+      // the press opened the sheet: the lift is not a tap (no click reaches the backdrop)
+      held && e.cancelable && e.preventDefault();
+      held = !1;
+    },
+    { passive: !1 },
+  );
+  document.addEventListener("touchcancel", off, { passive: !0 });
+  document.addEventListener("contextmenu", (e) => {
+    const line = e.target && e.target.closest && e.target.closest("#fc-list .cm[data-mid]");
+    if (!line) return;
+    e.preventDefault();
+    document.getElementById("fc-sheet") || ((fcHeldAt = Date.now()), fcSheetOpen(line.dataset.mid));
+  });
+}
+// the signal comes back (or goes): the lines say so by themselves
+["online", "offline"].forEach((ev) =>
+  window.addEventListener(ev, () =>
+    setTimeout(() => {
+      try {
+        fcOnScreen() && ((fcLastHtml = ""), render());
+      } catch (e) {}
+    }, 300),
+  ),
+);
+// on the hosted copy a line waits for the sync too: look again while one is waiting
+setInterval(() => {
+  try {
+    fcOnScreen() && fcWaitGet().length && !fcHeld() && ((fcLastHtml = ""), render());
+  } catch (e) {}
+}, 5e3);
+
+// ---- the look: the frame's colors only ---------------------------------------------------------------------------------
+const FC_CSS = `
+body.fa-on.fa-chat #fa-bar{display:none}
+body.fa-on.fa-chat #fa-page{bottom:var(--msg-kb,0px);background:var(--fa-ground)}
+body.fa-on.fa-chat #fa-page > section{background:var(--fa-ground)}
+#fc-chat{display:flex;flex-direction:column;height:100%;min-height:0!important}
+.fc-head{flex:1;min-width:0;min-height:44px;border:0;background:none;text-align:left;padding:0;display:flex;flex-direction:column;justify-content:center;gap:2px;color:var(--fa-ink);font:inherit;cursor:pointer}
+.fc-hn{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fa-ink)}
+.fc-hk{font-weight:700}
+.fc-hs{font-size:12px;font-weight:500;color:var(--fa-active);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-list{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:12px 8px 8px 12px;display:flex;flex-direction:column;gap:8px;-webkit-overflow-scrolling:touch}
+.fc-list .cm{display:flex;align-items:center;gap:4px;max-width:100%;padding:0;background:transparent;border-radius:0;align-self:stretch;font-size:15px;position:relative;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.fc-list .cm.me{flex-direction:row-reverse;justify-content:flex-start}
+.fc-list .cm.sys{justify-content:center}
+.fc-list .msg-col{display:flex;flex-direction:column;gap:4px;min-width:0;max-width:300px;align-items:flex-start}
+.fc-list .cm.me .msg-col{align-items:flex-end;max-width:290px}
+.fc-list .msg-av,.fc-list .msg-tools,.fc-list .msg-tick,.fc-list .msg-rxpick{display:none!important}
+.fc-list .msg-bub::before,.fc-list .msg-bub::after{display:none!important}
+.fc-list .msg-bub{background:var(--fa-card);color:var(--fa-ink);border:0;border-radius:4px 16px 16px 16px;padding:9px 12px;box-shadow:none;display:flex;flex-direction:column;gap:4px;line-height:1.35;max-width:100%;overflow-wrap:anywhere}
+.fc-list .cm.me .msg-bub{background:var(--fa-tint);color:var(--fa-ink);border-radius:16px 4px 16px 16px}
+.fc-list .msg-bub .who b{font-size:12px;font-weight:700;color:var(--fa-active)}
+.fc-list .msg-tx{font-size:15px}
+.fc-list .msg-time{font-size:11px;color:var(--fa-ink3);display:block;text-align:left;margin:0}
+.fc-list .cm.me .msg-time{color:var(--fa-active);font-weight:600;text-align:right}
+.fc-list .msg-at,.fc-list .cm.me .msg-at{color:var(--fa-active);text-decoration:none;font-weight:700}
+.fc-list .msg-card{background:var(--fa-card);border:1px solid var(--fa-rule);color:var(--fa-ink);border-radius:10px;min-height:44px}
+.fc-list .msg-card .muted,.fc-list .msg-card .small{color:var(--fa-ink2)}
+.fc-list .cm.me .msg-quote{background:var(--fa-card);border-left-color:var(--fa-active)}
+.fc-list .cm.me .msg-quote span,.fc-list .cm.me .msg-bub .st,.fc-list .cm.me .msg-bub .st a{color:var(--fa-ink2)}
+.fc-list .msg-quote{border-left:3px solid var(--fa-active);background:var(--fa-ground);color:var(--fa-ink);border-radius:6px;padding:4px 8px;display:flex;flex-direction:column;text-align:left;font:inherit;font-size:13px}
+.fc-list .msg-mk{min-height:32px;border:1px solid var(--fa-rule);background:var(--fa-card);color:var(--fa-active);border-radius:16px;font-size:12px;font-weight:600;padding:0 10px;display:inline-flex;align-items:center;gap:4px}
+.fc-list .msg-day{align-self:center;font-size:12px;color:var(--fa-ink3);padding:4px 0}
+.fc-list .msg-day span{background:var(--fa-ground)}
+.fc-st{font-weight:600;color:var(--fa-active)}
+.fc-st.wait{color:var(--fa-warn)}
+.fc-more{width:44px;height:44px;flex:none;border:0;background:none;color:var(--fa-ink3);border-radius:22px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.fc-more:active{background:var(--fa-tint)}
+.fc-empty{margin:auto 8px;padding:24px 12px;display:flex;flex-direction:column;gap:4px;text-align:center;color:var(--fa-ink2);font-size:14px}
+.fc-empty b{color:var(--fa-ink);font-size:15px}
+.fc-compose{display:flex;align-items:flex-end;gap:8px;padding:8px 10px 12px;background:var(--fa-card);border-top:1px solid var(--fa-rule);flex:none}
+.fc-plus{width:44px;height:44px;flex:none;border-radius:22px;border:0;background:var(--fa-tint);color:var(--fa-ink);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.fc-box{flex:1;min-width:0;display:flex}
+#fc-text{flex:1;min-width:0;min-height:44px;max-height:140px;box-sizing:border-box;border-radius:22px;border:1px solid var(--fa-rule);background:var(--fa-card);color:var(--fa-ink);padding:11px 16px;font:inherit;font-size:16px;line-height:20px;resize:none;outline:none}
+#fc-text:focus{border-color:var(--fa-ink3)}
+.fc-send{width:48px;height:48px;flex:none;border-radius:24px;border:0;background:var(--fa-primary);color:var(--fa-on-primary);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.fc-ro{padding:12px 16px;background:var(--fa-card);border-top:1px solid var(--fa-rule);font-size:14px;color:var(--fa-ink2)}
+.fc-reply{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;background:var(--fa-card);border-top:1px solid var(--fa-rule);flex:none}
+.fc-reply[hidden],.fc-at[hidden]{display:none}
+.fc-rq{flex:1;min-width:0;display:flex;flex-direction:column;border-left:3px solid var(--fa-active);padding-left:8px;font-size:13px;color:var(--fa-ink2)}
+.fc-rq b{color:var(--fa-ink);font-size:13px}
+.fc-rq span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-at{background:var(--fa-card);border-top:1px solid var(--fa-rule);border-radius:16px 16px 0 0;padding:10px 14px 4px;flex:none;max-height:46vh;overflow-y:auto}
+.fc-at-h{font-size:13px;font-weight:700;color:var(--fa-ink2);padding-bottom:6px}
+.fc-at-r{width:100%;min-height:52px;border:0;border-top:1px solid var(--fa-rule);background:none;display:flex;align-items:center;gap:12px;padding:0;text-align:left;color:var(--fa-ink);font:inherit;cursor:pointer}
+.fc-at-n{flex:1;min-width:0;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-at-s,.fc-sbs{font-weight:400;color:var(--fa-ink3);font-size:13px}
+.fc-av{width:36px;height:36px;flex:none;border-radius:18px;background:var(--fa-tint);color:var(--fa-active);font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.fc-av.ev{color:var(--fa-ink)}
+.fc-av.dim{color:var(--fa-ink2)}
+#fc-sheet{position:fixed;inset:0;z-index:62}
+.fc-sheet{gap:12px}
+.fc-sq{display:flex;flex-direction:column;gap:2px;font-size:14px;color:var(--fa-ink2);background:var(--fa-ground);border-radius:12px;padding:8px 12px}
+.fc-sq b{font-size:12px;color:var(--fa-ink)}
+.fc-sq span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.fc-sh-t{font-size:17px;font-weight:700;color:var(--fa-ink)}
+.fc-sh-l{display:flex;flex-direction:column}
+.fc-sb{width:100%;min-height:48px;border:0;border-bottom:1px solid var(--fa-rule);background:none;color:var(--fa-ink);font:inherit;font-size:16px;text-align:left;display:flex;align-items:center;gap:14px;padding:0 4px;cursor:pointer;box-sizing:border-box}
+.fc-sb:active{background:var(--fa-tint)}
+.fc-sbi{display:flex;color:var(--fa-ink2);flex:none}
+.fc-sbt{flex:1;min-width:0}
+.fc-sbv{margin-left:auto;font-size:14px;color:var(--fa-ink3);flex:none}
+.fc-sb-x{justify-content:center;border-bottom:0;color:var(--fa-ink2)}
+.fc-create{flex-wrap:wrap;padding:10px 4px 12px;cursor:default}
+.fc-create .fc-sbt{flex:1 1 auto}
+.fc-chips{display:flex;flex-wrap:wrap;gap:8px;width:100%;padding-left:36px}
+.fc-chip{min-height:44px;padding:0 14px;border:1px solid var(--fa-rule);border-radius:22px;background:var(--fa-card);color:var(--fa-active);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fc-date input{min-height:40px;border:1px solid var(--fa-rule);border-radius:10px;background:var(--fa-card);color:var(--fa-ink);font:inherit;padding:0 8px}
+#fc-read,#fc-info{padding:16px;display:flex;flex-direction:column;gap:16px;background:var(--fa-ground)}
+.fc-rb{align-self:flex-start;max-width:290px;background:var(--fa-card);border-radius:4px 16px 16px 16px;padding:9px 12px;display:flex;flex-direction:column;gap:4px;font-size:15px;line-height:1.35;color:var(--fa-ink);overflow-wrap:anywhere}
+.fc-rb.me{align-self:flex-end;background:var(--fa-tint);border-radius:16px 4px 16px 16px}
+.fc-rbs{font-size:11px;color:var(--fa-active);font-weight:600;text-align:right}
+.fc-card{background:var(--fa-card);border-radius:14px;padding:4px 16px}
+.fc-ch{font-size:13px;font-weight:600;color:var(--fa-ink2);padding:12px 0 6px}
+.fc-ch.ok{color:var(--fa-ok)}
+.fc-ch.bad{color:var(--fa-bad)}
+.fc-rr{display:flex;align-items:center;gap:12px;min-height:52px;border-bottom:1px solid var(--fa-rule)}
+.fc-rr:last-child{border-bottom:0}
+.fc-rn{flex:1;min-width:0;font-size:16px;color:var(--fa-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-rt{font-size:14px;color:var(--fa-ink2);flex:none}
+.fc-none{font-size:14px;color:var(--fa-ink3);padding:4px 0 14px}
+.fc-primary{min-height:48px;border-radius:12px;border:0;background:var(--fa-primary);color:var(--fa-on-primary);font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.fc-nudged{font-size:14px;color:var(--fa-ink2);text-align:center}
+.fc-ih{display:flex;flex-direction:column;gap:2px;padding:0 4px}
+.fc-ih b{font-size:18px;color:var(--fa-ink)}
+.fc-ih span{font-size:13px;color:var(--fa-ink3)}
+.fc-irs{padding:0 8px}
+.fc-ir{width:100%;min-height:52px;border:0;border-bottom:1px solid var(--fa-rule);background:none;color:var(--fa-ink);font:inherit;font-size:16px;display:flex;align-items:center;gap:12px;text-align:left;padding:0 8px;cursor:pointer}
+.fc-ir:last-child{border-bottom:0}
+.fc-ir svg{color:var(--fa-ink2);flex:none}
+.fc-irt{flex:1}
+`;
+function fcCss() {
+  if (document.getElementById("fc-css")) return;
+  const s = document.createElement("style");
+  (s.id = "fc-css"), (s.textContent = FC_CSS), document.head.appendChild(s);
+}
+/*<</fieldchat.js>>*/
