@@ -486,6 +486,25 @@ Think past (mine, 12-16):
   - Send My Day stays as the last step on the crew's screen: the answers make a draft, and the person sends it.
 - **Page 9, each person's end-of-day question (shown to Alan 12-17).** Brought in line with the settled rules before he saw it: the question says "the site closes in 5 minutes", not "you clock out in 5 minutes", because the hour does not stop the clock; the hours on the draft read 7 h 55 min (8:00 to 4:25 less the 30-minute lunch); the line "Only you see this chat" is off, because his day goes to the foreman once he sends it. Open for him: on the man's own phone the assistant writes in Spanish (the mock-up shows English so Alan can read it); what happens when he does not answer (settled earlier: one reminder, then the foreman).
 
+### Hold a message: task page, follow up, remind me, calendar event (Alan, 12-17)
+
+Alan: "when you hold a message down - it should give you the option to create a calendar event that syncs to your calendar and sends it to whoever you put on there"; "When you click to create a task - it should take you directly to the task page"; "Follow ups are essential a task to follow up with a vendor, sub, inspector, etc"; "We need to add a reminder option that give the ability for them to get reminder about the message that was sent - just like you have follow ups now."
+
+**Built (branch `claude/chat-hold-options`, `tests/field_hold_walk.py`):**
+- **Make a Task** creates the task and opens its page at once. The page itself is as the platform draws it; Alan has its screenshot and will say what changes.
+- **Follow Up** is a task to follow up with a person outside the chat. Who first: the vendors and subs the job has an order with and the agencies that inspect it (names only), or a typed name. Then the day. The task's title and record keep who it is with (`followWith`).
+- **Remind Me** is the person's own reminder about the message: a dated task in their own list, flagged `reminder`. One a person a message; another day moves it; Remove Reminder takes it off. Nobody else sees it and the message is not marked as a task.
+- **Calendar Event**: the form is filled from the message's own words (the day and hour it names, in English or Spanish; tomorrow at 10:00 when it names neither), the job as the place, the writer picked. Saved in the app's one calendar (`DB.calendar.external`). A tagged line in the chat tells the people invited; the event comes up on their Home; the message and that line carry Open Event; the person who made it can cancel it, and the people invited are told. Where that person's Google is connected it goes to Google Calendar with invitations (`gaBook`, the call Book It uses), and the pull from Google does not add it a second time.
+- Foremen, PMs, the coordinator and the owner may add an outside email; the crew invite people in the chat only (my default; Alan's to change).
+
+**Not built, and what it rests on:**
+- Google Calendar is only on the hosted copy, per person, once they connect Google. The test site has no Google connection: there an event is saved in the app, the firm's people are told in the app, and an outside address is kept but not invited (the toast says so).
+- The crew have no Google account, so their events never reach a Google calendar; they are in the app only.
+- A time changed in Google does not come back to the app's copy of the event (a cancellation does).
+- A reminder has a day, not an hour. A ring at a set time needs the installed app's notifications.
+- An outside person is a typed email; picking a vendor's or sub's contact from the firm's records is not built.
+- The platform's own chat (the switch off) is unchanged.
+
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.
