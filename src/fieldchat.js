@@ -645,7 +645,8 @@ document.addEventListener("click", (e) => {
     fcSheetClose();
     return void (T && msgMakeTask(T.key, mid, { due: b.dataset.fcFollow, follow: !0 }));
   }
-  if ((b = t.closest("[data-fc-plans]"))) return e.preventDefault(), fcAtJob(fcT() || {}), void faOpenView("plans", "Current Plans");
+  // Current Plans opens the project page's Documents (src/fieldproject.js) when it is in the build
+  if ((b = t.closest("[data-fc-plans]"))) return e.preventDefault(), fcAtJob(fcT() || {}), void ("function" == typeof fpOpen ? fpOpen(b.dataset.fcPlans, "docs") : faOpenView("plans", "Current Plans"));
   if ((b = t.closest("[data-fc-files]"))) return e.preventDefault(), fcAtJob(fcT() || {}), void faOpenView("files", "Job Files");
   if ((b = t.closest("[data-fc-crew]"))) return e.preventDefault(), void msgTeamEdit(b.dataset.fcCrew);
 });

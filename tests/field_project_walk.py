@@ -127,7 +127,8 @@ async def rules(pg, who, where, money=True):
     D = await pg.evaluate(DRAWN)
     m = MONEY.findall(D['txt']) if money else []
     g = GLYPH.findall(D['txt'])
-    step(s['sideways'] <= 0 and len(D['prim']) <= 1 and not g and not m and not D['small'],
+    # the rules are checked on the project page's own screens only: on any other screen the step fails, not passes
+    step(s['own'] in ('project', 'folder', 'phase', 'newtask') and s['sideways'] <= 0 and len(D['prim']) <= 1 and not g and not m and not D['small'],
          f'{who}: {where} does not scroll sideways ({s["sideways"]}px), has one filled primary at most ({D["prim"]}), no glyph icons {g or ""}, no money {m or ""}, every tap target 44 px {D["small"][:3] or ""}')
 
 async def toast_text(pg):
@@ -299,7 +300,8 @@ async def main():
             await pg.wait_for_timeout(150)
             g = await pg.evaluate("() => getComputedStyle(document.getElementById('fa-page')).backgroundColor")
             bar = await pg.evaluate("() => { const b = document.querySelector('#fa-page [data-fp-progress] i, #fa-page [data-fp-bar] i'); return b ? getComputedStyle(b).backgroundColor : ''; }")
-            step(rgb_hex(g) == ground, f'look {name}: the phase is drawn in the look\'s colors (ground {rgb_hex(g)}, bar {rgb_hex(bar)})')
+            own = (await screen(pg))['own']
+            step(own == 'phase' and rgb_hex(g) == ground, f'look {name}: the phase is drawn in the look\'s colors (ground {rgb_hex(g)}, bar {rgb_hex(bar)})')
             if name != 'mono':
                 await shot(pg, '6h_phase_' + name)
         await pg.evaluate("() => faSetLook('mono')")
@@ -374,8 +376,8 @@ async def main():
         await tap(pg, '#fa-page [data-fp-create]')
         rec = await pg.evaluate("() => { const a = DB.projects.find((p) => p.id === 'p121').actions.find((x) => /^Confirm the inspector/.test(x.title)); return a ? { assignee: a.assignee, state: (a.handoff || {}).state || '', to: (a.handoff || {}).toUid || '' } : null; }")
         step(rec and rec['state'] == 'offered' and rec['to'] == 'u_alan', f'foreman: a task for the PM is offered, not put on him (tkGivesAtOnce) ({rec})')
-        # the PM's task, found on the platform's Tasks page with the switch off
-        await sign_in(pg, 'u_alan')
+        # the task the foreman put on Alberto on the phase, found on Alberto's own Tasks page with the switch off
+        await sign_in(pg, 'u_alberto')
         await pg.evaluate("() => { try { localStorage.removeItem('sd.fieldapp'); } catch (e) {} faLeave(); view = 'tkall'; render(); }")
         await pg.wait_for_timeout(400)
         txt = await pg.evaluate("() => (document.querySelector('.view.on') || {}).innerText || ''")

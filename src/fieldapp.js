@@ -229,7 +229,9 @@ function faPush() {
   // the field app's own chat screen (src/fieldchat.js) keeps which chat and which of its screens was up
   "chat" === faScr && "undefined" != typeof fcKey
     ? faHist.push({ scr: "chat", key: fcKey, sub: fcSub, mid: fcReadMid })
-    : faHist.push({ scr: faScr, view: faHostView, title: faHostTitle, key: "chat" === faHostView && "undefined" != typeof msgKey ? msgKey : null });
+    : "project" === faScr && "function" == typeof fpSave
+      ? faHist.push({ scr: "project", fp: fpSave() }) // the project page (src/fieldproject.js) keeps its tab and screen
+      : faHist.push({ scr: faScr, view: faHostView, title: faHostTitle, key: "chat" === faHostView && "undefined" != typeof msgKey ? msgKey : null });
   faHist.length > 30 && faHist.shift();
 }
 // the platform under one of the frame's own screens rests on the person's first page, never on a conversation (an open
@@ -281,6 +283,7 @@ function faBack() {
   (faMenuOn = !1), (faSheetOn = !1);
   if (!e) return faGoOwn("home", !1);
   if ("chat" === e.scr && "function" == typeof fcRestore) return fcRestore(e), faGoOwn("chat", !1);
+  if ("project" === e.scr && "function" == typeof fpRestore) return fpRestore(e.fp), faGoOwn("project", !1);
   if ("host" !== e.scr) return faGoOwn(e.scr, !1);
   (faScr = "host"), (faHostView = e.view), (faHostTitle = e.title);
   faNav = !0;
@@ -524,14 +527,17 @@ function faDraw() {
   b.classList.add("fa-on");
   faApplyLook();
   const own = "host" !== faScr,
-    chat = "chat" === faScr && "function" == typeof fcDrawPage;
+    chat = "chat" === faScr && "function" == typeof fcDrawPage,
+    proj = "project" === faScr && "function" == typeof fpDrawPage;
   b.classList.toggle("fa-own", own);
   b.classList.toggle("fa-host", !own);
   b.classList.toggle("fa-chat", chat);
+  b.classList.toggle("fa-proj", proj);
   chat && fcCss();
+  proj && fpCss();
   // the header: the menu on a top screen, Back on anything else
   const top = faEl("fa-top", "header"),
-    back = "host" === faScr || "settings" === faScr || "language" === faScr || chat,
+    back = "host" === faScr || "settings" === faScr || "language" === faScr || chat || proj,
     title = faTitleNow(),
     tools =
       "home" === faScr
@@ -539,11 +545,12 @@ function faDraw() {
         : "projects" === faScr
           ? `<button type="button" class="fa-ib" data-fa-search aria-label="Search">${faSvg("search", 22)}</button>`
           : "";
-  const topHtml = `${back ? `<button type="button" class="fa-ib" data-fa-back aria-label="Back">${faSvg("back", 24, 2)}</button>` : `<button type="button" class="fa-ib" data-fa-menu aria-label="Menu" aria-expanded="${faMenuOn}">${faSvg("menu", 24)}</button>`}${chat ? fcTopHtml(u) : `<div class="fa-title" ${"host" === faScr ? "data-nocase" : ""}>${faEsc(title)}</div>`}${tools}`;
+  const topHtml = `${back ? `<button type="button" class="fa-ib" data-fa-back aria-label="Back">${faSvg("back", 24, 2)}</button>` : `<button type="button" class="fa-ib" data-fa-menu aria-label="Menu" aria-expanded="${faMenuOn}">${faSvg("menu", 24)}</button>`}${chat ? fcTopHtml(u) : proj ? fpTopHtml(u) : `<div class="fa-title" ${"host" === faScr ? "data-nocase" : ""}>${faEsc(title)}</div>`}${tools}`;
   top.innerHTML !== topHtml && (top.innerHTML = topHtml);
   // the page: the frame's own screen, or nothing (the platform's page shows between the header and the bar)
   const pg = faEl("fa-page");
   if (chat) (pg.hidden = !1), fcDrawPage(pg, u);
+  else if (proj) (pg.dataset.fcLast = ""), fpDrawPage(pg, u);
   else if (own) {
     pg.dataset.fcLast = "";
     const html = "home" === faScr ? `<section data-fa-screen="home" id="fa-home">${faHomeHtml(u)}</section>` : "projects" === faScr ? `<section data-fa-screen="projects" id="fa-projects">${faProjectsHtml(u)}</section>` : "settings" === faScr ? `<section data-fa-screen="settings" id="fa-settings">${faSettingsHtml(u)}</section>` : "todo" === faScr ? `<section data-fa-screen="todo" id="fa-todo">${faTodoHtml(u)}</section>` : `<section data-fa-screen="language" id="fa-language">${faLanguageHtml(u)}</section>`;
@@ -552,7 +559,7 @@ function faDraw() {
   } else (pg.hidden = !0), pg.innerHTML && (pg.innerHTML = "");
   // the bar: five items; the plus is the screen's one filled button only on the frame's own screens
   const bar = faEl("fa-bar", "nav"),
-    tab = "host" === faScr ? (faHostView === faClockView() && "Clock" === faHostTitle ? "clock" : "To Do" === faHostTitle ? "todo" : "") : "home" === faScr ? "chats" : "projects" === faScr ? "projects" : "todo" === faScr ? "todo" : "",
+    tab = "host" === faScr ? (faHostView === faClockView() && "Clock" === faHostTitle ? "clock" : "To Do" === faHostTitle ? "todo" : "") : "home" === faScr ? "chats" : "projects" === faScr || proj ? "projects" : "todo" === faScr ? "todo" : "",
     n = faTodoN(),
     item = (k, ic, t, extra) => `<button type="button" class="fa-tab ${tab === k ? "on" : ""}" data-fa-tab="${k}"${tab === k ? ' aria-current="page"' : ""}>${faSvg(ic, 24)}<span>${t}</span>${extra || ""}</button>`;
   bar.setAttribute("aria-label", "Field app");
@@ -665,6 +672,7 @@ document.addEventListener("click", (e) => {
     e.preventDefault();
     const pid = b.dataset.faJob,
       name = (b.querySelector(".fa-rt") || {}).textContent || "";
+    if ("function" == typeof fpOpen) return void fpOpen(pid); // the field app's own project page (src/fieldproject.js)
     faPush();
     (faScr = "host"), (faHostTitle = name.trim()), (faHostView = ""), (faNav = !0);
     try {
