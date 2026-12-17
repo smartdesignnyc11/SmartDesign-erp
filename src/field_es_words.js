@@ -1478,4 +1478,8 @@ esAdd({
   "There is no task list for your role": "No hay lista de tareas para tu puesto",
   "No chats yet. One starts when you are put on a job or someone writes to you.": "Todavía no hay chats. Uno empieza cuando te ponen en una obra o alguien te escribe.",
   "No projects yet. A project shows here once you are put on its crew.": "Todavía no hay obras. Una obra aparece aquí cuando te ponen en su cuadrilla.",
+  "Nothing needs you right now.": "Nada te necesita ahora mismo.",
+  Platform: "Plataforma",
+  "Use the Full Platform": "Usar la Plataforma Completa",
+  "You are on the full platform. A link with field=1 opens the field app again": "Estás en la plataforma completa. Un enlace con field=1 abre de nuevo la app de obra",
 });

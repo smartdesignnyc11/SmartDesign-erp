@@ -14,8 +14,26 @@ from harness import async_playwright, open_app, sign_in, URL  # noqa: E402
 
 SHOTS = os.environ.get('FA_SHOTS', '')  # a folder outside the repo for the screenshots, or nothing
 # The platform's phone for the crew as master drew it before the field app (2026-12-17, d0a464c): the bar and the heading
-OFF_BAR = ['Clock', 'Requests', 'Schedule', 'Messages']
-OFF_HEAD = 'Clock'
+# The platform's phone as master drew it before the field app (2026-12-17, d0a464c): each role's bar (labels without their
+# counts) and first heading
+OFF = {
+    'u_alberto': (['Clock', 'Requests', 'Schedule', 'Messages'], 'Clock'),
+    'u_angel': (['Today', 'Daily Log', 'Site', 'Requests', 'Messages'], 'Today'),
+    'u_alan': (['Today', 'Projects', 'Clients', 'Tasks', 'Messages'], 'Today'),
+}
+# where Clock and To Do land: a platform page (its view) or the frame's own screen
+CLOCK_VIEW = {'crew': 'time', 'foreman': 'ftoday', 'PM': 'time'}
+TODO_AT = {'crew': ('own', 'todo'), 'foreman': ('own', 'todo'), 'PM': ('view', 'tkall')}
+OFF_JS = """() => ({ bar: [...document.querySelectorAll('.tabbar button, .tabbar a, .mtabs button')].filter((b) => b.getClientRects().length).map((b) => b.innerText.trim().split('\\n')[0].trim()),
+    head: ((document.querySelector('.view.on .ph h2, .view.on h1, .view.on h2') || {}).innerText || '').trim(), fa: !!document.querySelector('#fa-bar, #fa-top, #fa-page') || document.body.classList.contains('fa-on') })"""
+# the To Do badge, and the number the screen it opens shows: the frame's To Do (its rows and its count) or the Tasks
+# page's own mark (data-ocbadge="tkall": "N late or due today", or "Nothing late or due today")
+TODO_JS = """() => { const n = +((document.querySelector('#fa-bar [data-fa-tab=todo] .fa-n') || {}).innerText || 0);
+  const own = document.getElementById('fa-todo');
+  if (own && own.getClientRects().length) return { badge: n, shown: +((own.querySelector('[data-fa-count]') || {}).innerText || 0), rows: own.querySelectorAll('[data-tkopen]').length, empty: !!own.querySelector('[data-fa-empty]'), title: (document.querySelector('#fa-top .fa-title') || {}).innerText };
+  const m = document.querySelector('.view.on [data-ocbadge=tkall]'), t = m ? m.innerText : '';
+  return { badge: n, shown: /^\\d+/.test(t) ? parseInt(t, 10) : (m ? 0 : -1), rows: -1, empty: false, title: (document.querySelector('#fa-top .fa-title') || {}).innerText, mark: t };
+}"""
 LOOKS = {  # name: (ground, primary)
     'mono': ('#f4f4f2', '#111111'),
     'paper': ('#f4f1ea', '#1b1a17'),
@@ -103,10 +121,10 @@ async def main():
         b, pg, errs = await open_app(p, phone=True)
         # ---- 1. the switch off: the platform's phone is what it was
         await pg.evaluate("() => { try { localStorage.removeItem('sd.fieldapp'); } catch (e) {} }")
-        await sign_in(pg, 'u_alberto')
-        off = await pg.evaluate("""() => ({ bar: [...document.querySelectorAll('.tabbar button, .tabbar a, .mtabs button')].filter((b) => b.getClientRects().length).map((b) => b.innerText.trim()),
-            head: ((document.querySelector('.view.on .ph h2, .view.on h1, .view.on h2') || {}).innerText || '').trim(), fa: !!document.querySelector('#fa-bar, #fa-top, #fa-page') && document.body.classList.contains('fa-on') })""")
-        step(off['bar'] == OFF_BAR and off['head'] == OFF_HEAD and not off['fa'], f'switch off: the crew phone is unchanged (bar {off["bar"]}, heading {off["head"]!r}, frame {off["fa"]})')
+        for uid, who in (('u_alberto', 'crew'), ('u_angel', 'foreman'), ('u_alan', 'PM')):
+            await sign_in(pg, uid)
+            off = await pg.evaluate(OFF_JS)
+            step((off['bar'], off['head']) == OFF[uid] and not off['fa'], f'switch off: the {who} phone is unchanged (bar {off["bar"]}, heading {off["head"]!r}, frame {off["fa"]})')
         # ---- 2. the switch on (the person's setting), then a reload
         await pg.goto(URL + '?field=1')
         await booted(pg)
@@ -156,8 +174,23 @@ async def main():
             for k in ('projects', 'clock', 'todo', 'chats'):
                 await tap(pg, f'#fa-bar [data-fa-tab="{k}"]')
                 s = await pg.evaluate(SCREEN)
-                ok = (s['own'] == 'home') if k == 'chats' else (s['own'] == 'projects') if k == 'projects' else (s['host'] and bool(s['view']))
-                step(ok and s['sideways'] <= 0, f'{who}: {k} opens a page and does not scroll sideways ({s})')
+                if k == 'clock':
+                    ok = s['host'] and s['view'] == CLOCK_VIEW[who]
+                elif k == 'todo':
+                    w = TODO_AT[who]
+                    ok = (s['own'] == 'todo') if w[0] == 'own' else (s['host'] and s['view'] == w[1])
+                else:
+                    ok = s['own'] == ('home' if k == 'chats' else 'projects')
+                step(ok and s['sideways'] <= 0, f'{who}: {k} opens its page and does not scroll sideways ({s})')
+                if k == 'todo':
+                    T = await pg.evaluate(TODO_JS)
+                    good = T['badge'] == T['shown'] and (T['rows'] < 0 or T['rows'] == T['badge']) and (T['badge'] > 0 or T['rows'] < 0 or T['empty'])
+                    step(good and T['title'] == 'To Do', f'{who}: the To Do badge is the number the screen it opens shows ({T})')
+                if k == 'projects':
+                    P = await pg.evaluate("""() => { const u = msgMe(), L = tkMineOpen(u.id); return [...document.querySelectorAll('#fa-projects [data-fa-job]')].map((r) => {
+                        const t = (r.querySelector('.fa-l2') || {}).innerText || '', m = /^(\\d+) task/.exec(t); return { id: r.dataset.faJob, shown: m ? +m[1] : 0, want: L.filter((x) => x.projectId === r.dataset.faJob).length }; }); }""")
+                    bad = [x for x in P if x['shown'] != x['want']]
+                    step(P and not bad, f'{who}: each project row\'s task count is tkMineOpen for that job ({P})')
                 if who == 'PM' and k == 'projects':
                     await shot(pg, 'projects_pm')
                 if k == 'projects':
@@ -278,6 +311,33 @@ async def main():
              f'Spanish: the bar, the assistant row and the menu read in Spanish ({es})')
         await shot(pg, 'home_crew_es')
         await pg.evaluate("() => { DB.users.find((u) => u.id === 'u_alberto').lang = 'en'; save(); }")
+        # ---- 8. the way out: Use the Full Platform brings the platform's own bar back, and it stays off
+        await sign_in(pg, 'u_alan')
+        await tap(pg, '#fa-top [data-fa-menu]')
+        await tap(pg, '#fa-menu [data-fa-item="settings"]')
+        await pg.evaluate("() => { document.getElementById('toast').innerText = ''; }")
+        await tap(pg, '#fa-settings [data-fa-look="mono"]')
+        t = await pg.evaluate("() => document.getElementById('toast').innerText")
+        step(not t.strip(), f'look: tapping the look already chosen shows no toast ({t!r})')
+        D = await pg.evaluate(DRAWN)
+        step(len(D['prim']) <= 1 and 'Use the Full Platform' not in D['prim'], f'Settings: Use the Full Platform is not a primary button ({D["prim"]})')
+        await tap(pg, '#fa-settings [data-fa-leave]')
+        off = await pg.evaluate(OFF_JS)
+        t = await pg.evaluate("() => document.getElementById('toast').innerText")
+        step(off['bar'] == OFF['u_alan'][0] and not off['fa'] and 'full platform' in t, f'Use the Full Platform: the frame is gone and the platform\'s bar is back, with a toast ({off}, {t!r})')
+        await pg.reload()
+        await booted(pg)
+        off = await pg.evaluate(OFF_JS)
+        step(off['bar'] == OFF['u_alan'][0] and not off['fa'], f'Use the Full Platform: still off after a reload ({off})')
+        await pg.goto(URL + '?field=1')
+        await booted(pg)
+        on = await pg.evaluate("() => ({ fa: document.body.classList.contains('fa-on'), own: !!document.querySelector('#fa-home'), url: location.search })")
+        step(on['fa'] and on['own'] and 'field' not in on['url'], f'field=1 turns it on again, and the link\'s word leaves the address ({on})')
+        await pg.goto(URL + '?field=0')
+        await booted(pg)
+        off = await pg.evaluate(OFF_JS)
+        k = await pg.evaluate("() => { try { return localStorage.getItem('sd.fieldapp'); } catch (e) { return 'x'; } }")
+        step(not off['fa'] and k is None and off['bar'] == OFF['u_alan'][0], f'field=0 in the link turns it off ({off}, stored {k!r})')
         # ---- page errors during the walk
         step(not errs, f'no page errors during the walk {errs[:3] or ""}'.strip())
         await b.close()

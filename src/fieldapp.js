@@ -22,17 +22,38 @@
 --------------------------------------------------------------------------------------------------------------------- */
 const FA_KEY = "sd.fieldapp";
 // the switch: the person turned it on (here, or by a link with field=1, which keeps it), on a phone, signed in, not a client
+// field=1 turns it on, field=0 turns it off; the link's word is then taken out of the address, so a reload keeps the
+// person's own choice (Use the Full Platform stays off). faMem holds it where the browser keeps no storage.
+let faMem = null;
 (function faFromLink() {
+  const m = /[?&]field=([01])(&|$)/.exec(location.search || "");
+  if (!m) return;
+  faMem = "1" === m[1];
   try {
-    /[?&]field=1(&|$)/.test(location.search) && localStorage.setItem(FA_KEY, "1");
+    faMem ? localStorage.setItem(FA_KEY, "1") : localStorage.removeItem(FA_KEY);
+  } catch (e) {}
+  try {
+    const q = (location.search || "").replace(/^\?/, "").split("&").filter((x) => x && !/^field=/.test(x)).join("&");
+    history.replaceState(history.state, "", location.pathname + (q ? "?" + q : "") + location.hash);
   } catch (e) {}
 })();
 function faFlag() {
-  let on = !1;
+  if (null !== faMem) return faMem;
   try {
-    on = "1" === localStorage.getItem(FA_KEY);
+    return "1" === localStorage.getItem(FA_KEY);
+  } catch (e) {
+    return !1;
+  }
+}
+// the way out (Alan: nothing is removed from the main platform): the platform's own bars and menu come back
+function faLeave() {
+  faMem = !1;
+  try {
+    localStorage.removeItem(FA_KEY);
   } catch (e) {}
-  return on || /[?&]field=1(&|$)/.test(location.search || "");
+  (faHist = []), (faScr = "home"), (faHostView = ""), (faHostTitle = ""), (faMenuOn = !1), (faSheetOn = !1), (faUid = "");
+  render();
+  toast("You are on the full platform. A link with field=1 opens the field app again");
 }
 function faMe() {
   try {
@@ -65,18 +86,16 @@ const faLookOf = (u) => (FA_LOOKS.some((x) => x[0] === (u && u.faLook)) ? u.faLo
 function faSetLook(name) {
   const u = faMe();
   if (!u || !FA_LOOKS.some((x) => x[0] === name)) return !1;
-  if (u.faLook !== name) {
-    const was = faLookOf(u);
-    u.faLook = name;
-    try {
-      "function" == typeof audit && audit("user", u.id, "field app look", was, name);
-    } catch (e) {}
-    save();
-  }
+  const was = faLookOf(u);
+  if (was === name) return !0;
+  u.faLook = name;
+  try {
+    "function" == typeof audit && audit("user", u.id, "field app look", was, name);
+  } catch (e) {}
+  save();
   faApplyLook();
   render();
-  const L = FA_LOOKS.find((x) => x[0] === name);
-  toast(`Look: ${L[1]}`);
+  toast(`Look: ${FA_LOOKS.find((x) => x[0] === name)[1]}`);
   return !0;
 }
 function faApplyLook() {
@@ -119,16 +138,13 @@ const faSvg = (k, n, w) => `<svg viewBox="0 0 24 24" width="${n || 24}" height="
 // the person's clock: the Clock page, else the foreman's Today (his Clock In sits at its top)
 const faClockView = () => (faMay("time") && ["crew", "driver", "foreman"].includes(role()) ? "time" : faMay("ftoday") ? "ftoday" : faMay("time") ? "time" : "");
 // To Do: the Tasks page, else where the field's tasks are drawn (the foreman's Today, the crew's Clock: Put on You)
-function faTodo() {
-  if (faMay("tkall")) return { v: "tkall" };
-  if (faMay("ftoday")) return { v: "ftoday", at: ".tkr-mine" };
-  if (faMay("time")) return { v: "time", at: ".tkr-mine" };
-  return null;
-}
-// THE To Do number: the platform's Tasks badge for the person (late plus due today, taskviews.js tkTasksBadgeN)
+// To Do: the Tasks page where the person has one (its badge is the Tasks badge, tkTasksBadgeN, the number that page
+// marks); else the frame's own To Do, the list put on the person (tkMineOpen, src/taskfield.js), whose count is the badge
+const faTodoPage = () => faMay("tkall");
+const faMine = (u) => ("function" == typeof tkMineOpen ? tkMineOpen((u || faMe() || {}).id) : []);
 function faTodoN() {
   try {
-    return "function" == typeof tkTasksBadgeN ? tkTasksBadgeN() : 0;
+    return faTodoPage() ? ("function" == typeof tkTasksBadgeN ? tkTasksBadgeN() : 0) : faMine().length;
   } catch (e) {
     return 0;
   }
@@ -193,7 +209,7 @@ let faScr = "home", // home | projects | settings | language | host
   faMenuOn = !1,
   faSheetOn = !1,
   faWasOn = !1;
-const FA_OWN_TITLE = { home: "Chats", projects: "Projects", settings: "Settings", language: "Language" };
+const FA_OWN_TITLE = { home: "Chats", projects: "Projects", settings: "Settings", language: "Language", todo: "To Do" };
 function faPush() {
   faHist.push({ scr: faScr, view: faHostView, title: faHostTitle, key: "chat" === faHostView && "undefined" != typeof msgKey ? msgKey : null });
   faHist.length > 30 && faHist.shift();
@@ -265,10 +281,7 @@ function faTab(k) {
     const v = faClockView();
     return v ? faOpenView(v, "Clock") : toast("There is no clock for your role");
   }
-  if ("todo" === k) {
-    const t = faTodo();
-    return t ? faOpenView(t.v, "To Do", t.at) : toast("There is no task list for your role");
-  }
+  if ("todo" === k) return faTodoPage() ? faOpenView("tkall", "To Do") : faGoOwn("todo");
 }
 function faMenuGo(k) {
   faMenuOn = !1;
@@ -380,7 +393,7 @@ function faJobs(u) {
 function faProjectsHtml(u) {
   let mine = [];
   try {
-    mine = tkAll({ open: !0, uid: u.id }).filter((t) => t.ownerUid === u.id);
+    mine = faMine(u);
   } catch (e) {}
   const L = faJobs(u);
   return (
@@ -399,7 +412,15 @@ function faSettingsHtml(u) {
   return `<div class="fa-sec">Look</div>${FA_LOOKS.map(
     ([k, l]) =>
       `<button type="button" class="fa-row fa-opt" data-fa-look="${k}" role="radio" aria-checked="${k === cur}"><span class="fa-sw fa-sw-${k}" aria-hidden="true"><i></i><b></b></span><span class="fa-mid"><span class="fa-rt">${l}</span></span>${k === cur ? `<span class="fa-tick">${faSvg("check", 20, 2.2)}</span>` : ""}</button>`,
-  ).join("")}`;
+  ).join("")}<div class="fa-sec">Platform</div><button type="button" class="fa-row fa-opt" data-fa-leave><span class="fa-mid"><span class="fa-rt">Use the Full Platform</span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
+}
+// the frame's own To Do for the field: what is put on the person, each row the platform's own (it opens the sheet, Done)
+function faTodoHtml(u) {
+  const L = faMine(u)
+    .slice()
+    .sort((a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")));
+  if (!L.length) return `<div class="fa-empty" data-fa-empty>Nothing needs you right now.</div>`;
+  return `<div class="fa-sec fa-todo-h"><span>Put on You</span> <span class="fa-cnt" data-fa-count>${L.length}</span></div><div class="fa-todo">${L.map((t) => tkRowOpenHtml(t)).join("")}</div>`;
 }
 const faEsOpen = (u) => "function" == typeof esSetLang && ["foreman", "crew", "driver"].includes(u.role) && ("es" === u.lang || ("function" == typeof esReviewed && esReviewed()));
 function faLanguageHtml(u) {
@@ -486,13 +507,13 @@ function faDraw() {
   // the page: the frame's own screen, or nothing (the platform's page shows between the header and the bar)
   const pg = faEl("fa-page");
   if (own) {
-    const html = "home" === faScr ? `<section data-fa-screen="home" id="fa-home">${faHomeHtml(u)}</section>` : "projects" === faScr ? `<section data-fa-screen="projects" id="fa-projects">${faProjectsHtml(u)}</section>` : "settings" === faScr ? `<section data-fa-screen="settings" id="fa-settings">${faSettingsHtml(u)}</section>` : `<section data-fa-screen="language" id="fa-language">${faLanguageHtml(u)}</section>`;
+    const html = "home" === faScr ? `<section data-fa-screen="home" id="fa-home">${faHomeHtml(u)}</section>` : "projects" === faScr ? `<section data-fa-screen="projects" id="fa-projects">${faProjectsHtml(u)}</section>` : "settings" === faScr ? `<section data-fa-screen="settings" id="fa-settings">${faSettingsHtml(u)}</section>` : "todo" === faScr ? `<section data-fa-screen="todo" id="fa-todo">${faTodoHtml(u)}</section>` : `<section data-fa-screen="language" id="fa-language">${faLanguageHtml(u)}</section>`;
     pg.innerHTML !== html && (pg.innerHTML = html);
     pg.hidden = !1;
   } else (pg.hidden = !0), pg.innerHTML && (pg.innerHTML = "");
   // the bar: five items; the plus is the screen's one filled button only on the frame's own screens
   const bar = faEl("fa-bar", "nav"),
-    tab = "host" === faScr ? (faHostView === faClockView() && "Clock" === faHostTitle ? "clock" : "To Do" === faHostTitle ? "todo" : "") : "home" === faScr ? "chats" : "projects" === faScr ? "projects" : "",
+    tab = "host" === faScr ? (faHostView === faClockView() && "Clock" === faHostTitle ? "clock" : "To Do" === faHostTitle ? "todo" : "") : "home" === faScr ? "chats" : "projects" === faScr ? "projects" : "todo" === faScr ? "todo" : "",
     n = faTodoN(),
     item = (k, ic, t, extra) => `<button type="button" class="fa-tab ${tab === k ? "on" : ""}" data-fa-tab="${k}"${tab === k ? ' aria-current="page"' : ""}>${faSvg(ic, 24)}<span>${t}</span>${extra || ""}</button>`;
   bar.setAttribute("aria-label", "Field app");
@@ -613,6 +634,7 @@ document.addEventListener("click", (e) => {
     }
     return void ((faHostView = view), faDraw(), window.scrollTo(0, 0));
   }
+  if ((b = t.closest("[data-fa-leave]"))) return e.preventDefault(), faLeave();
   if ((b = t.closest("[data-fa-look]"))) return e.preventDefault(), faSetLook(b.dataset.faLook);
   if ((b = t.closest("[data-fa-lang]"))) {
     e.preventDefault();
@@ -671,6 +693,9 @@ body.fa-host #fa-top .fa-title{font-size:18px}
 .fa-empty{padding:28px 20px;font-size:15px;color:var(--fa-ink2);background:var(--fa-card)}
 .fa-sec{padding:18px 16px 8px;font-size:13px;font-weight:700;color:var(--fa-ink3);background:var(--fa-ground)}
 .fa-opt{min-height:64px}
+.fa-todo{background:var(--fa-card);padding:0 16px}
+.fa-todo-h{display:flex;align-items:center;gap:6px}
+.fa-cnt{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--fa-tint);color:var(--fa-ink);font-size:12px;display:inline-flex;align-items:center;justify-content:center}
 .fa-tick{color:var(--fa-active);display:flex;flex:none}
 .fa-sw{width:40px;height:40px;border-radius:50%;border:1px solid var(--fa-rule);display:flex;align-items:center;justify-content:center;gap:3px;flex:none;overflow:hidden}
 .fa-sw i,.fa-sw b{width:14px;height:14px;border-radius:7px;display:block}
