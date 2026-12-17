@@ -77,7 +77,7 @@ The field sees hours only. Labor cost, and other people's hours and stats, are o
 
 The app has three looks (Alan 12-17): White and Black, which uses the main platform's own colors and is the one selected first; Ink and Paper (near-black on warm paper); and Blue. Each person picks one in the first-day walkthrough and can change it in Settings; it is saved on the person. Status colors are the same in both, and anything a client sees has one firm look. Every screen is built from named colors from stage 1 and checked in all three looks.
 
-The first-day walkthrough is five screens at first sign-in, in the person's language: language, look, how the clock works (Allow Location), the assistant and its name, notifications (Allow Notifications). Mock-ups 20 to 20d. A staff voice sample joins it once the attorney confirms.
+The first-day walkthrough runs at first sign-in, in the person's language (redone 12-17 on Alan's review): language; look; the clock (arrive, leave, steps; Allow Location; no lunch, break or "it asks" lines); what the assistant does (writes up the day, gets materials, reminds, answers, follows up, speaks the person's language; nothing sent without their OK); its name, with a short example; then one page per feature: chats, the plus button, plans and documents, To Do with tasks and hours; notifications last (Allow Notifications). Foremen and leads get one more page on running the job. Feature pages can be skipped and are kept under Help. Mock-ups 20 to 20j. A staff voice sample joins it once the attorney confirms.
 
 ## The project page and the menu (Alan, 12-17)
 

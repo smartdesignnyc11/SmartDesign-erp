@@ -302,6 +302,16 @@ Think past (mine, 12-16):
   - Hours and cost are not switches that are off; they are not offered on a client report. The Hours switch is removed from 18 (it was drawn there, off). They stay on the internal kinds.
   - This closes the question of what the client report holds. My earlier proposal (completed work, photos, coming next, decisions needed) stays as the four sections offered, all the maker's choice.
   - My reading: the same rule applies to labor cost, internal notes and names of people's hours anywhere on the PDF, so a client report has no place they can appear, including inside a task line.
+- **The first-day walkthrough reviewed (Alan 12-17).** On a marked-up screenshot of 20b: "Get rid of those items in the screenshot I gave you. Tell them more about what the ai assistant can do and how it can help them. Provide more pages on the different features the app has."
+  - **20b, the clock:** "Lunch and breaks" and "It asks, it never guesses" removed. Arrive, Leave and Steps stay.
+    - My reading: the lunch line on the notifications page ("Lunch and closing") went with them; that row is now "A task or a delivery".
+  - **20c, the assistant:** now six things it does, each with a plain example: writes up your day, gets your materials, reminds you, ask it anything, follows up, speaks your language. Subtitle: "It works for you. Nothing is sent without your OK."
+  - **20d, its name:** the name field, with a short example of the assistant asking about materials and offering Send or Change.
+  - **New feature pages:** 20e chats (job chats, voice notes, Spanish and English, @, who read it, hold a message); 20f the plus button (camera, request material, delivery, flag, record); 20g plans and documents (folders, a plan change, mark-up, no signal); 20h To Do, tasks, My Hours, the menu.
+  - **20i notifications** stays last.
+  - **20j, one more page for foremen and leads:** Today, Schedule, crew hours, material requests, reports. Crew do not see it.
+  - Think past it: eleven pages is long for a first sign-in, so the feature pages have Skip Tour and stay under Help; language, look, location, the assistant and notifications cannot be skipped. Each person sees only pages for features their rules allow.
+  - Also answered: he did not understand the question on Running Late and Report Done; explained that they send a note to the PM and change nothing. Still his call.
 - **Four answers (Alan 12-17).**
   - **"The project should open on the today page."** Settled.
   - **"Not sure what should be there on day one and yes different people should see a different menu."**
