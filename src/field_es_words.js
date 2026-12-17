@@ -1900,7 +1900,7 @@ esAdd({
   "Not Yet": "Todavía No",
   "Nothing Needed": "No Hace Falta Nada",
   "No Sub Needed": "Ningún Subcontratista",
-  "Send My Day": "Mandar Mi Día",
+  "Send My Day": "Mandar mi Día",
   "Start Over": "Empezar de Nuevo",
   "Worked On": "Trabajé En",
   "Is It Done": "Quedó Terminado",

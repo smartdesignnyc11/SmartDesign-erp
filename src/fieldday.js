@@ -119,7 +119,8 @@ function fdForemanQs(u, D) {
     td = today(),
     job = fdJobName(p),
     first = { k: "work", label: "Completed", text: `${fdSay(u, `Hi ${fdFirst(u)}.`)} ${fdSay(u, `What was completed at ${job}?`)} ${fdSay(u, "Send me photos of what got done today and anything the team should be aware of.")}` },
-    spec = [],
+    dels = [],
+    tasks = [],
     fixed = [];
   // the inspection coming on the schedule (skipped when none is coming)
   const ins = (p.inspections || []).filter((i) => i && i.date && i.date >= td && i.date <= iso(addDays(td, 7)) && !["passed", "failed", "cancelled"].includes(i.status)).sort((a, b) => String(a.date).localeCompare(String(b.date)))[0];
@@ -130,14 +131,16 @@ function fdForemanQs(u, D) {
     .forEach((po) => {
       const what = (po.lines || []).map((l) => l.item || l.desc || "").filter(Boolean).slice(0, 2).join(", "),
         tail = `${po.vendor || "Order"}${what ? ": " + what : ""}`;
-      spec.push({ k: "del", id: po.id, label: "Delivery", tail: tail, src: "From a purchase order due today", chips: ["Yes", "Not Yet"], text: `${fdSay(u, "Did this delivery arrive today?")} ${tail}.` });
+      dels.push({ k: "del", id: po.id, label: "Delivery", tail: tail, src: "From a purchase order due today", chips: ["Yes", "Not Yet"], text: `${fdSay(u, "Did this delivery arrive today?")} ${tail}.` });
     });
   // the foreman's own tasks due today (it helps him remember)
-  fdTasksDue(u).forEach((t) => spec.push({ k: "task", id: t.key || "", label: "Task", tail: t.title, src: "From your tasks", chips: ["Done", "Not Yet"], text: `${fdSay(u, "This task was due today. Is it done?")} ${t.title}.` }));
+  fdTasksDue(u).forEach((t) => tasks.push({ k: "task", id: t.key || "", label: "Task", tail: t.title, src: "From your tasks", chips: ["Done", "Not Yet"], text: `${fdSay(u, "This task was due today. Is it done?")} ${t.title}.` }));
   fixed.push({ k: "mat", label: "Materials", chips: ["Nothing Needed"], text: fdSay(u, "Do you need any materials on site?") });
   fixed.push({ k: "sub", label: "Sub", chips: ["No Sub Needed"], text: fdSay(u, "Do we need to schedule a sub?") });
-  // five follow-ups at most, most important first: the inspection, what the records name, then materials and subs
-  const room = Math.max(0, FD_MAX_FOLLOW - fixed.length),
+  // five follow-ups at most, most important first: the inspection, what the records name (one of each kind before a
+  // second of any), then materials and subs
+  const spec = [dels[0], tasks[0], ...dels.slice(1), ...tasks.slice(1)].filter(Boolean),
+    room = Math.max(0, FD_MAX_FOLLOW - fixed.length),
     follow = [...fixed.filter((q) => "insp" === q.k), ...spec.slice(0, room), ...fixed.filter((q) => "insp" !== q.k)];
   ["Good.", "Got it.", "Okay.", "Got it.", "Okay."].forEach((w, i) => follow[i] && (follow[i].text = `${fdSay(u, w)} ${follow[i].text}`));
   return { ask: [first, ...follow], later: spec.slice(room).map((q) => ({ k: q.k, id: q.id, tail: q.tail })) };
@@ -423,7 +426,7 @@ function fdCss() {
 .fd-m .fd-t{display:block;font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere}
 .fd-src{font-size:12px;opacity:.7;margin:0 0 4px}
 .fd-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.fd-chip{height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--line,#d0d0d0);background:transparent;color:inherit;font-size:13px;line-height:1;cursor:pointer}
+.fd-chip{height:32px!important;min-height:32px!important;padding:0 12px;border-radius:16px;border:1px solid var(--line,#d0d0d0);background:transparent;color:inherit;font-size:13px;line-height:1;cursor:pointer}
 .fd-draft,.fd-day{border:1px solid var(--line,#d0d0d0);border-radius:12px;padding:12px;margin-top:10px}
 .fd-days{margin:0 0 12px}
 .fd-dh{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:8px;font-size:14px}

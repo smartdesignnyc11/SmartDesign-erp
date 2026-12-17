@@ -76,7 +76,7 @@ CHAT = """() => { const T = document.getElementById('pa-thread'); if (!T) return
     sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth }; }"""
 FILED = """(uid) => { const u = DB.users.find((x) => x.id === uid), td = today(), logs = ((DB.field || {}).logs || []).filter((l) => l.date === td && (l.days || []).some((d) => d.uid === uid)),
   reqs = DB.projects.flatMap((p) => (p.requests || []).filter((r) => 'day' === r.via && String(r.at).slice(0, 10) === td && r.by === ((DB.employees.find((e) => e.id === (u.empId || u.employeeId)) || {}).name || u.name)).map((r) => ({ what: r.what, pid: p.id, status: r.status, id: r.id }))),
-  dms = ((DB.threads || (typeof msgStore === 'function' ? msgStore() : [])) || []).filter((t) => (t.members || []).includes(uid) && (t.msgs || []).some((m) => (m.cards || []).some((c) => 'log' === c.kind && logs.some((l) => l.id === c.id)))).map((t) => t.members.find((x) => x !== uid));
+  dms = ((DB.threads || (typeof msgStore === 'function' ? msgStore() : [])) || []).filter((t) => (t.members || []).includes(uid) && (t.msgs || []).some((m) => (m.uid === uid || m.byUid === uid || m.by === u.name) && (m.cards || []).some((c) => 'log' === c.kind && logs.some((l) => l.id === c.id)))).map((t) => t.members.find((x) => x !== uid));
   return { logs: logs.map((l) => ({ id: l.id, status: l.status, day: l.days.find((d) => d.uid === uid) })), reqs: reqs, dms: dms, state: (((DB.asst || {})[uid] || {}).fd || {}).state || '' }; }"""
 
 async def open_asst(pg):
@@ -139,7 +139,7 @@ async def main():
         d = (c or {}).get('draft') or {}
         step(bool(d) and d.get('ans') == [A1, A2, A3] and d.get('send'), f'{who}: the draft of his day shows his own words, each as typed, with Send My Day ({d.get("ans")})')
         step('Angel' in d.get('text', '') and 'pedido de material' in d.get('text', ''), f'{who}: the draft says the material need goes to the foreman as a request ({d.get("text", "")[-80:]!r})')
-        step(c and c['filled'] == ['Mandar Mi Día'] and not c['box'], f'{who}: Send My Day is the one filled button on the screen ({c and c["filled"]}, typing box showing {c and c["box"]})')
+        step(c and c['filled'] == ['Mandar mi Día'] and not c['box'], f'{who}: Send My Day is the one filled button on the screen ({c and c["filled"]}, typing box showing {c and c["box"]})')
         step(c and c['sideways'] <= 0 and not MONEY.search(c['text']), f'{who}: the chat does not scroll sideways and shows no dollar sign ({c and c["sideways"]}px)')
         F = await pg.evaluate(FILED, 'u_alberto')
         step(F['state'] == 'draft' and not F['logs'] and not F['reqs'] and not F['dms'], f'{who}: before the tap nothing is filed: no request, no day on the daily log, nobody told ({F})')
@@ -216,7 +216,7 @@ async def main():
         srcs = c['src'] if c else []
         allq = ' | '.join(asked)
         step(1 <= len(asked) <= 5, f'{who}: {len(asked)} follow-ups, five at most, one at a time')
-        step(seeded['ins'] and seeded['ins'] in allq and 'Harbor Plumbing Supply' in allq and 'Send Chen the material list for framing' in allq, f'{who}: the follow-ups name the day\'s records: the inspection, the order due today, his task due today ({seeded}, asked {[a[:48] for a in asked]})')
+        step(seeded['ins'] and seeded['ins'] in allq and 'Harbor Plumbing Supply' in allq and any(x in allq for x in seeded['due']), f'{who}: the follow-ups name the day\'s records: the inspection, the order due today, his task due today ({seeded}, asked {[a[:48] for a in asked]})')
         step('Do you need any materials on site?' in allq and 'Do we need to schedule a sub?' in allq, f'{who}: and Alan\'s own: materials on site, a sub to schedule')
         step(set(srcs) >= {'From the schedule', 'From a purchase order due today', 'From your tasks'}, f'{who}: each record-based question says where it came from ({srcs})')
         step(c and not HURT.search(' '.join(c['a'])), f'{who}: no question mentions an injury')
