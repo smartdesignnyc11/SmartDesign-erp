@@ -426,7 +426,7 @@ function fdCss() {
 .fd-m .fd-t{display:block;font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere}
 .fd-src{font-size:12px;opacity:.7;margin:0 0 4px}
 .fd-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.fd-chip{height:32px!important;min-height:32px!important;padding:0 12px;border-radius:16px;border:1px solid var(--line,#d0d0d0);background:transparent;color:inherit;font-size:13px;line-height:1;cursor:pointer}
+button.fd-chip.fd-chip.fd-chip.fd-chip.fd-chip{height:32px!important;min-height:32px!important;padding:0 12px;border-radius:16px;border:1px solid var(--line,#d0d0d0);background:transparent;color:inherit;font-size:13px;line-height:1;cursor:pointer}
 .fd-draft,.fd-day{border:1px solid var(--line,#d0d0d0);border-radius:12px;padding:12px;margin-top:10px}
 .fd-days{margin:0 0 12px}
 .fd-dh{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:8px;font-size:14px}
