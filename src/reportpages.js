@@ -577,7 +577,7 @@ function rwJobsHtml() {
         head = J.contract ? `${money(J.estGP)} · ${rwPct(J.estGPPct)}` : "Cost only";
         tone = J.contract && J.plannedGPPct && J.estGPPct < J.plannedGPPct - 0.005 ? "warn" : "";
         sub = [c ? c.name : "", J.contract && J.plannedGPPct ? `bid ${rwPct(J.plannedGPPct)}` : "", null != site && J.contract ? `${site}% done on site` : "", J.contract ? "" : "no contract"].filter(Boolean).join(" · ");
-        facts = (J.contract ? fact("contract", "Contract", money(J.contract)) : "") + fact("cost", "Cost to date", money(J.actual), C && Math.abs(C.notPosted) >= 0.5 ? `${money(C.posted)} posted · ${money(C.notPosted)} hours clocked, not yet posted` : "") + (J.committed > 0.5 ? fact("committed", "Committed, open POs", money(J.committed)) : "") + (J.contract ? fact("eac", "Projected cost", money(J.eac)) : "");
+        facts = (J.contract ? fact("contract", "Contract", money(J.contract)) : "") + fact("cost", "Cost to date", money(J.actual), C && Math.abs(C.notPosted) >= 0.5 ? `${money(C.posted)} posted · ${money(C.notPosted)} approved hours, not yet posted` : "") + (J.committed > 0.5 ? fact("committed", "Committed, open POs", money(J.committed)) : "") + (J.contract ? fact("eac", "Projected cost", money(J.eac)) : "");
       } else {
         const K = rwCtc(J),
           pctTxt = `${(100 * K.pct).toFixed(2)}%`;

@@ -26,8 +26,10 @@ async def main():
         # (EAC $384,087.50 -> $388,887.50). Income 144292 -> 142759, net -3797 -> -5330.
         # lane F (11-12, one EAC for a job): 121 State's $1,466.05 on no estimate line (37.92 crew hours clocked to code 12) is in its estimate at
         # completion ($388,887.50 -> $390,353.55), so it earns $460.55 less. Income 142759 -> 142299, net -5330 -> -5790.
-        c.ok(r['income'] == 142299, f"YTD income {r['income']} (was 142759 before lane F, 144292 before truthpct)")
-        c.ok(r['net'] == -5790, f"YTD net {r['net']} (was -5330 before lane F, -3797 before truthpct)")
+        # Alan's 12-16 rule (only approved hours post to job cost; process rule 8): 121 State's four submitted 9/3 days
+        # (30.07 h, $1,365.27) leave its cost to date, so it earns $1,528.23 less. Income 142299 -> 140770, net -5790 -> -7319.
+        c.ok(r['income'] == 140770, f"YTD income {r['income']} (was 142299 before the 12-16 rule, 142759 before lane F, 144292 before truthpct)")
+        c.ok(r['net'] == -7319, f"YTD net {r['net']} (was -5790 before the 12-16 rule, -5330 before lane F, -3797 before truthpct)")
         # leaks (BACKLOG 1.5 #2): a job is held per line, never whole. 121 State's measured framing and electrical
         # ($12,651.25) were held because the job is billed ahead on the WIP schedule; they now propose an application:
         # ready to bill 20980 / 2 rows / 1 held -> 33631.25 / 3 rows / 0 held, and Billing's badge 2 -> 3.

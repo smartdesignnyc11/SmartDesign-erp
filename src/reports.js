@@ -239,7 +239,7 @@ function rpJobCost(p, range) {
     parts = [
       { id: "bills", label: "Bills", amt: r2(+J.billsAmt || 0) },
       { id: "bank", label: "Bank and card lines", amt: r2(+J.txnAmt || 0) },
-      { id: "labor", label: "Labor (clocked hours at burdened rates)", amt: r2(+J.laborCost || 0) },
+      { id: "labor", label: "Labor (approved hours at burdened rates)", amt: r2(+J.laborCost || 0) },
       { id: "stock", label: "Stock used from the shop", amt: r2(+J.stockAmt || 0) },
     ],
     rebill = r2(+J.rebillCost || 0),
@@ -281,7 +281,7 @@ function rpJobBridge(range) {
         of = (k) => rpSum(mine.filter((r) => r.kind === k), rpRowAmt),
         pl = rpSum(mine, rpRowAmt),
         diffs = [
-          { id: "labor", label: "Labor", why: "the job report carries clocked hours at burdened rates; the P&L carries payroll runs once approved or paid", amt: r2((+J.laborCost || 0) - of("payroll") - of("accrual")) },
+          { id: "labor", label: "Labor", why: "the job report carries approved hours at burdened rates; the P&L carries payroll runs once approved or paid", amt: r2((+J.laborCost || 0) - of("payroll") - of("accrual")) },
           { id: "bills", label: "Bills", why: "the job report carries a bill when it is entered; the P&L once it is approved or paid", amt: r2((+J.billsAmt || 0) - of("bill")) },
           { id: "bank", label: "Bank and card lines", why: "lines the job report reads on this job that the P&L files elsewhere", amt: r2((+J.txnAmt || 0) - of("txn")) },
           { id: "stock", label: "Stock", why: "stock issued to the job", amt: r2((+J.stockAmt || 0) - of("stock")) },

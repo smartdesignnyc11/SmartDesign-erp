@@ -1035,7 +1035,7 @@ function pbEarnedOver(c, d) {
         const earned = r2(
           (l.timeIds || []).reduce((a, id) => {
             const e = (DB.time || []).find((x) => x.id === id);
-            if (!e || "rejected" === e.status) return a;
+            if (!timePosted(e)) return a;
             const on = e.invoiceId && e.invoiceId !== d.id ? others.find((i) => i.id === e.invoiceId) : null;
             return on ? a : a + hoursOf(e) * laborBillRate((DB.employees || []).find((x) => x.id === e.empId));
           }, 0),
