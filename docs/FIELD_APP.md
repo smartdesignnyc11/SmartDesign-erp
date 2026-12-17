@@ -215,6 +215,14 @@ Think past (mine, 12-16):
     - "Get rid of all the notes." Every explanatory line is off page 8. Taken as a rule for the screens still to review; the settled pages keep theirs until he says.
     - "The protection and 3 minute rules are right." Confirmed: 75 feet from the lot edge, past the line for 3 minutes, never on a missing reading.
     - "The guys also take 5-7 minutes to change clothes when they arrive and before they leave." Recorded as a fact about the day. Open for him: whether that time is paid; whether the clock starts on arrival or at the start of the work day; the end-of-day question moves to 15 minutes before the end so it lands before they change.
+  - **Third round (Alan 12-17):**
+    - "Instead of This week it should say week of and the date from Monday to Sunday." Done: "Week of Dec 14 to Dec 20". The week runs Monday to Sunday.
+    - "Instead of pause it should say clock out and then ask if they are taking lunch, a break, or clocking out for the day." The button is **Clock Out**; it opens three choices: Lunch, Break, Done for the Day (mock-up 8a). This replaces the Pause idea and the sort-by-length proposal.
+    - **"Changing time is not paid."**
+    - **"They shouldn't start changing till the end of day so they should leave the job site 5 minutes after the job site closes."** Work runs to closing time; they change after it and are gone about 5 minutes later.
+    - Drawn from that: a man who arrives early is not on the clock until the site opens (7:50 arrived, 8:00 clocked in). Proposed for the end of the day, waiting on him: the clock stops at closing time by itself; anyone still on site more than 5 minutes after closing is shown to the foreman, and time after closing is paid only when the foreman approves it; leaving before closing clocks out when he passes 75 feet. A late arrival: the clock starts when he arrives, and the foreman sees he was late.
+    - The end-of-day question stays at 5 minutes before closing, since they are still working then. My 15-minute proposal is withdrawn.
+    - For the attorney: unpaid changing time, alongside location, steps and voice samples.
 
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.

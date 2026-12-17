@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clock Out asks which</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #4A4F5A; font-family: Inter, system-ui, sans-serif; color: #171C28; display: flex; flex-direction: column; overflow: hidden">
+<div style="flex: 1; padding: 20px 16px; display: flex; flex-direction: column; gap: 6px; color: #FFFFFF"><div style="font-size: 13px; font-weight: 600; opacity: 0.850">On the Clock · 603 Bergen St</div><div style="font-size: 34px; font-weight: 700; letter-spacing: -0.500px">5 h 52 min</div></div>
+<div style="background: #FFFFFF; border-radius: 20px 20px 0 0; padding: 10px 16px 20px 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="width: 40px; height: 4px; border-radius: 2px; background: #C9CED6; align-self: center"></div>
+<div style="font-size: 20px; font-weight: 700; padding: 4px 2px">Clock Out</div>
+<button style="height: 68px; border-radius: 14px; border: 1px solid #C9CED6; background: #FFFFFF; color: #171C28; display: flex; align-items: center; gap: 14px; padding: 0 16px; text-align: left"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1A4382" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7 3v8M5 3v5a2 2 0 004 0V3M7 11v10M16 3c-2 1.500-3 4-3 7h3zM16 10v11"/></svg><span style="flex: 1; font-size: 18px; font-weight: 600">Lunch</span><span style="font-size: 14px; color: #5B6373">30 min</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5B6373" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M9 5l7 7-7 7"/></svg></button>
+<button style="height: 68px; border-radius: 14px; border: 1px solid #C9CED6; background: #FFFFFF; color: #171C28; display: flex; align-items: center; gap: 14px; padding: 0 16px; text-align: left"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1A4382" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 9h11v5a5 5 0 01-5 5h-1a5 5 0 01-5-5zM16 10.500h1.500a2.500 2.500 0 010 5H16M8 3v2.500M12 3v2.500"/></svg><span style="flex: 1; font-size: 18px; font-weight: 600">Break</span><span style="font-size: 14px; color: #5B6373">15 min</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5B6373" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M9 5l7 7-7 7"/></svg></button>
+<button style="height: 68px; border-radius: 14px; border: 1px solid #C9CED6; background: #FFFFFF; color: #171C28; display: flex; align-items: center; gap: 14px; padding: 0 16px; text-align: left"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1A4382" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M10 8l4 4-4 4M14 12H4"/></svg><span style="flex: 1; font-size: 18px; font-weight: 600">Done for the Day</span><span style="font-size: 14px; color: #5B6373"></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5B6373" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M9 5l7 7-7 7"/></svg></button>
+<button style="height: 48px; border: 0; background: none; color: #3F4756; font-size: 16px; font-weight: 500">Cancel</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
