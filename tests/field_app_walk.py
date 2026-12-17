@@ -269,7 +269,7 @@ async def main():
                 s = await pg.evaluate(SCREEN)
                 # Settings, Language, My Hours and Help are the frame's own screens (My Hours and Help since lane FA4: the
                 # person's own week and the walkthrough's pages again); every other item hosts a platform page
-                OWN = ('settings', 'language', 'hours', 'help')
+                OWN = ('settings', 'language', 'hours', 'help', 'reports')  # Reports: the frame's own list (lane FA-Reports)
                 ok = (s['own'] == it['k']) if it['k'] in OWN else (s['host'] and bool(s['view']))
                 step(ok and s['back'] and s['sideways'] <= 0, f'{who}: menu > {it["t"]} opens a page with Back ({s["own"] or s["view"]})')
                 await tap(pg, '#fa-top [data-fa-back]')

@@ -1935,4 +1935,5 @@ esAdd({
   "The PDF could not be made. Nothing was saved": "No se pudo crear el PDF. No se guardó nada",
   "You are not on a job yet": "Todavía no estás en una obra",
   "Reports are made by the PM, the foreman and the owner": "Los reportes los hacen el PM, el capataz y el dueño",
+  "Not made: this report reads a dollar amount. Tell the PM": "No se creó: este reporte tiene una cantidad en dólares. Avísale al PM",
 });

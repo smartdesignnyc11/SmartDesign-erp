@@ -176,14 +176,21 @@ function frWork(p, from, to, client) {
   return out;
 }
 const frPhotos = (p, from, to) => fpPhotos(p).filter((x) => frIn(x.at || x.date, from, to));
-function frOpen(p) {
-  const out = [];
+// what is still open on the job. A field person's report lists the field's own tasks only, as their project page does
+// (the office's tasks can carry money in their words), and an amount typed into a title is cut.
+function frOpen(p, u) {
+  const out = [],
+    field = !frMayCost(u),
+    fieldOwner = (t) => {
+      const x = (DB.users || []).find((y) => y.id === (t.ownerUid || "") || (y.name && tkFirst(y.name) === tkFirst(t.owner || t.assignee || "")));
+      return !!x && msgIsField(x);
+    };
   try {
     tkAll({ open: !0 })
-      .filter((t) => t.projectId === p.id && "sched" !== t.kind && "draft" !== t.kind && !t.approval)
+      .filter((t) => t.projectId === p.id && "sched" !== t.kind && "draft" !== t.kind && !t.approval && (!field || (("action" === t.kind || "issue" === t.kind) && fieldOwner(t))))
       .sort((a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")))
       .slice(0, 12)
-      .forEach((t) => out.push({ title: t.title || "", sub: [tkFirst(t.owner || t.assignee || ""), t.due ? fmtL(t.due) : ""].filter(Boolean).join(" \u00b7 ") }));
+      .forEach((t) => out.push({ title: field ? frNoMoney(t.title) : t.title || "", sub: [tkFirst(t.owner || t.assignee || ""), t.due ? fmtL(t.due) : ""].filter(Boolean).join(" \u00b7 ") }));
   } catch (e) {}
   return out;
 }
@@ -283,7 +290,7 @@ function frData(u) {
     D = { kind: kind, from: P.from, to: P.to, sections: may, p: p };
   may.includes("work") && (D.work = frWork(p, P.from, P.to, client));
   may.includes("photos") && (D.photos = frPhotos(p, P.from, P.to));
-  may.includes("open") && (D.open = frOpen(p));
+  may.includes("open") && (D.open = frOpen(p, u));
   may.includes("hours") && !client && (D.hours = frHours(p, P.from, P.to));
   may.includes("cost") && !client && frMayCost(u) && (D.cost = frCost(p, P.from, P.to));
   may.includes("plans") && (D.plans = frPlans(p, P.from, P.to));
@@ -373,6 +380,11 @@ function frDocHtml(D, u, urls) {
 }
 // a client report that still holds an amount or hours is not made (the check that fails loudly, not a hope)
 const FR_CLIENT_BAD = /\$\s?\d|\b\d+(?:\.\d+)?\s?(?:h|hr|hrs|[Hh]ours?)\b|\b[Ll]abor [Cc]ost\b/;
+const frReadsMoney = (html) => {
+  const el = document.createElement("div");
+  el.innerHTML = html;
+  return /\$\s?\d/.test(el.textContent || "");
+};
 function frClientGuard(html) {
   const el = document.createElement("div");
   el.innerHTML = html;
@@ -464,13 +476,15 @@ async function frCreate() {
       const bad = frClientGuard(html);
       if (bad) return void toast(`Not made: a client report cannot hold hours or cost, and this one reads "${bad}"`);
     }
+    if (!frMayCost(u) && frReadsMoney(html)) return void toast("Not made: this report reads a dollar amount. Tell the PM");
     const job = msgJobName(p),
       title = `${FR_NAME[kind]}, ${job}, ${frPeriodText(kind, D.from)}`,
       P = await frPdfMake(html, title),
       id = uid("f"),
       dataUrl = "data:application/pdf;base64," + frB64(P.bytes),
       ok = await putBlob(id, dataUrl),
-      cost = !!(D.cost && D.cost.rows.length),
+      // a report with labor cost, or one that reads an amount anywhere, is a money document
+      cost = !!(D.cost && D.cost.rows.length) || frReadsMoney(html),
       rec = {
         id: id,
         name: `${title.replace(/,/g, "").replace(/[^\w .-]+/g, " ").replace(/\s+/g, " ").trim()}.pdf`,
@@ -687,7 +701,7 @@ function frPdfHtml(u) {
       ? sent.map((s) => `<div class="fp-row" data-fr-sent><span class="fp-mid"><span class="fp-rt"><span>Sent to</span> <span data-nocase>${frE((s.to || []).join(", "))}</span></span><span class="fp-rs"><span data-nocase>${frE(fpFirst(s.by))}</span> \u00b7 <span data-nocase>${frE(stampText(s.at))}</span></span></span></div>`).join("")
       : `<div class="fp-row" data-fr-notsent><span class="fp-mid"><span class="fp-rt">Not Sent</span><span class="fp-rs"><span>Saved on the job, under Reports</span></span></span></div>`,
     " data-fr-status",
-  )}<div class="fr-paper" data-fr-made>${r.html || ""}</div><div class="fr-acts"><button type="button" class="fp-btn" data-fr-pdf="${frE(f.id)}">Open PDF</button>${sent.length ? "" : `<button type="button" class="fp-btn" data-fr-edit>Edit</button>`}</div>${frBottom(`<button type="button" class="fp-btn fp-primary fp-wide" data-fr-recip data-fa-primary>Choose Recipients</button>`)}`;
+  )}<div class="fr-acts"><button type="button" class="fp-btn" data-fr-pdf="${frE(f.id)}">Open PDF</button>${sent.length ? "" : `<button type="button" class="fp-btn" data-fr-edit>Edit</button>`}</div><div class="fr-paper" data-fr-made>${r.html || ""}</div>${frBottom(`<button type="button" class="fp-btn fp-primary fp-wide" data-fr-recip data-fa-primary>Choose Recipients</button>`)}`;
 }
 function frSendHtml(u) {
   const R = frS && frS.file ? frFind(frS.file) : null;
@@ -933,6 +947,7 @@ body.fa-on.fr-on #fa-page > section.fr-scr{background:var(--fa-ground);min-heigh
 .fr-acts{display:flex;gap:12px}
 .fr-acts .fp-btn{flex:1}
 .fr-tonames{font-size:13px;color:var(--fa-ink2);padding:0 2px;overflow-wrap:anywhere}
+.fr-bottom{margin-top:auto}
 .fr-bottom .fp-btn[disabled]{opacity:.45}
 .fr-scr .fp-radio .fp-rt{font-size:16px}
 ${FR_DOC_CSS}
