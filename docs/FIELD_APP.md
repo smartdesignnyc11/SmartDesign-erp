@@ -312,6 +312,7 @@ Think past (mine, 12-16):
   - **20j, one more page for foremen and leads:** Today, Schedule, crew hours, material requests, reports. Crew do not see it.
   - Think past it: eleven pages is long for a first sign-in, so the feature pages have Skip Tour and stay under Help; language, look, location, the assistant and notifications cannot be skipped. Each person sees only pages for features their rules allow.
   - Also answered: he did not understand the question on Running Late and Report Done; explained that they send a note to the PM and change nothing. Still his call.
+- **Running Late and Report Done stay (Alan 12-17): "keep both".** On a phase (6h), the people who see the schedule can tap Running Late or Report Done with a reason. Neither changes the schedule; each sends a note to the PM tied to that phase, and the PM changes the dates or marks it done in the main platform. No mock-up question is open now.
 - **Four answers (Alan 12-17).**
   - **"The project should open on the today page."** Settled.
   - **"Not sure what should be there on day one and yes different people should see a different menu."**
