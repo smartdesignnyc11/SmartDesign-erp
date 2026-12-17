@@ -516,7 +516,11 @@ PR_PAGE.ftoday = (v) => {
     // his own tasks (Put on You, today's and late first) come before Today's Work, so they are on the first screen
     // with the offers (the 11-06 capture: Put on You sat under six schedule lines, below the fold)
     // Materials to Check (a request for quote's quantities, src/app.js rfqForemanCardHtml) is his to do today: never folded
-    keep = [hero, body.querySelector(":scope > .tkr-offers"), body.querySelector(":scope > .tkg-remind"), body.querySelector(":scope > .f-mine"), body.querySelector(":scope > .f-work"), body.querySelector(":scope > .f3-arriving"), body.querySelector(":scope > .rfq-fm"), body.querySelector(":scope > .f-you")].filter(Boolean),
+    // New Drawings (plForYouHtml: a revision waiting for his acknowledgment, which holds the tasks in its area) is never
+    // folded either: under More for Today he started the day from the old sheet without knowing (plans_test, 12-17).
+    // The same for a working day with no daily log (.dl-missnote, File Late Log): folded, the day stayed unlogged
+    // while the PM's Home counted it missing (pilot_fixes_test, 12-17)
+    keep = [hero, body.querySelector(":scope > .tkr-offers"), body.querySelector(":scope > .tkg-remind"), body.querySelector(":scope > .pl-fyou"), body.querySelector(":scope > .f-mine"), body.querySelector(":scope > .f-work"), body.querySelector(":scope > .dl-missnote"), body.querySelector(":scope > .f3-arriving"), body.querySelector(":scope > .rfq-fm"), body.querySelector(":scope > .f-you")].filter(Boolean),
     clock = hero && hero.querySelector("[data-fclock]");
   clock && clock.classList.add("primary");
   // the one blue button is the clock: a blue elsewhere on the first two screens would be a second
