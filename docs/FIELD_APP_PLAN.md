@@ -168,6 +168,7 @@ Each piece is written against a walk that fails first, at 390 px, as the person.
 | Stage 0 walk | Each reused piece done as the person; reuse, repair or rebuild | Running |
 | FA1, the frame | Home with the assistant pinned first and the person's chats; the five-item bar; the menu by role; the three looks | Running. Mock-ups 1, 6a, 19, 19a |
 | FA2, the chat | The chat screen as drawn (2 to 5f, 12, 12a): read receipts, hold a message, the plus sheet, tagging | The stage 0 verdict on messages |
+| FAC, the clock | Runs beside FA2, not after it (Alan asked 12-17). The clock screens as drawn (8, 8a, 8b, 10, 11) and his rules: in on arrival; out past 75 feet for 3 minutes, never on a missing reading; one Clock Out that asks Lunch, Break or Done for the Day; it asks and never clocks anyone back in; 20 minutes past closing; late arrival; foreman then PM approval; only approved hours post. From the web link it works while the app is open. From a pocket it needs the installed app | The stage 0 verdict on the clock; the installed shell for the pocket part; the attorney before it is turned on for the crew |
 | FA3, the project | Today, Documents, Photos, People, Schedule, Tasks; a task on a phase | Mock-ups 6 to 6i |
 | FA4, the first day and To Do | The walkthrough (20 to 20j), To Do, My Hours | Mock-ups 9d, 10, 20 |
 | Then | Translation and the assistant (needs the Anthropic key), sign-in by text code (needs the text-message account), the installed shell (needs the Apple and Google accounts) | Alan |
