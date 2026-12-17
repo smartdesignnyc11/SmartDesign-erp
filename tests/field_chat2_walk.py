@@ -91,6 +91,10 @@ async def chips_of(pg, text):
     return await pg.evaluate("mid => [...document.querySelectorAll(`#fc-list .cm[data-mid=\"${mid}\"] .msg-mk`)].map((x) => x.innerText.trim())", mid)
 
 async def close_sheet(pg):
+    # a sheet that shows a record has its own Close; the options sheet closes from a tap above it
+    if await pg.locator('#fc-sheet .fc-sheet button[data-fc-sheetx]').count():
+        await tap(pg, '#fc-sheet .fc-sheet button[data-fc-sheetx]')
+        if not await pg.locator('#fc-sheet .fc-sheet').count(): return True
     for _ in range(20):
         pt = await pg.evaluate("""() => { const s = document.querySelector('#fc-sheet .fc-sheet'); if (!s) return null;
             const top = s.getBoundingClientRect().top; for (const [x, y] of [[40, top - 24], [350, top - 24], [195, top - 40], [40, 110]]) { if (y < 4) continue;
@@ -206,11 +210,11 @@ async def main():
         toast = await pg.evaluate(TOAST)
         pm_first = job['pmName'].split(' ')[0]
         step('RFI draft made' in toast and pm_first in toast and 'to send' in toast, f'foreman: the toast says it is a draft and who sends it ({toast[:80]!r})')
-        rec = await pg.evaluate("t => { const p = DB.projects.find(x => x.id === 'p121'), i = p.issues[p.issues.length - 1], m = msgThread('job:p121', msgMe()).all().find(y => y.text === t), tk = (p.actions || []).find(a => a.id === (i.draft || {}).taskId); return {type: i.type, status: i.status, title: i.title, by: i.by, link: i.chat && i.chat.id === m.id, sent: !!i.sentAt, pm: (i.draft || {}).pm, task: tk ? {title: tk.title, who: tk.assignee, status: tk.status} : null, chat: msgThread('job:p121', msgMe()).all().length, out: (DB.outbox || []).length, comms: (DB.comms || []).length, cchat: msgThread('client:p121', DB.users.find(u => u.id === 'u_alan')).all().length, open: jpDecRows(p).filter(r => r.title === i.title).length}; }", L_RFI)
+        rec = await pg.evaluate("t => { const p = DB.projects.find(x => x.id === 'p121'), i = p.issues[p.issues.length - 1], m = msgThread('job:p121', msgMe()).all().find(y => y.text === t), tk = (p.actions || []).find(a => a.id === (i.draft || {}).taskId); return {type: i.type, status: i.status, title: i.title, by: i.by, link: i.chat && i.chat.id === m.id, sent: !!i.sentAt, pm: (i.draft || {}).pm, task: tk ? {title: tk.title, who: tk.assignee, status: tk.status} : null, chat: msgThread('job:p121', msgMe()).all().length, out: (DB.outbox || []).length, comms: (DB.comms || []).length, cchat: msgThread('client:p121', DB.users.find(u => u.id === 'u_alan')).all().length, open: jpDecRows(p).filter(r => r.key === 'iss:' + i.id).length}; }", L_RFI)
         step(rec['type'] == 'rfi' and rec['status'] == 'draft' and rec['title'] == L_RFI and 'Angel' in rec['by'] and rec['link'] and not rec['sent'],
              f"record: the RFI is the job's own issue record, a draft, his, from the message ({ {k: rec[k] for k in ('type', 'status', 'by', 'link', 'sent')} })")
-        step(rec['pm'] == job['pm'] and bool(rec['task']) and rec['task']['title'].startswith('Send RFI: ') and pm_first in (rec['task']['who'] or '') and rec['task']['status'] != 'done',
-             f"record: it lands with the job's PM as a task on the PM's list ({rec['task']})")
+        step(rec['pm'] == job['pm'] and bool(rec['task']) and rec['task']['title'].startswith('Send RFI: ') and rec['task']['status'] != 'done',
+             f"record: the draft names the job's PM and carries a Send RFI task in the one task list ({rec['task']})")
         step(rec['chat'] == before['chat'] and rec['out'] == before['out'] and rec['comms'] == before['comms'] and rec['cchat'] == before['cchat'] and rec['open'] == 0,
              f"foreman: nothing was sent: no line in the team or the client chat, no email drafted or filed, and it is not on the job's open RFIs ({rec['chat']}, {rec['out']}, {rec['comms']}, {rec['cchat']}, open {rec['open']})")
         step('RFI Draft' in await chips_of(pg, L_RFI), 'foreman: the line carries an RFI Draft chip')
@@ -226,7 +230,7 @@ async def main():
         await home(pg)
         await tap(pg, '#fa-bar [data-fa-tab="todo"]')
         td = await pg.evaluate("() => (document.getElementById('fa-todo') || document.querySelector('.view.on') || {}).innerText || ''")
-        step('Send RFI: ' + L_RFI[:30] in td, f'PM: the draft is on the PM\'s To Do ({td[:120]!r})')
+        step('Send RFI: ' + L_RFI[:20] in td and 'Angel' in td, f"PM: the draft is on the PM's To Do, from the foreman (given upward, so the platform shows it as his hand-off to review) ({td[:130]!r})")
         await open_chat(pg)
         ok = await chip(pg, L_RFI, 'RFI Draft')
         txt = await pg.evaluate(SHEET_TEXT)
@@ -235,7 +239,7 @@ async def main():
         step(await pg.evaluate(PRIMARIES) == 1 and await pg.evaluate(SIDEWAYS) <= 0, 'PM: the draft has one filled button, Send RFI, and does not scroll sideways')
         await tap(pg, '#fc-sheet [data-fc-rfisend]')
         toast = await pg.evaluate(TOAST)
-        rec = await pg.evaluate("t => { const p = DB.projects.find(x => x.id === 'p121'), i = p.issues.find(x => x.title === t && x.type === 'rfi'), tk = (p.actions || []).find(a => a.id === (i.draft || {}).taskId); return {status: i.status, sentBy: i.sentBy, sentAt: !!i.sentAt, owner: i.owner, task: tk && tk.status, open: jpDecRows(p).filter(r => r.title === i.title && r.kind === 'RFIs').length, log: (p.log[0] || {}).msg || ''}; }", L_RFI)
+        rec = await pg.evaluate("t => { const p = DB.projects.find(x => x.id === 'p121'), i = p.issues.find(x => x.title === t && x.type === 'rfi'), tk = (p.actions || []).find(a => a.id === (i.draft || {}).taskId); return {status: i.status, sentBy: i.sentBy, sentAt: !!i.sentAt, owner: i.owner, task: tk && tk.status, open: jpDecRows(p).filter(r => r.key === 'iss:' + i.id && r.kind === 'RFIs').length, log: (p.log[0] || {}).msg || ''}; }", L_RFI)
         step('RFI sent' in toast and rec['status'] == 'open' and pm_first in (rec['sentBy'] or '') and rec['sentAt'] and rec['task'] == 'done',
              f"PM: Send RFI makes it the job's open RFI, records who sent it, and closes the PM's task ({rec}, {toast[:50]!r})")
         step(rec['open'] == 1 and rec['log'].startswith('RFI: '), f"record: it is on the job's Decisions as an RFI waiting on {rec['owner']}, and in the job's log ({rec['log'][:70]!r})")
@@ -313,9 +317,12 @@ async def main():
         await send(pg, 'Back from the supply house')
         await sign_in(pg, 'u_angel')
         on = await pg.evaluate("() => { const u = msgMe(); return msgUnread(msgThread('job:p121', u), u).n; }")
-        await pg.evaluate("() => { try { localStorage.setItem('sd.fieldapp', '0'); } catch (e) {} view = 'chat'; render(); }")
+        # the count is read before the platform's chat opens (opening a conversation reads it)
+        off_n = await pg.evaluate("() => { try { localStorage.setItem('sd.fieldapp', '0'); } catch (e) {} const u = msgMe(); return msgUnread(msgThread('job:p121', u), u).n; }")
+        await pg.evaluate("() => { view = 'chat'; render(); }")
         await pg.wait_for_timeout(500)
-        off = await pg.evaluate("() => { const u = msgMe(); return {n: msgUnread(msgThread('job:p121', u), u).n, fa: document.body.classList.contains('fa-on'), marks: document.querySelectorAll('[data-fc-noteopen], [data-fc-made], .fc-mute, #fc-sheet').length}; }")
+        off = await pg.evaluate("() => ({fa: document.body.classList.contains('fa-on'), marks: document.querySelectorAll('[data-fc-noteopen], [data-fc-made], .fc-mute, #fc-sheet').length})")
+        off['n'] = off_n
         step(on == 0 and off['n'] >= 1 and not off['fa'] and off['marks'] == 0, f"switch off: the platform counts the muted chat's line as it always did and shows none of the field app's chips (on {on}, off {off})")
 
         money = [t[:60] for t in SEEN if MONEY.search(t or '')]

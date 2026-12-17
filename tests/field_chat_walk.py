@@ -223,7 +223,8 @@ async def main():
         await pg.wait_for_timeout(400)
         sh = await pg.evaluate(SHEET)
         step('Make a Task' in sh and 'Assign to Someone' in sh and 'Reply' in sh, f'foreman: the button beside a line opens its actions ({sh})')
-        step('Flag' in sh and 'Create' not in sh, 'foreman: Flag is there for him; Create is not (he may make no RFQ or change order)')
+        # lane FA-Chat, 12-17: Create now offers the foreman an RFI (a draft the PM sends) and a punch-list item; still no RFQ or change order for him
+        step('Flag' in sh and 'RFI' in sh and 'Punch List' in sh and 'RFQ' not in sh and 'Change Order' not in sh, 'foreman: Flag is there for him; Create offers RFI and Punch List, and neither RFQ nor change order')
         await shot(pg, 'actions_foreman')
         await tap_backdrop(pg)
         step(not await pg.evaluate(SHEET), 'foreman: a tap on the backdrop closes the sheet')
@@ -343,7 +344,7 @@ async def main():
         await tap(pg, f'[data-fc-more="{fm}"]')
         sh = await pg.evaluate(SHEET)
         step(sh and 'Who Read It' not in sh, f'crew: Who Read It is not offered on someone else\'s message ({sh})')
-        step('Create' not in sh and 'Flag' not in sh, 'crew: no Create and no Flag for the crew')
+        step('Punch List' in sh and 'RFI' not in sh and 'RFQ' not in sh and 'Change Order' not in sh and 'Flag' not in sh, 'crew: Create offers the crew a punch-list item only (no RFI, RFQ or change order), and no Flag')
         await tap_backdrop(pg)
         await sign_in(pg, 'u_angel')
         await open_chat(pg, JOB)
