@@ -4030,6 +4030,7 @@ function toastPlace(t) {
 }
 function toast(msg, go, ms) {
   const t = $("#toast");
+  t.removeAttribute("data-plain"); // a short line that hides its link (the field app's task page) does not hide the next toast's
   (t.textContent = msg), t.classList.remove("act"), t.classList.add("on"), clearTimeout(t._t);
   t.onclick ||
     (t.onclick = (e) => {
@@ -125142,7 +125143,8 @@ function crCreateTask(f) {
     base = {
       id: uid("a"),
       title: f.title,
-      assignee: crCanonName(f.assignee) || "",
+      // Alan, 12-17: a task nobody is assigned to belongs to the person who made it
+      assignee: crCanonName(f.assignee) || by || "",
       due: f.due || "",
       priority: pri,
       status: "todo",
@@ -125165,7 +125167,7 @@ function crCreateTask(f) {
       S && S.id === p.id)
     )
       try {
-        log(`Task: ${f.title} → ${f.assignee || "unassigned"}${f.due ? ", due " + fmt(f.due) : ""}`);
+        log(`Task: ${f.title} → ${base.assignee || "unassigned"}${f.due ? ", due " + fmt(f.due) : ""}`);
       } catch (e) {}
     return {
       kind: "action",
@@ -207181,7 +207183,9 @@ function msgMakeTask(key, mid, o) {
           ? `Follow up with ${fw}, ${when}. It is on your To Do`
           : `Task for ${made.assignee || "you"}, ${when} — it is on ${made.where}`;
   // the page itself is the answer when it opens at once: the toast says what was made and needs no Open
-  if (o.open) return toast(say), go(), made;
+  // (the field app's task page opens it fresh and says the same line itself when the person leaves the page, so
+  // nothing sits on top of the page they were sent to fill in)
+  if (o.open) return (made.fresh = !0), (made.say = say), ("function" == typeof faOn && faOn() && "function" == typeof ftOpen) || toast(say), go(), delete made.fresh, made;
   "function" == typeof crToast ? crToast(say, { label: "Open", run: go }) : toast(say, go);
   return made;
 }

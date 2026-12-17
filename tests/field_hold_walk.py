@@ -94,7 +94,11 @@ async def todo_text(pg):
     return await pg.evaluate("() => (document.getElementById('fa-todo') || document.querySelector('.view.on') || {}).innerText || ''")
 
 async def close_task(pg):
-    await pg.evaluate("() => { const b = [...document.querySelectorAll('#mbm button')].find(x => /^(Close|Cerrar)$/.test(x.innerText.trim())); b && b.click(); }")
+    # the field app's own task page (src/fieldtask.js) closes with Back; the platform's sheet with Close
+    if await pg.locator('#ft-page [data-ft-back]').count():
+        await tap(pg, '#ft-page [data-ft-back]')
+    else:
+        await pg.evaluate("() => { const b = [...document.querySelectorAll('#mbm button')].find(x => /^(Close|Cerrar)$/.test(x.innerText.trim())); b && b.click(); }")
     await pg.wait_for_timeout(300)
 
 L_TASK = 'We are short two boxes of 3-inch screws'
@@ -131,13 +135,15 @@ async def main():
         # ---- 2. Make a Task opens the task's page at once
         await tap(pg, '#fc-sheet [data-fc-act="task"]')
         await pg.wait_for_timeout(700)
-        page_ = await pg.evaluate("() => { const m = document.getElementById('mbm'); return m && m.getClientRects().length ? {cls: m.className, text: m.innerText} : null; }")
-        step(bool(page_) and 'tks-on' in page_['cls'] and L_TASK in page_['text'], f"foreman: Make a Task opens the task's page with no second tap ({(page_ or {}).get('text', '')[:60]!r})")
-        step(bool(page_) and 'Due' in page_['text'] and 'Mark Done' in page_['text'], "foreman: the task's page has its due day and Mark Done")
-        toast = await pg.evaluate(TOAST)
-        step('Task for' in toast, f'foreman: the toast says what was made ({toast[:70]!r})')
+        page_ = await pg.evaluate("() => { const m = document.getElementById('ft-page'); return m && m.getClientRects().length ? {title: (m.querySelector('#ft-title') || {}).value || '', text: m.innerText, bar: [...m.querySelectorAll('.ft-bar .ft-primary')].map(b => b.innerText.trim())} : null; }")
+        step(bool(page_) and L_TASK in page_['title'], f"foreman: Make a Task opens the task's page with no second tap ({(page_ or {}).get('title', '')[:60]!r})")
+        step(bool(page_) and 'Due' in page_['text'] and page_['bar'] == ['Save Task'], f"foreman: the new task's page has its due day and one button, Save Task, not Mark Done ({(page_ or {}).get('bar')})")
+        toast = await pg.evaluate("() => { const t = document.getElementById('toast'); return t && t.classList.contains('on') ? t.innerText : ''; }")
+        step(not toast, f'foreman: no toast covers the page that just opened ({toast[:70]!r})')
         await shot(pg, '2_task_page')
         await close_task(pg)
+        toast = await pg.evaluate(TOAST)
+        step('Task saved' in toast and 'Open' in toast, f'foreman: leaving the page says the task was saved, with Open ({toast[:70]!r})')
         back = await pg.evaluate("() => !!document.getElementById('fc-list') && document.getElementById('fc-list').getClientRects().length > 0")
         chip = await pg.evaluate("t => { const r = [...document.querySelectorAll('#fc-list .cm[data-mid]')].find((x) => x.innerText.includes(t)); return !!(r && r.querySelector('[data-msgtaskopen]')); }", L_TASK)
         step(back and chip, 'foreman: closing the task returns to the chat, and the line keeps Open Task')

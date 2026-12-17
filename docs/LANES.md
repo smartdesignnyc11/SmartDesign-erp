@@ -17,6 +17,24 @@ Eleven agents on the top model, for this window only. Build lanes each in their 
 | **LEDGER** | one marked block in `src/app.js`, new `tests/amend_invoice_test.py` | Amend a sent invoice from its own page: a typed reason, the effect shown first, one linked reversal and re-post through `truthEdit`. The engine existed; no screen offered it. | Running |
 | **Walks** | findings only, no repo files | The foreman, a crew member (Spanish) and the PM each work a day in the field app at 390 px on a frozen copy of the build. | Running |
 
+### 23:05, 12-17: the window closed and the lanes were stopped
+
+Eight agents were stopped from the app at about 23:05, mid-work. None was restarted (not to be, unless Alan asks). What each left is saved as a commit on its branch and pushed, so nothing is lost with the container. A commit named "WIP at stop" is unverified: no suite ran on it.
+
+| Lane | Branch | Left | Next |
+|---|---|---|---|
+| **FA-Plans** | `worktree-agent-ac50cde66e2589ba9` | Reported; merged into `claude/max-window-1217` (`d01d76c`) | Net on the merge: project 79, plans 56, app 112, hold 77, Spanish 120, baseline 10, phase report 29, all green. Chief of staff's read owed. |
+| **FA-Day** | `worktree-agent-a2b144517578d2e1d` | Reported; merged (`9ab2a23`) | Its own net green; the main session's net on the branch with both merges is running with the task page. Chief of staff's read owed. |
+| **LEDGER** | `worktree-agent-aba3410ea9d91ef05` | Reported: Amend Invoice, `amend_invoice_test` 52 of 52; p0money 139 of 140, red on master too | Not merged. Verify, chief of staff's read, then merge. Alan's call: keep both Amend and Edit (default yes). |
+| **FA-Reports** | `worktree-agent-a85496e6c8e9561d5` | Two full commits (reports as PDF, the walk) and a WIP | Not reported. Needs a lane to finish and report. |
+| **FA-Chat** | `worktree-agent-afb729219adab9c91` | One full commit (Save to Job Notes, Create RFI and Punch List, Mute) and a WIP on its walks | Not reported. |
+| **RED-1** | `worktree-agent-a2ed4e1718ea76d51` | Four commits, nothing uncommitted | Not reported. Read the commits, run its four suites. |
+| **RED-2** | `worktree-agent-ac0e4f74ce2586f49` | One commit (truthpct) and a WIP across `src/app.js`, `src/yourday.js` and three tests | Not reported. The WIP touches app code: treat as unread. |
+| **RED-3** | `worktree-agent-a8aa375df6ac34f8c` | Two commits (cycle walk J1) and a WIP on the walk | Not reported. |
+| **CLOCK-FIX** | `worktree-agent-a7e15a617086ba047` | One commit (the walk that reproduces the foreman's clock faults) and a WIP fix in `src/fieldclock.js` | Not reported. The S1 it was fixing (no way back from Lunch for a foreman) is still open. |
+| **FIELD-MONEY** | none | Nothing: stopped before its first commit | **The S1 is still open: a driver can open a vendor invoice and read its total.** First in the next round. |
+| **Task page** | main session | Third revision, `src/fieldtask.js`, `tests/field_task_walk.py` 48 steps | Shown to Alan 12-17 night. |
+
 ## 2026-12-17: the field app (Alan: "Let's start building what we can")
 Two agents, never the same files. Starts from master at the 12-17 "Running Late and Report Done stay" commit.
 

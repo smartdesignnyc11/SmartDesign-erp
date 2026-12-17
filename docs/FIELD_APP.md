@@ -509,6 +509,30 @@ Alan: "when you hold a message down - it should give you the option to create a 
 - An outside person is a typed email; picking a vendor's or sub's contact from the firm's records is not built.
 - The platform's own chat (the switch off) is unchanged.
 
+### The task page (Alan, 12-17; third revision)
+
+"The page where you input all the task info needs too much work to provide you with feedback on. You need to do your own revision, analyze it, revise and then show it to me." And: "If no one assigns the task to a person, it is automatically set to the person who created the task."
+
+The field app opens a person's task (a to-do on a job, a personal one) on its own page, `src/fieldtask.js`. It is the same record through the same doors as the platform's sheet (`tkResolve`, `tkSetDue`, `tdyHandOff`, `tdyAccept`, `tdyDecline`, `tdyDone` and its proof gate, `tkLog`, `tkAddPhoto`, `tkAddLink`). No new store and no new list. With the switch off, and for schedule lines, sales steps, drafts and obligations, the platform's sheet opens as before.
+
+One page, two readings:
+
+- **The person who makes or runs it** (a foreman, a PM, the office, or anyone on a task they made themselves) gets a form in the order it is filled in: the name (tap to change), where it came from, Assigned To, Due, Urgent, Photo Required, Schedule, Steps, Notes and Photos.
+  - Assigned To: faces of the crew on this job. Me is on until another is tapped: nobody picked means it is the maker's. One tap picks; nothing is sent until the button, which becomes "Send to Alberto". A note written there is the first thing he reads. More opens everyone, the job's people first and the office last.
+  - While it waits on the other person the line says "Not accepted yet", and the buttons are Remind (once) and Take It Back. It stays the sender's until accepted (the standing rule).
+  - Due: Today, Tomorrow, Next Week (its first working day); First Thing, Before Lunch, End of Day, Any Time, from the job's hours; another day or hour by the boxes. A time that has passed is refused. A task past its day or hour says Late.
+  - Schedule: a new task starts under the schedule line its own words name, when exactly one line under way that day fits; otherwise it is off the schedule and the sheet suggests. The sheet lists lines under way first.
+  - A new task's button is Save Task. Later it is the task's next step or Mark Done; with a photo required and none on the task it is Add Photo and Finish and opens the camera first; with steps open it asks once.
+- **The person it was given to** (crew, a driver, on a task someone else made) gets a page to read and work from: who gave it, the note in the biggest words, when it is due, whether a photo is required, the steps to tick, notes and photos. They cannot rename it, move it, switch the photo off, remove a step or pass it on. Offered: Can't Do It (what stops the work, five choices and a note) and Got It. Theirs: Problem, the camera, Mark Done. Problem uses the platform's own Blocked list and makes a high task for whoever gave the job, due today; "Not safe to work" also reaches the PM at once.
+
+Known limits, said plainly:
+
+- The task's own words (name, steps, notes) are shown as written. Showing them in the reader's language needs the assistant.
+- The name is the chat line until someone changes it. Turning "we are short two boxes" into "get two boxes" needs the assistant.
+- No voice entry, no Where line, one owner per task, no Seen or Started mark. Each is with Alan as a call.
+- Mark Done has no Undo.
+- Nothing rings on a closed phone until the installed app exists.
+
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.
