@@ -73,6 +73,12 @@ Every project shows labor hours and labor cost in two columns, **Approved** and 
 
 The field sees hours only. Labor cost, and other people's hours and stats, are off by default and shown only to a user Alan (or another admin) has given that rule.
 
+## Two looks and the first day (Alan, 12-17)
+
+The app has two looks, Ink and Paper (near-black on warm paper) and Blue. Each person picks one in the first-day walkthrough and can change it in Settings; it is saved on the person. Status colors are the same in both, and anything a client sees has one firm look. Every screen is built from named colors from stage 1 and checked in both looks.
+
+The first-day walkthrough is five screens at first sign-in, in the person's language: language, look, how the clock works (Allow Location), the assistant and its name, notifications (Allow Notifications). Mock-ups 20 to 20d. A staff voice sample joins it once the attorney confirms.
+
 ## PDF reports (Alan, 12-17)
 
 Every report screen (a person's day, work done, the job's daily update, after a walkthrough) has one Create Report button that opens the same sheet. The person picks the kind (daily, weekly, monthly or client), the period, what it is about and what to include, sees the PDF, then chooses who gets it: the client, people on the job, or any other email. Mock-ups 18, 18a, 18b.
