@@ -160,3 +160,5 @@ Still needed:
 - The installed app is that build inside a native shell (Capacitor) with plug-ins for background location and geofences, native push, the pedometer, the camera and the recorder. The geofence events call the existing punch functions.
 - Supabase stays as it is. Project chats become `thread:<id>` records linked to a job. Read times move from each person's private record to the thread. A server function fills each message's translation. Phone sign-in uses Supabase's text-code sign-in.
 - Later, before 50 people: one row per message and per clock event, behind `cloud.js`.
+
+**Clock in and out by location (Alan, 12-17).** Arriving clocks him in. Being more than 75 feet from the site clocks him out; the street in front, where the van unloads, stays on the clock. No break or lunch button on the screen. Stage 0 tests the 75-foot line at 603 Bergen on two phones: measured from the lot edge, held for 3 minutes before clocking out, and never on a missing reading.
