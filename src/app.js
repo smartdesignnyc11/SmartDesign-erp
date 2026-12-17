@@ -31498,6 +31498,11 @@ function timeCodeAt(e, asOf) {
 function timeAwaiting(e) {
   return !!e && !timePosted(e) && !/^(void|rejected)$/.test(String(e.status || ""));
 }
+// The hours worked in a month and not approved: what the month-end close refuses on (fin2CloseBlockers) and its
+// checklist row counts, by the day worked (timeWorkDay), as job cost dates them.
+function timeAwaitingIn(ym) {
+  return (DB.time || []).filter((e) => timeAwaiting(e) && String(("function" == typeof timeWorkDay ? timeWorkDay(e) : e.date) || "").slice(0, 7) === ym);
+}
 // Posted and not-approved hours and burdened cost of a set of time entries, costed as jobFin costs them: hours times
 // the burdened rate, trued up to what the paid payroll run cost (payrollTrueUp). The one sum the labor readers call,
 // so the job, its report, the KPIs and Ask carry one number.
@@ -32566,11 +32571,7 @@ function closeChecklist(month) {
       DB.txns.filter((t) => within(t.date, R) && isJobCat(t.cat) && !t.projectId).length,
       { view: "bank" },
     ),
-    add(
-      "Time entries not approved",
-      DB.time.filter((e) => within(e.date, R) && ["open", "submitted"].includes(e.status)).length,
-      { view: "time" },
-    ),
+    add("Time entries not approved", timeAwaitingIn(month).length, { view: "time" }),
     add(
       "Subsidiary hours not billed intercompany",
       icUnbilled().filter((o) => o.entries.some((e) => within(e.date, R))).length,
@@ -136425,6 +136426,21 @@ function fin2CloseBlockers(ym) {
           go: { view: "gl" },
         });
     }),
+    // Hours worked in the month and not approved are not in job cost (timePosted), so a close over them understates the
+    // month's cost and its earned revenue, and the WIP it posts. The close refuses until each is approved or rejected;
+    // a reason does not get past it (Alan, 12-17).
+    ((W) => {
+      if (!W.length) return;
+      const L = laborSplit(W);
+      out.push({
+        sub: "time",
+        n: W.length,
+        hours: L.hoursNotApproved,
+        cost: L.laborNotApproved,
+        why: `${W.length} time entr${W.length > 1 ? "ies" : "y"} worked in ${fin2Label(ym)} ${W.length > 1 ? "are" : "is"} not approved (${laborNotApprovedText(L.hoursNotApproved, L.laborNotApproved) || "no hours on them yet"}), so the month's job cost and earned revenue would be understated: approve or reject them first`,
+        go: { view: "time" },
+      });
+    })(timeAwaitingIn(ym)),
     out
   );
 }

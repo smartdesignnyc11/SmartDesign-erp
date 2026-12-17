@@ -223,6 +223,31 @@ async def main():
         held = {t['id'] for t in T0 if t['ok']}
         broke = [t for t in T1 if t['id'] in held and not t['ok']]
         step('every report tie that held before the walk still holds', not broke, str(broke)[:240])
+
+        # ---- 7. the month-end close refuses while hours worked in the month are not approved (Alan, 12-17)
+        await pg.evaluate("() => { signIn('u_owner'); render(); }")
+        ym = await pg.evaluate("() => fin2CloseYm()")
+        B0 = await pg.evaluate("ym => fin2CloseBlockers(ym).filter(b => /not approved/.test(b.why)).map(b => b.why)", ym)
+        step('before: no hours wait in the month the close would run', ym == '2026-08' and not B0, f'{ym} {B0}')
+        W = await pg.evaluate("""() => { const src = DB.time.find(t => t.empId === 'em2' && t.out) || DB.time.find(t => t.out);
+          const mk = (id, st, h) => Object.assign({}, src, { id, date: '2026-08-20', forDate: '', in: '2026-08-20T12:00:00.000Z', out: new Date(Date.parse('2026-08-20T12:00:00.000Z') + h * 36e5).toISOString(), breakMin: 0, pauses: [], status: st, fmOk: null, approvedBy: '', projectId: 'p121', moves: [] });
+          DB.time.push(mk('tclose1', 'submitted', 8), mk('tclose2', 'rejected', 5)); save(); render();
+          const S = laborSplit([DB.time.find(t => t.id === 'tclose1')]);
+          return { text: laborNotApprovedText(S.hoursNotApproved, S.laborNotApproved), h: S.hoursNotApproved, cost: S.laborNotApproved,
+            job: laborNotApprovedText(jobFin(DB.projects.find(p => p.id === 'p121')).hoursNotApproved, 1).split(',')[0] }; }""")
+        B1 = await pg.evaluate("ym => fin2CloseBlockers(ym).filter(b => /not approved/.test(b.why)).map(b => ({ why: b.why, go: (b.go || {}).view }))", ym)
+        step('hours worked in the month and not approved stop the close, in hours and dollars, the rejected entry not counted',
+             len(B1) == 1 and B1[0]['why'].startswith('1 time entry worked in August 2026 is not approved') and W['text'] in B1[0]['why'] and W['h'] == 8 and W['cost'] > 0 and B1[0]['go'] == 'time', f'{B1} {W}')
+        step('the reason says what closing over them would do', len(B1) == 1 and 'understated' in B1[0]['why'], str(B1)[:200])
+        pgx = await pg.evaluate("() => { const d = document.createElement('div'); d.innerHTML = fin2ClosePageHtml(); return ((d.querySelector('.fin2-block') || {}).innerText || (d.querySelector('.fin2-block') || {}).textContent || ''); }")
+        step('the Close page shows it with the other things that stop the locks', W['text'] in pgx and 'not approved' in pgx, pgx[:300])
+        row = await pg.evaluate("ym => closeChecklist(ym).filter(i => /Time entries not approved/.test(i.label)).map(i => [i.n, i.ok])", ym)
+        step('the checklist row counts the same entries', row == [[1, False]], str(row))
+        r = await pg.evaluate("ym => { const keep = fin2CloseBlockers; let r; try { const mine = keep(ym).filter(b => /not approved/.test(b.why)); fin2CloseBlockers = () => mine; r = fin2RunClose(ym, 'closing with the hours still open'); } finally { fin2CloseBlockers = keep; } return { ok: !!(r && r.ok), why: (r && r.why) || '', locked: lockedThrough() }; }", ym)
+        step('Run the Close refuses on them even with a reason, and locks nothing', not r['ok'] and 'not approved' in r['why'] and not r['locked'], str(r)[:300])
+        await pg.evaluate("() => { const e = DB.time.find(t => t.id === 'tclose1'); e.status = 'approved'; e.approvedBy = 'Alan'; save(); render(); }")
+        B2 = await pg.evaluate("ym => fin2CloseBlockers(ym).filter(b => /not approved/.test(b.why)).length", ym)
+        step('once they are approved the close is no longer stopped by hours', B2 == 0, str(B2))
         await b.close()
     step('no page errors', not errs, ' | '.join(errs[:3])[:300])
     return C.done()
