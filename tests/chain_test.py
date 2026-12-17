@@ -261,7 +261,7 @@ def r2(x):
 # its verb, without the amount the panel's button carries ("Approve, $9,740" reads Approve).
 APPR_CARD = """async ([n, mark]) => { try { tdyTabSet('appr'); tdyAllOpen = true; } catch (e) {} view = 'home'; render();
   await new Promise(r => setTimeout(r, 150)); const vis = e => !!e && e.getClientRects().length > 0;
-  const e = [...document.querySelectorAll('.view.on .td-do .td-card')].find(x => vis(x) && x.innerText.includes(n)); if (!e) return '';
+  const N = [].concat(n), e = [...document.querySelectorAll('.view.on .td-do .td-card')].find(x => vis(x) && N.every(k => x.innerText.includes(k))); if (!e) return '';
   let b = e.querySelector('[data-tdverb]');
   if (!vis(b)) { e.click(); await new Promise(r => setTimeout(r, 200)); b = document.querySelector('.view.on .td2-aside [data-td2lead]'); }
   if (!vis(b)) return ''; b.setAttribute(mark, '1'); return b.innerText.trim().replace(/,\\s*[\u2212-]?\\$[\\d,.]+$/, ''); }"""
@@ -835,6 +835,27 @@ async def s4_pay(C):
     C.ok(len(te) == len(TIME), f'Time and Crew > New Time Entry ×{len(TIME)}: the week is on file', te)
     C.t(f"PM > Time and Crew > New Time Entry ×{len(TIME)} (employee, date, 7:00–15:30, 30 min break, job or Overhead, cost code, notes) → "
         f"{sum(1 for x in te if x['projectId'])} on {JOB}, {sum(1 for x in te if not x['projectId'])} office (overhead)")
+    # Two steps since 12-17 (Alan: the foreman approves the crew's hours, then the PM; a foreman's own hours go to the
+    # coordinator first). The walk passed the PM's Approve All Shown alone until then; on 12-17 it left all twelve days
+    # sent, and the run and the close went wrong after it. The office's hours (Jeanette, no job) have no first step.
+    first = await C.js("ids => DB.time.filter(t => ids.includes(t.id)).map(t => [t.empId, t.date, tkNeedsFirstStep(t) ? tkFirstApprover(t) : ''])", [x['id'] for x in te])
+    C.ok(all((w == 'coord') if e == 'em1' else (w == 'foreman') if e == 'em2' else (w == '') for e, _, w in first),
+         "the first step: Angel's own days wait on the coordinator, Alberto's on the foreman, the office's hours on nobody", first)
+    for x in [x for x in te if x['empId'] == 'em1']:
+        day = f"{int(x['date'][5:7])}/{int(x['date'][8:10])}"
+        verb, said = await approvals_yes(C, 'u_chen', ['Angel', f'hours for {day}'])
+        ok1 = await C.js("id => { const t = DB.time.find(t => t.id === id); return [t.status, (t.fmOk || {}).by || '']; }", x['id'])
+        C.ok(verb == 'Approve' and ok1[0] == 'submitted' and 'Chen' in ok1[1], f"Coordinator > Approvals > Angel's hours for {day} > Approve: her step, now with the PM", f'{verb}{said} {ok1}')
+    C.t("Coordinator > Approvals > Angel's hours (9/14, 9/15, 9/16) > Approve → approved by Chen, now with the PM")
+    await C.as_('u_angel', 'fcrew', f"setCurrent('{pid}');")
+    for x in [x for x in te if x['empId'] == 'em2']:
+        await C.click(f"#fcrew-body [data-fappr=\"{x['id']}\"]", 400)
+        m = await C.modal()
+        if m:
+            C.t(f"Foreman > Crew > Approve asks: {m['title']}"); await C.fill('#mbm [data-f=note]', 'Framing the kitchen wall with me all day'); await C.modal_ok(500)
+        ok1 = await C.js("id => { const t = DB.time.find(t => t.id === id); return [t.status, (t.fmOk || {}).by || '']; }", x['id'])
+        C.ok(ok1[0] == 'submitted' and 'Angel' in ok1[1], f"Foreman > Crew > Hours to Approve > Alberto {x['date']} > Approve: his step, now with the PM", ok1)
+    C.t("Foreman > Crew > Hours to Approve > Alberto's four days > Approve → approved by Angel, now with the PM")
     await C.as_('u_alan', 'time', "")
     await C.click('section.view.on [data-f=pending]', 300)
     await C.click_text('section.view.on', r'^Approve All Shown$', 500)
@@ -1160,6 +1181,18 @@ SEED_MONTH_END = r"""async ([ym, chainIds]) => {
   save();
   bankUnmatched(R).rows.filter(t => !t.exception && !keep.has(t.id)).forEach(t => { const r = truthException(t, 'Seed line outside the chain: reviewed at the month-end, the document follows'); r && r.ok && out.exceptions.push(t.desc); });
   approve();
+  // The seed's own days still waiting in the month (the demo day's four, sent and not yet approved): since 12-17 hours
+  // worked in a month block its close (fin2CloseBlockers), so the month-end approves them through the one door
+  // (timeApprove), each step by the person whose step it is, with the reason the door asks for.
+  out.hours = [];
+  const step = (uid, t, why) => { signIn(uid); const no = timeApprove(t, currentUser().name, true, {why}); try { mbCloseModal(); } catch (e) {} return no; };
+  DB.time.filter(t => t.date >= R[0] && t.date <= R[1] && t.source === 'seed' && t.status === 'submitted').forEach(t => {
+    // a long day with no lunch punched is answered by the foreman before any approve (tkLunchAnswer is his Took Lunch)
+    if (typeof tkLunchOpen === 'function' && tkLunchOpen(t)) { signIn('u_angel'); tkLunchAnswer(t, 'took'); try { mbCloseModal(); } catch (e) {} }
+    const first = tkNeedsFirstStep(t) && !t.fmOk ? step(tkFirstApprover(t) === 'coord' ? 'u_chen' : 'u_angel', t, 'Seed month-end: on site with the crew that day, the hours are right') : '';
+    const last = first ? '' : step('u_alan', t, 'Seed month-end: checked against the daily log before the close');
+    out.hours.push([empName(t.empId), t.date, t.status, first || last || '']);
+  });
   save(); return out;
 }"""
 
@@ -1198,6 +1231,7 @@ async def s7_close(C):
     C.t(f"Owner > Approvals > WW-2026-118 > Approve > Approve PO Amount, Dispute Difference > reason > Approve and Dispute → {ww['status']}, {ww['short']} ({await C.toast()})")
     for ym in ('2026-08', '2026-09'):
         prep = await C.js(SEED_MONTH_END, [ym, chain_ids])
+        C.ok(all(h[2] == 'approved' for h in prep['hours']), f"{ym}: the seed's own days still waiting are approved, each step by its person ({len(prep['hours'])})", prep['hours'])
         C.t(f"{ym} month-end for the seed's own lines (allowlisted, see the comment): accepted {prep['accepted']}, approved as billed {prep['approved']}, "
             f"coded {len(prep['coded'])}, confirmed {prep['confirmed']}, exceptions signed {len(prep['exceptions'])}")
         blk = await C.js("ym => fin2CloseBlockers(ym).map(b => b.why)", ym)

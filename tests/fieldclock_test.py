@@ -559,6 +559,34 @@ async def s_donephoto(pg, c):
 SECTIONS = {'switch': s_switch, 'list': s_list, 'overlap': s_overlap, 'handoff': s_handoff, 'receive': s_receive, 'today': s_today, 'driver': s_driver, 'donephoto': s_donephoto}
 
 
+async def s_firststep(pg, c):
+    """Who takes the first approval step (the chain walk, 12-17). Hours for a person with no login read "Not yet seen by
+    the foreman" whatever their work: the office's hours on no job and the designers' hours never reach a foreman's
+    list, so the PM's Approve All passed over them and the month would not close. The step is the foreman's only where
+    a foreman can take it."""
+    await sign_in(pg, 'u_alan')
+    r = await pg.evaluate("""() => {
+      const pid = 'p121', d = '2026-08-31', out = {};   // a day the seed has no punches on
+      const mk = (id, emp, proj) => { const e = {id, empId: emp, date: d, in: d + 'T08:00', out: d + 'T16:30', breakMin: 30, projectId: proj, code: proj ? '02' : '', status: 'submitted', source: 'manual', notes: 'typed by the PM'}; DB.time.push(e); return e; };
+      const E = {office: mk('fs_office', 'em10', ''), design: mk('fs_design', 'em6', pid), crew: mk('fs_crew', 'em2', pid), foreman: mk('fs_fore', 'em1', ''), shop: mk('fs_shop', 'em4', '')};
+      Object.keys(E).forEach(k => { out[k] = [tkNeedsFirstStep(E[k]), tkNeedsFirstStep(E[k]) ? tkFirstApprover(E[k]) : '', tkFirstStepSay(E[k])]; });
+      const by = currentUser().name;
+      out.pmOffice = timeApproveBlock(E.office, by, {}); out.pmDesign = timeApproveBlock(E.design, by, {}); out.pmCrew = timeApproveBlock(E.crew, by, {});
+      signIn('u_angel'); setCurrent(pid); view = 'fcrew'; render();
+      out.foremanSees = ['fs_office', 'fs_design', 'fs_crew', 'fs_shop'].filter(id => document.querySelector('#fcrew-body [data-fappr="' + id + '"], #fcrew-body [data-fhrs="' + id + '"]'));
+      return out; }""")
+    c.ok(r['office'][0] is False and r['pmOffice'] == '', f"first step: the office's hours on no job wait on no foreman; the PM approves them ({r['office']}, {r['pmOffice']!r})")
+    c.ok(r['design'][0] is False and r['pmDesign'] == '', f"first step: a designer's hours wait on no foreman, on a job or not ({r['design']}, {r['pmDesign']!r})")
+    c.ok(r['crew'][:2] == [True, 'foreman'] and 'Not yet seen by the foreman' in r['pmCrew'], f"first step: the crew's hours on a job still wait on the foreman, and the PM skips it only with a reason ({r['crew']}, {r['pmCrew'][:80]!r})")
+    c.ok(r['foreman'][:2] == [True, 'coord'], f"first step: a foreman's own hours go to the coordinator, on a job or not ({r['foreman']})")
+    c.ok(r['shop'][0] is False, f"first step: hours on no job have no site and no foreman, so they go straight to the PM ({r['shop']})")
+    c.ok('fs_crew' in r['foremanSees'] and 'fs_office' not in r['foremanSees'] and 'fs_shop' not in r['foremanSees'],
+         f"first step: every day that waits on the foreman is on his Crew page, and no day waits on him that is not ({r['foremanSees']})")
+
+
+SECTIONS['firststep'] = s_firststep
+
+
 async def main():
     c = Checks()
     want = [a for a in sys.argv[1:] if a in SECTIONS or a == 'watch'] or list(SECTIONS) + ['watch']
