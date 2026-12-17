@@ -15,7 +15,7 @@ only to know what the screen must show. One PASS or FAIL line per step; the fail
     FF_SHOTS=/some/folder/outside/the/repo  saves the screenshots (390x844, scale 2, White and Black)
     python3 field_first_walk.py --capture-off   prints the switch-off fingerprints to pin (run it on master's build)
 """
-import asyncio, hashlib, os, re, sys
+import asyncio, datetime, hashlib, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import async_playwright, open_app, sign_in, finish_first_day, http_url, PHONE  # noqa: E402
 
@@ -216,6 +216,11 @@ async def main():
     async with async_playwright() as p:
         b, pg, errs = await open_app(p, phone=True, scale=2 if SHOTS else None)
         await pg.context.add_init_script(ASK_INIT)
+        # The walk runs at one hour of the day whenever it is started. The first pages show the time ("11:31", then
+        # "12:46 pm" after noon) and the foreman's Today changes again once the site has closed, so the words pinned in
+        # OFF_MASTER were true only in the morning: the walk failed every afternoon on that alone (12-17). The clock
+        # still runs from here; it is not stopped.
+        await pg.clock.install(time=datetime.datetime(2026, 12, 17, 14, 40, tzinfo=datetime.timezone.utc))
         # the walk reloads: it runs over a local web server, as the hosted app does (see http_url in harness.py)
         await pg.goto(http_url())
         await booted(pg)

@@ -1294,6 +1294,8 @@ function labRowOf(key) {
   const l = ((DB.field && DB.field.logs) || []).find((x) => x.id === String(key).split(":")[0]);
   return (l && labUnclocked(l.projectId).find((r) => r.key === key)) || null;
 }
+// what a logged hour is, said on the sheet before anyone approves it: the pay is the hours logged, no lunch comes off
+const LAB_LUNCH_SAY = "Logged hours count as hours worked, with lunch already out: no lunch is taken off and no lunch question is asked. If the log's hours include a lunch, dismiss this row and correct the log first.";
 function labApproveSheet(key) {
   const r = labRowOf(key);
   if (!r) return toast("That row is already decided"), null;
@@ -1309,7 +1311,7 @@ function labApproveSheet(key) {
         : r.late
           ? `${r.hours} h on the ${esc(labLogSay(r.l))}, with no punch behind them, and pay run ${esc(labRunSay(r.late))} is already ${esc(r.late.status)} without them. Approving makes late time: it goes to the controller as an adjustment in the open period, never into the closed run or the month it closed, and is paid only when the controller approves it.`
           : `${r.hours} h on the ${esc(labLogSay(r.l))}, with no punch behind them. Approving makes a time entry: the hours are job cost and go to payroll, at ${esc(nm)}'s rate, with overtime worked out from the entry.`
-    }</p>${mbF("Why", `<input data-f="why" value="Worked as the log says; confirmed with ${esc(r.l.signedBy || r.l.by || "the foreman")}">`)}${
+    } ${LAB_LUNCH_SAY}</p>${mbF("Why", `<input data-f="why" value="Worked as the log says; confirmed with ${esc(r.l.signedBy || r.l.by || "the foreman")}">`)}${
       L.length ? mbF("Estimate Line", `<select data-f="line">${L.map((x) => `<option value="${esc(x.key)}" ${best && best.key === x.key ? "selected" : ""}>${esc(x.name)}</option>`).join("")}<option value="">Not on a line yet</option></select>`) : ""
     }`,
     { submit: "Approve as Time", onSubmit: (f) => (timeWhyOk(f.why) ? (labApprove(key, f.why, f.line), !0) : (toast(f.why ? TIME_WHY_SAY : "Say why the hours are right"), !1)) },
@@ -1397,7 +1399,7 @@ function labMakeEntry(r, hours, why, lineKey, adjOf) {
       projectId: r.pid,
       code: code,
       line: x ? x.key : "",
-      notes: `From the ${labLogSay(r.l)}: ${hours} h logged, not clocked`,
+      notes: `From the ${labLogSay(r.l)}: ${hours} h logged, not clocked. Counted as hours worked, lunch already out`,
       status: "approved",
       approvedBy: me.name || "",
       approvedAt: appNowIso(),
@@ -1859,8 +1861,12 @@ function tkLateAnswer(t, card) {
 // lunch is a lunch pause, punched or recorded by an answer; a 20-minute break does not answer it. A day entered by hand
 // with a lunch of 30 minutes or more and no pauses (the office's Break field, before pauses existed) counts as a lunch.
 const TK_LUNCH_ASK_H = 6;
+// The day's punches, which the lunch question reads. Hours made from a daily log (source "log", labApprove) are not
+// punches: the log gives hours worked with lunch already out, so they neither ask the question nor take a lunch off
+// (Alan, 12-17). Before this an 8-hour log entry, approved as it is made, carried a question nobody could answer.
+const tkFromLog = (t) => !!t && "log" === t.source;
 function tkClockDay(e) {
-  return (DB.time || []).filter((t) => t.empId === e.empId && t.date === e.date && t.in && !t.forDate && !/^(void|rejected)$/.test(String(t.status || "")));
+  return (DB.time || []).filter((t) => t.empId === e.empId && t.date === e.date && t.in && !t.forDate && !tkFromLog(t) && !/^(void|rejected)$/.test(String(t.status || "")));
 }
 function tkDayClockH(e) {
   return r2(tkClockDay(e).reduce((a, t) => a + (t.out ? timeSpanH(t) : 0), 0));
@@ -1877,7 +1883,7 @@ const tkLunchOk = (e) => tkClockDay(e).map((t) => t.lunchQ).find((q) => q && q.o
 const tkLunchSaid = (e) => tkClockDay(e).map((t) => t.lunchQ).find((q) => q && q.said) || null;
 // the day needs the answer: closed, 6 h or more on the clock, no lunch, nobody answered for the approver
 function tkLunchOpen(e) {
-  if (!e || !e.in || e.forDate || /^(void|rejected)$/.test(String(e.status || ""))) return !1;
+  if (!e || !e.in || e.forDate || tkFromLog(e) || /^(void|rejected)$/.test(String(e.status || ""))) return !1;
   const D = tkClockDay(e);
   if (!D.length || D.some((t) => !t.out)) return !1;
   return tkDayClockH(e) >= TK_LUNCH_ASK_H && !tkDayLunch(e) && !tkLunchOk(e);
