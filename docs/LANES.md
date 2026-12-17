@@ -25,6 +25,13 @@ Two agents, never the same files. Starts from master at the 12-17 "Running Late 
 - **FAC-A:** running (branch `fac-a-time-posting`, 1 commit). No report yet.
 - **Merge order:** FAC-B, then FAC-A onto it (both edit the time section of `src/app.js`), then FA2. Each walk is run once on merged master. FA3 (the project page) starts from master after FA2 lands, because both edit `src/fieldapp.js`.
 
+**Status 12-17, about 08:10 UTC.**
+- **FAC-A: merged at cfe8c56** after the chief of staff's review (money logic clear; four label fixes made by the main session, 0b2286b). Merged build: `time_posting_test` 30, finance cross-check 0 flags, reports 450, smoke 2814, baseline 10.
+- **FA2: merged at 8691378** after the fixes in 278ad44. Merged build: `field_chat_walk` 69, `field_app_walk` 109, `tasks_field_test` 100.
+- **FAC-B: in fixes** (eight items from the review). It merges master into its branch and owns the three places it meets FAC-A: `time_posting_test`'s approval step, the foreman's Hours to Approve header, `labour_rules_test`.
+- **FA3, the project page: started** from 8691378. New `src/fieldproject.js`, `tests/field_project_walk.py`; `src/fieldapp.js` only at the hand-over; one new field on the task record for its phase. Design gate: the job's schedule and phases, files, photos, team and the one task list; no new store. Not in it: marking up a sheet, the plan-change approval flow, the clock's files.
+- **Next:** FA4 (the first day and To Do) after FA3 lands, since both edit `src/fieldapp.js` at the hand-over.
+
 The contract between them: the last state of a time entry stays `approved`. FAC-B adds the foreman's step as a state before it; FAC-A posts on `approved` only. FA1 touches neither file. Both clock lanes append Spanish words to `src/field_es_words.js`; the main session joins those on merge.
 
 Merge plan: FA1 is reviewed against the mock-ups (`docs/field_app_mockups/`: Main, Menu, MenuCrew, Projects, ColorM_Main) and the stage 0 verdicts before it is merged. Nothing ships to the live site from either until Alan has opened the link.
