@@ -108,13 +108,35 @@ async def new_payapp(pg, number, pct, waiver=False, as_uid='u_chen'):
     return await pg.evaluate(BILL, number), pre
 
 
+# Re-based 12-17: the Approvals page is Today's Approvals chip since Your Day (Alan, 11-03: src/yourday.js ydForward;
+# docs/DECISIONS.md 11-03 and 11-05 "Today, Sales and Company deployed"). The old page's cards (.m-appr, their
+# [data-myes] and the chip per kind in #mappr-tabs) are no longer drawn for the office. A waiting item is a row there
+# (.td-card, by kind and id). On the desktop the person presses the row and reads its whole line and presses its action
+# in the side panel; on the phone the action is on the row. Every check below reads and presses that row; what each
+# check claims is unchanged.
+TD_ROW = """async ([kind, id, rx, press]) => { const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const find = () => [...document.querySelectorAll('.view.on .td-card[data-kind="' + kind + '"]')].find(e => e.getClientRects().length && (id ? e.dataset.id === id : new RegExp(rx).test(e.innerText)));
+    let row = find(); if (!row) return null;
+    if (row.dataset.td2sel !== undefined && !row.classList.contains('sel')) { row.click(); await sleep(250); row = find(); if (!row) return null; }
+    const side = row.classList.contains('sel') ? document.querySelector('.view.on .td2-aside') : null;
+    const btn = row.querySelector('[data-tdverb]') || (side && side.querySelector('[data-td2lead]'));
+    const out = {text: (row.innerText + ' ' + (side ? side.innerText : '')).replace(/\\s+/g, ' '), yes: row.dataset.verb || '', h: btn ? btn.getBoundingClientRect().height : 0,
+                 chip: (document.querySelector('.view.on [data-tdytabbtn].on') || {innerText: ''}).innerText.replace(/\\s+/g, ' ')};
+    press && btn && btn.click(); return out; }"""
+
+
+async def td_row(pg, kind, id=None, rx=None, press=False):
+    """The row on Today's Approvals for one waiting item (None when it is not there); press presses its action."""
+    r = await pg.evaluate(TD_ROW, [kind, id, rx, press])
+    if press: await pg.wait_for_timeout(250)
+    return r
+
+
 async def approve_via_approvals(pg, uid, bill_id):
-    """The person's Approvals: the bill's card, its yes. Returns the sheet it opens, if any."""
+    """The person's Approvals: the bill's row, its yes. Returns the sheet it opens, if any."""
     await as_user(pg, uid)
     await go(pg, 'mapprove')
-    found = await pg.evaluate("""id => { const el = document.querySelector(`.m-appr[data-mk="bill"][data-mid="${id}"]`);
-        if (!el) return null; const t = el.innerText.replace(/\\s+/g, ' '); const y = el.querySelector('[data-myes]'); y && y.click(); return {text: t, yes: y ? y.innerText : ''}; }""", bill_id)
-    await pg.wait_for_timeout(180)
+    found = await td_row(pg, 'bill', bill_id, press=True)
     return found, await modal(pg)
 
 
@@ -357,14 +379,13 @@ async def s4_coi(p, C):
         C.ok(not any(rel), f'[4] the controller cannot release it: {rel}')
         await as_user(pg, 'u_owner')
         await go(pg, 'mapprove')
-        card = await pg.evaluate("""() => { const el = [...document.querySelectorAll('.m-appr[data-mk="payhold"]')].find(e => /BSW-102/.test(e.innerText));
-            return el ? {text: el.innerText.replace(/\\s+/g, ' '), yes: (el.querySelector('[data-myes]') || {}).innerText,
-                          chip: [...document.querySelectorAll('#mappr-tabs button')].map(b => b.innerText.replace(/\\s+/g, ' '))} : null; }""")
-        C.ok(card and 'certificate of insurance expired' in card['text'] and card['yes'] == 'Review', f'[4] the owner\'s Approvals holds it under Payment Holds: {card}')
-        C.ok(card and any(c.startswith('Payment Holds') for c in card['chip']), f'[4] the Payment Holds chip is on Approvals: {card and card["chip"]}')
+        card = await td_row(pg, 'payhold', rx='BSW-102')
+        C.ok(card and 'payment held' in card['text'] and 'certificate of insurance expired' in card['text'] and card['yes'] == 'Review', f'[4] the owner\'s Approvals holds it as a payment held: {card}')
+        # Re-based 12-17: Today's Approvals has no chip per kind (three chips: Today, Approvals, Coming Up). The held
+        # payment is under its Approvals chip, the one lit.
+        C.ok(card and card['chip'].startswith('Approvals'), f'[4] the held payment is under the Approvals chip: {card and card["chip"]}')
         await shot(pg, 'coi_held_approvals_desktop')
-        await pg.evaluate("() => { const el = [...document.querySelectorAll('.m-appr[data-mk=\"payhold\"]')].find(e => /BSW-102/.test(e.innerText)); el.querySelector('[data-myes]').click(); }")
-        await pg.wait_for_timeout(200)
+        await td_row(pg, 'payhold', rx='BSW-102', press=True)
         m = await modal(pg)
         C.ok(m and m['title'] == 'Pay Bill' and 'BSW-102' in m['text'] and 'Release with a Reason' in m['text'], f'[4] Review opens the pay sheet on the check, with Release with a Reason: {m and m["title"]}')
         await modal_lint(pg, C, '4 Pay Bill, held')
@@ -417,12 +438,12 @@ async def s5_bank(p, C):
         await pg.evaluate("() => { DB.vendors.find(x => x.id === 'vbsw').bankPending.by = 'Chen Biron'; save(); }")
         # the owner's Approvals: Verify by Phone
         await go(pg, 'mapprove')
-        card = await pg.evaluate("""() => { const el = document.querySelector('.m-appr[data-mk="payhold"][data-mid="bank:vbsw"]');
-            return el ? {text: el.innerText.replace(/\\s+/g, ' '), yes: (el.querySelector('[data-myes]') || {}).innerText, no: (el.querySelector('[data-mno]') || {}).innerText} : null; }""")
-        C.ok(card and card['yes'] == 'Verify by Phone' and card['no'] == 'Reject', f'[5] the owner\'s Approvals: Verify by Phone or Reject: {card}')
-        await pg.evaluate("() => document.querySelector('.m-appr[data-mk=\"payhold\"][data-mid=\"bank:vbsw\"] [data-myes]').click()")
-        await pg.wait_for_timeout(150)
+        card = await td_row(pg, 'payhold', 'bank:vbsw', press=True)
         m = await modal(pg)
+        # Re-based 12-17: a row on Today has one action (the card's second button, Reject, went with the old page).
+        # The row's action is Verify by Phone; Reject is on the call-back sheet it opens, read there.
+        rej = await pg.evaluate("() => [...document.querySelectorAll('#mbm button')].filter(b => b.getClientRects().length).map(b => b.innerText.trim())")
+        C.ok(card and card['yes'] == 'Verify by Phone' and 'Reject' in ' | '.join(rej), f'[5] the owner\'s Approvals: Verify by Phone, with Reject on the call-back: {card and card["yes"]}, {rej}')
         C.ok(m and '718-555-0142' in m['text'] and 'Never a number from the email' in m['text'], f'[5] the call-back names the number on file, never the request\'s: {m and m["text"][:200]}')
         await modal_lint(pg, C, '5 Verify by Phone')
         await shot(pg, 'bank_callback_desktop')
@@ -657,15 +678,13 @@ async def s12_phone(p, C):
         bill = await approved_app(pg, 'BSW-102', 70, waiver=True)
         await as_user(pg, 'u_owner')
         await go(pg, 'mapprove')
-        card = await pg.evaluate("""id => { const el = document.querySelector(`.m-appr[data-mk="payhold"][data-mid="${id}"]`); if (!el) return null;
-            const y = el.querySelector('[data-myes]'); const r = y.getBoundingClientRect(); return {text: el.innerText.replace(/\\s+/g, ' '), h: r.height}; }""", bill['id'])
+        card = await td_row(pg, 'payhold', bill['id'])
         C.ok(card and 'unconditional lien waiver' in card['text'], f'[12 phone] the held payment is on the owner\'s Approvals: {card and card["text"][:160]}')
         C.ok(card and card['h'] >= 40, f'[12 phone] its Review button is a thumb target: {card and card["h"]}')
         C.ok(await no_hscroll(pg), '[12 phone] Approvals does not scroll sideways')
         await screen_lint(pg, C, '12 Approvals with a held payment, phone', True)
         await shot(pg, 'approvals_payhold_phone')
-        await pg.evaluate("id => document.querySelector(`.m-appr[data-mk=\"payhold\"][data-mid=\"${id}\"] [data-myes]`).click()", bill['id'])
-        await pg.wait_for_timeout(200)
+        await td_row(pg, 'payhold', bill['id'], press=True)
         m = await modal(pg)
         C.ok(m and m['title'] == 'Pay Bill' and 'payment check' in m['text'].lower(), f'[12 phone] Review opens the pay sheet on the check: {m and m["title"]}')
         wide = await pg.evaluate("() => { const b = document.querySelector('#mbm .mbm-box'); return b ? b.getBoundingClientRect().right <= innerWidth + 1 : false; }")

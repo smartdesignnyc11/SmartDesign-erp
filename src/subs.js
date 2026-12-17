@@ -1463,6 +1463,17 @@ function pcApprNo(it) {
         c.run = () => pcApprYes(it);
         b && (c.go = flowGo.bill(b));
       }
+      // a pay application that claims ahead of the work in place says so on its row, first: Today's row is written
+      // from the bill, not from the queue item's detail, so since Approvals became Today's chip (11-03) the PM's row
+      // read only the amount and the warning the Approvals card carried was lost (subs_test, 12-17)
+      if (it && "bill" === it.kind) {
+        const b = (DB.bills || []).find((x) => x.id === it.id),
+          po = b && scPOOf(b);
+        if (b && po && scIsSubcontract(po) && !b.retainageRelease) {
+          const W = pcWorkAhead(b, po);
+          W.rows.length && (c.why = esc(`${money(W.ahead)} claimed ahead of the work measured`) + (c.why ? " · " + c.why : ""));
+        }
+      }
     } catch (e) {}
     return c;
   };
