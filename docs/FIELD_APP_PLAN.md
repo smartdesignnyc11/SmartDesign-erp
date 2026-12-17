@@ -73,6 +73,12 @@ Every project shows labor hours and labor cost in two columns, **Approved** and 
 
 The field sees hours only. Labor cost, and other people's hours and stats, are off by default and shown only to a user Alan (or another admin) has given that rule.
 
+## PDF reports (Alan, 12-17)
+
+Every report screen (a person's day, work done, the job's daily update, after a walkthrough) has one Create Report button that opens the same sheet. The person picks the kind (daily, weekly, monthly or client), the period, what it is about and what to include, sees the PDF, then chooses who gets it: the client, people on the job, or any other email. Mock-ups 18, 18a, 18b.
+
+Rules: a client report never carries hours, labor cost or internal notes, and uses only verified work; labor cost appears on an internal report only when its maker has the labor-cost rule; a client report goes only after a PM or Alan approves it; every PDF is stamped with who made it and when, and a copy is saved on the job in the app and in the main platform. Client reports go by email, so the smartdesign.nyc DKIM fix comes first. Proposed, waiting on Alan: weekly and monthly reports draft themselves and wait in the PM's To Do; who may make which kind.
+
 ## Each person's own assistant, and what the hours were for (Alan, 12-16)
 
 Every person has a private chat with their own assistant. Five minutes before clock-out it asks what they worked on and for photos of the work. If they were at more than one site, it shows the time at each and the travel between them and asks about each site. From the answer it proposes what the hours were for (the kind of work and the estimate line), saves the photos to the job and raises anything missing as a material request.
