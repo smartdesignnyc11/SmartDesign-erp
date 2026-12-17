@@ -27430,13 +27430,13 @@ const REP_DS = {
           code: e.code || "",
           status: e.status,
           // in job cost only once approved (timePosted, Alan 2026-12-16)
-          posted: timePosted(e) ? "yes" : "no",
+          inJobCost: timePosted(e) ? "yes" : "no",
           date: e.date,
           hours: h,
           cost: r2(h * laborRate(emp)),
         };
       }),
-    dims: ["project", "employee", "code", "status", "posted"],
+    dims: ["project", "employee", "code", "status", "inJobCost"],
     sums: ["hours", "cost"],
   },
 };
@@ -28223,7 +28223,7 @@ function analystFindings() {
       "med",
       "Payroll",
       "Payroll does not match approved hours",
-      `payroll gross ${money(payTot)} vs ${money(hrsTot)} of approved time at burdened rates — ${payTot > hrsTot ? "hours are under-recorded or payroll includes unclocked staff" : "clocked time exceeds what was paid"}`,
+      `payroll gross ${money(payTot)} vs ${money(hrsTot)} of approved time at burdened rates — ${payTot > hrsTot ? "hours are under-recorded or payroll includes unclocked staff" : "approved time exceeds what was paid"}`,
       Math.abs(payTot - hrsTot),
       { view: "time" },
     ),
@@ -37412,7 +37412,7 @@ function jobCostPosted(p, range) {
     posted: posted,
     parts: parts.filter((x) => Math.abs(x.amt) >= 0.005),
     notPosted: notPosted,
-    notPostedLabel: Math.abs(notPosted) < 0.005 ? "" : notPosted > 0 ? "Hours clocked, not yet posted (posts when the payroll run is split to the job, or at the close)" : "Posted, not yet on the job's own figures",
+    notPostedLabel: Math.abs(notPosted) < 0.005 ? "" : notPosted > 0 ? "Approved hours, not yet posted to the books (posts when the payroll run is split to the job, or at the close)" : "Posted, not yet on the job's own figures",
     onJob: onJob,
   };
 }
@@ -49193,7 +49193,7 @@ function ptCrew() {
       return { p: p, hrs: S.hours, cost: S.cost, wait: laborNotApprovedText(S.hoursNotApproved, S.laborNotApproved), waitAll: laborNotApprovedText(J.hoursNotApproved, J.laborNotApproved), laborCost: J.laborCost || 0, budget: lab?.budget || 0 };
     }),
     un = DB.time.filter((t) => "submitted" === t.status && dayDiff(t.date, td) > 3).length;
-  return `<div class="dx-tiles">${tile(r2(rows.reduce((a, r) => a + r.hrs, 0)), "Crew Hours This Week")}${tile(un, "Time Sheets Waiting Over 3 Days", un ? "warn" : "ok")}</div><table class="t dash-t"><thead><tr><th>Project</th><th class="money">Hrs · wk</th><th class="money">Labor · wk</th><th class="money">Labor to date</th></tr></thead><tbody>${rows.map((r) => `<tr><td><b>${esc(shortName(r.p))}</b></td><td class="money">${r.hrs}${r.wait ? `<div class="small muted" data-labwait="wk">${esc(r.wait)}</div>` : ""}</td><td class="money">${money(r.cost)}</td><td class="money">${money(r.laborCost)}${r.waitAll ? `<div class="small muted" data-labwait="${r.p.id}">${esc(r.waitAll)}</div>` : ""}</td></tr>`).join("")}</tbody></table><div class="small muted">Approved hours only; hours not approved are shown under them and post when the foreman approves.</div>`;
+  return `<div class="dx-tiles">${tile(r2(rows.reduce((a, r) => a + r.hrs, 0)), "Approved Crew Hours This Week")}${tile(un, "Time Sheets Waiting Over 3 Days", un ? "warn" : "ok")}</div><table class="t dash-t"><thead><tr><th>Project</th><th class="money">Hrs · wk</th><th class="money">Labor · wk</th><th class="money">Labor to date</th></tr></thead><tbody>${rows.map((r) => `<tr><td><b>${esc(shortName(r.p))}</b></td><td class="money">${r.hrs}${r.wait ? `<div class="small muted" data-labwait="wk">${esc(r.wait)}</div>` : ""}</td><td class="money">${money(r.cost)}</td><td class="money">${money(r.laborCost)}${r.waitAll ? `<div class="small muted" data-labwait="${r.p.id}">${esc(r.waitAll)}</div>` : ""}</td></tr>`).join("")}</tbody></table><div class="small muted">Approved hours only; hours not approved are shown under them and post once approved.</div>`;
 }
 function ptCloseout() {
   const rows = activeJobs()
@@ -120041,7 +120041,7 @@ function eqTime() {
       hours: r2(h),
       status: t.status || "",
       // in job cost only once approved (timePosted, Alan 2026-12-16)
-      posted: timePosted(t) ? "yes" : "no",
+      inJobCost: timePosted(t) ? "yes" : "no",
       project: p ? String(p.project.name).replace(/ —.*$/, "") : "",
       projectId: t.projectId || "",
       code: t.code || "",
