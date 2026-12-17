@@ -516,7 +516,7 @@ function mdLaborCost() {
           return +t.hours || 0;
         }
       })();
-    return { _id: t.id, _module: "Time", _label: `${e.name || t.employee || ""} ${t.date}`, _go: eqGo("time"), date: t.date || "", employee: e.name || t.employee || t.who || "", project: mdJob(t.projectId), projectId: t.projectId || "", code: t.code || "", hours: hrs, rate: rate, cost: r2(hrs * rate), status: t.status || "" };
+    return { _id: t.id, _module: "Time", _label: `${e.name || t.employee || ""} ${t.date}`, _go: eqGo("time"), date: t.date || "", employee: e.name || t.employee || t.who || "", project: mdJob(t.projectId), projectId: t.projectId || "", code: t.code || "", hours: hrs, rate: rate, cost: r2(hrs * rate), status: t.status || "", posted: "function" == typeof timePosted && timePosted(t) ? "yes" : "no" };
   });
 }
 // leveled quote lines: one row per RFQ line per vendor (latest round), with the best price, the spread and what is missing

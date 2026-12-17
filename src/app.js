@@ -15433,6 +15433,13 @@ const TIME_MAX_H = 16,
   hoursOf = (e) =>
     !e || /^(void|rejected)$/.test(String(e.status || "")) || timeHeld(e) || timeSpanH(e) > TIME_MAX_H ? 0 : hoursClock(e),
   empName = (id) => DB.employees.find((e) => e.id === id)?.name || "—";
+// Hours post to job cost once they are approved, and not before (Alan, 2026-12-16): the one test every labor total
+// reads (jobFin, the job's lines, the reports, the KPIs, the catches, Ask). "approved" is the last approval state; an
+// entry in a pay run is approved by definition (runs take approved time, and Un-approve is refused once it is in one).
+// Hours still open or submitted are shown beside the posted figure, never inside it (timeAwaiting, laborSplit).
+function timePosted(e) {
+  return !!e && "approved" === e.status;
+}
 // in to out, before any break: what the 16-hour guard reads
 function timeSpanH(e) {
   return e && e.in && e.out ? (new Date(e.out) - new Date(e.in)) / 36e5 : 0;
@@ -26528,7 +26535,7 @@ function lineLabor(doc, line) {
     let total = 0;
     if (
       ((DB.time || [])
-        .filter((e) => "rejected" !== e.status)
+        .filter(timePosted)
         .forEach((e) => {
           const r = rateOf(e);
           r &&
@@ -27032,7 +27039,7 @@ function projectLabor(p) {
   const rows = {},
     tu = payrollTrueUp();
   DB.time
-    .filter((e) => e.projectId === p.id && "rejected" !== e.status && inRange(e.date))
+    .filter((e) => e.projectId === p.id && timePosted(e) && inRange(e.date))
     .forEach((e) => {
       const emp = DB.employees.find((x) => x.id === e.empId),
         h = hoursOf(e),
@@ -27051,6 +27058,10 @@ function projectLabor(p) {
       (a, r) => (Object.entries(r.byCode).forEach(([c, v]) => (a[c] = (a[c] || 0) + v)), a),
       {},
     ),
+    // the job's hours in the range not approved yet: beside the posted figure, never in it (as jobFin carries them)
+    ...((W) => ({ hoursNotApproved: W.hoursNotApproved, laborNotApproved: W.laborNotApproved }))(
+      laborSplit(DB.time.filter((e) => e.projectId === p.id && !e.icBillId && timeAwaiting(e) && inRange(e.date)), tu),
+    ),
   };
 }
 function projectProfit(p) {
@@ -27068,7 +27079,7 @@ function projectProfit(p) {
       .filter((x) => ["approved", "billed"].includes(x.status) && (!x.projectId || x.projectId === p.id))
       .forEach((x) => x.lines.forEach((l) => keys.push(`co:${x.id}:${l.id}`))));
   const lines = keys.map(lineFin).filter(Boolean),
-    labor = { list: J.laborByEmp, hours: J.hours, cost: J.laborCost };
+    labor = { list: J.laborByEmp, hours: J.hours, cost: J.laborCost, hoursNotApproved: J.hoursNotApproved || 0, laborNotApproved: J.laborNotApproved || 0 };
   return {
     p: p,
     c: c,
@@ -27214,7 +27225,7 @@ function repProfit() {
     range = repFrom || repTo ? ` · ${repFrom || "start"} → ${repTo || "today"}` : " · to date",
     kpi = (label, v, sub, cls = "") =>
       `<div class="kpi ${cls}"><b>${"number" == typeof v ? money(v) : v}</b><span>${label}${sub ? ` · ${sub}` : ""}</span></div>`;
-  return `<div class="rep-head"><div><h2 style="margin:0">${esc(p.project.name)}</h2><div class="small muted">${esc(c?.name || "")}${p.project.address ? " · " + esc(p.project.address) : ""}${range} · prepared ${fmtL(today())}</div></div></div>\n    <h3 class="rep-h">Revenue</h3><div class="fin rep-kpis">${kpi("Contract incl. approved COs", r.contract)}${kpi("Billed", r.billedGross, `${r.contract ? Math.round((r.billedGross / r.contract) * 100) : 0}% of contract`)}${kpi("Collected", r.collected, "", "good")}${kpi("Outstanding", r.outstanding, `${money(r.retHeld)} retainage held`, r.outstanding > 0 ? "warn" : "")}${kpi("Earned (cost-to-cost)", r.earned, r.overUnder >= 0 ? `over-billed ${money(r.overUnder)}` : `under-billed ${money(-r.overUnder)}`)}</div>\n    <h3 class="rep-h">Cost & margin</h3><div class="fin rep-kpis">${kpi("Budget (estimate cost)", r.budget, `planned margin ${money(r.plannedMargin)} · ${r.contract ? Math.round((r.plannedMargin / r.contract) * 100) : 0}%`)}${kpi("Committed (POs)", r.committed)}${kpi("Actual to date", r.actual, `bills & bank ${money(r2(r.actual - r.labor.cost))} · labor ${money(r.labor.cost)}`)}${kpi("Projected cost", r.projCost, tpCostWords(r.J))}${kpi("Projected margin", `${money(r.margin)} · ${r.marginPct}%`, "", r.margin < 0.8 * r.plannedMargin ? "warn" : "good")}</div>\n    <h3 class="rep-h">By cost code</h3><div class="tw"><table class="t rep-t"><thead><tr><th>Code</th><th class="money">Contract</th><th class="money">Budget</th><th class="money">Committed</th><th class="money">Bills & bank</th><th class="money">Labor</th><th class="money">Actual</th><th class="money">Remaining</th><th style="width:120px">Spent</th></tr></thead><tbody>${
+  return `<div class="rep-head"><div><h2 style="margin:0">${esc(p.project.name)}</h2><div class="small muted">${esc(c?.name || "")}${p.project.address ? " · " + esc(p.project.address) : ""}${range} · prepared ${fmtL(today())}</div></div></div>\n    <h3 class="rep-h">Revenue</h3><div class="fin rep-kpis">${kpi("Contract incl. approved COs", r.contract)}${kpi("Billed", r.billedGross, `${r.contract ? Math.round((r.billedGross / r.contract) * 100) : 0}% of contract`)}${kpi("Collected", r.collected, "", "good")}${kpi("Outstanding", r.outstanding, `${money(r.retHeld)} retainage held`, r.outstanding > 0 ? "warn" : "")}${kpi("Earned (cost-to-cost)", r.earned, r.overUnder >= 0 ? `over-billed ${money(r.overUnder)}` : `under-billed ${money(-r.overUnder)}`)}</div>\n    <h3 class="rep-h">Cost & margin</h3><div class="fin rep-kpis">${kpi("Budget (estimate cost)", r.budget, `planned margin ${money(r.plannedMargin)} · ${r.contract ? Math.round((r.plannedMargin / r.contract) * 100) : 0}%`)}${kpi("Committed (POs)", r.committed)}${kpi("Actual to date", r.actual, `bills & bank ${money(r2(r.actual - r.labor.cost))} · labor ${money(r.labor.cost)}${r.labor.hoursNotApproved ? ` · ${laborNotApprovedText(r.labor.hoursNotApproved, r.labor.laborNotApproved)}` : ""}`)}${kpi("Projected cost", r.projCost, tpCostWords(r.J))}${kpi("Projected margin", `${money(r.margin)} · ${r.marginPct}%`, "", r.margin < 0.8 * r.plannedMargin ? "warn" : "good")}</div>\n    <h3 class="rep-h">By cost code</h3><div class="tw"><table class="t rep-t"><thead><tr><th>Code</th><th class="money">Contract</th><th class="money">Budget</th><th class="money">Committed</th><th class="money">Bills & bank</th><th class="money">Labor</th><th class="money">Actual</th><th class="money">Remaining</th><th style="width:120px">Spent</th></tr></thead><tbody>${
     r.byCode
       .map((b) => {
         const act = b.actual + b.labor,
@@ -27418,12 +27429,14 @@ const REP_DS = {
           employee: emp?.name || "",
           code: e.code || "",
           status: e.status,
+          // in job cost only once approved (timePosted, Alan 2026-12-16)
+          posted: timePosted(e) ? "yes" : "no",
           date: e.date,
           hours: h,
           cost: r2(h * laborRate(emp)),
         };
       }),
-    dims: ["project", "employee", "code", "status"],
+    dims: ["project", "employee", "code", "status", "posted"],
     sums: ["hours", "cost"],
   },
 };
@@ -28198,7 +28211,7 @@ function analystFindings() {
           { view: "ap" },
         );
     });
-  const hrsTot = DB.time.reduce(
+  const hrsTot = DB.time.filter(timePosted).reduce(
       (a, e) => a + hoursOf(e) * laborRate(DB.employees.find((x) => x.id === e.empId)),
       0,
     ),
@@ -28209,8 +28222,8 @@ function analystFindings() {
     add(
       "med",
       "Payroll",
-      "Payroll does not match clocked hours",
-      `payroll gross ${money(payTot)} vs ${money(hrsTot)} of clocked time at burdened rates — ${payTot > hrsTot ? "hours are under-recorded or payroll includes unclocked staff" : "clocked time exceeds what was paid"}`,
+      "Payroll does not match approved hours",
+      `payroll gross ${money(payTot)} vs ${money(hrsTot)} of approved time at burdened rates — ${payTot > hrsTot ? "hours are under-recorded or payroll includes unclocked staff" : "clocked time exceeds what was paid"}`,
       Math.abs(payTot - hrsTot),
       { view: "time" },
     ),
@@ -29209,7 +29222,7 @@ const inR = (d, R) => within(d, R),
         const tu = payrollTrueUp();
         return r2(
           DB.time
-            .filter((e) => inR(e.date, R))
+            .filter((e) => timePosted(e) && inR(e.date, R))
             .reduce((a, e) => {
               const emp = DB.employees.find((x) => x.id === e.empId);
               return a + hoursOf(e) * laborRate(emp) * tu(e, emp);
@@ -30405,7 +30418,7 @@ function repPack() {
       )
       .join(
         "",
-      )}</tbody></table></div>\n    <h3 class="rep-h">3 · WIP & profit fade</h3><div class="tw"><table class="t rep-t"><thead><tr><th>Job</th><th class="money">Contract</th><th class="money">% Complete<div class="small muted">Cost Basis %</div></th><th class="money">Est. GP %</th><th class="money">Bid GP %</th><th class="money">Fade vs prior</th><th class="money">Over / (under) billed</th><th class="money">Cost to complete</th></tr></thead><tbody>${wip.map(({ w: w, f: f }) => `<tr><td>${esc(w.p.project.name)}</td><td class="money">${money(w.contract)}</td><td class="money"><b>${tpJobPct(w.p)}%</b><div class="small muted">${Math.round(100 * w.pct)}% cost basis</div></td><td class="money">${w.gpPct}%</td><td class="money">${w.bidGPPct}%</td><td class="money" style="color:${f.fadePts < 0 ? "var(--bad)" : "inherit"}">${null == f.fadePts ? "—" : (f.fadePts > 0 ? "+" : "") + f.fadePts + " pts"}</td><td class="money">${w.over ? money(w.over) : w.under ? "(" + money(w.under) + ")" : "—"}</td><td class="money">${money(w.ctc)}</td></tr>`).join("")}</tbody></table></div>\n    <h3 class="rep-h">4 · Change orders</h3><div class="tw"><table class="t rep-t"><thead><tr><th>CO</th><th>Client</th><th>Status</th><th class="money">Amount</th><th>Days open</th></tr></thead><tbody>${cos.map(({ c: c, x: x }) => `<tr><td>${esc(x.number)} · ${esc(x.title)}</td><td>${esc(c.name)}</td><td><span class="pill ${"approved" === x.status || "billed" === x.status ? "ok" : "sent" === x.status ? "warn" : "neutral"}">${x.status}</span></td><td class="money">${money(docTotal(x).total)}</td><td>${"sent" === x.status ? Math.round((parse(today()) - parse(x.date)) / 864e5) : ""}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">None.</td></tr>'}</tbody></table></div>\n    <h3 class="rep-h">5 · Labor</h3><div class="tw"><table class="t rep-t"><thead><tr><th>Project</th><th class="money">Hours (month)</th><th class="money">Burdened cost</th><th class="money">Labor % of income</th></tr></thead><tbody>${lab.map(({ p: p, l: l }) => `<tr><td>${esc(p.project.name)}</td><td class="money">${l.hours}</td><td class="money">${money(l.cost)}</td><td class="money">${P.income ? Math.round((l.cost / P.income) * 100) + "%" : "—"}</td></tr>`).join("")}</tbody></table></div>\n    <h3 class="rep-h">6 · Receivables & payables</h3>${(() => {
+      )}</tbody></table></div>\n    <h3 class="rep-h">3 · WIP & profit fade</h3><div class="tw"><table class="t rep-t"><thead><tr><th>Job</th><th class="money">Contract</th><th class="money">% Complete<div class="small muted">Cost Basis %</div></th><th class="money">Est. GP %</th><th class="money">Bid GP %</th><th class="money">Fade vs prior</th><th class="money">Over / (under) billed</th><th class="money">Cost to complete</th></tr></thead><tbody>${wip.map(({ w: w, f: f }) => `<tr><td>${esc(w.p.project.name)}</td><td class="money">${money(w.contract)}</td><td class="money"><b>${tpJobPct(w.p)}%</b><div class="small muted">${Math.round(100 * w.pct)}% cost basis</div></td><td class="money">${w.gpPct}%</td><td class="money">${w.bidGPPct}%</td><td class="money" style="color:${f.fadePts < 0 ? "var(--bad)" : "inherit"}">${null == f.fadePts ? "—" : (f.fadePts > 0 ? "+" : "") + f.fadePts + " pts"}</td><td class="money">${w.over ? money(w.over) : w.under ? "(" + money(w.under) + ")" : "—"}</td><td class="money">${money(w.ctc)}</td></tr>`).join("")}</tbody></table></div>\n    <h3 class="rep-h">4 · Change orders</h3><div class="tw"><table class="t rep-t"><thead><tr><th>CO</th><th>Client</th><th>Status</th><th class="money">Amount</th><th>Days open</th></tr></thead><tbody>${cos.map(({ c: c, x: x }) => `<tr><td>${esc(x.number)} · ${esc(x.title)}</td><td>${esc(c.name)}</td><td><span class="pill ${"approved" === x.status || "billed" === x.status ? "ok" : "sent" === x.status ? "warn" : "neutral"}">${x.status}</span></td><td class="money">${money(docTotal(x).total)}</td><td>${"sent" === x.status ? Math.round((parse(today()) - parse(x.date)) / 864e5) : ""}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">None.</td></tr>'}</tbody></table></div>\n    <h3 class="rep-h">5 · Labor</h3><div class="tw"><table class="t rep-t"><thead><tr><th>Project</th><th class="money">Hours (month)</th><th class="money">Burdened cost</th><th class="money">Labor % of income</th></tr></thead><tbody>${lab.map(({ p: p, l: l }) => `<tr><td>${esc(p.project.name)}</td><td class="money">${l.hours}${l.hoursNotApproved ? `<div class="small muted">${esc(laborNotApprovedText(l.hoursNotApproved, l.laborNotApproved))}</div>` : ""}</td><td class="money">${money(l.cost)}</td><td class="money">${P.income ? Math.round((l.cost / P.income) * 100) + "%" : "—"}</td></tr>`).join("")}</tbody></table></div>\n    <h3 class="rep-h">6 · Receivables & payables</h3>${(() => {
       const ag = DB.clients.reduce((a, c) => {
           const f = clientFin(c);
           return Object.keys(f.buckets).forEach((k) => (a[k] = (a[k] || 0) + f.buckets[k])), a;
@@ -31424,6 +31437,37 @@ function timeCodeAt(e, asOf) {
   for (let i = M.length - 1; i >= 0; i--) asOf && M[i].postOn && asOf < M[i].postOn && (c = String(M[i].from || ""));
   return c || "99";
 }
+// Hours clocked and not approved yet (open, or sent for approval): shown beside the posted labor, never inside a total
+// (Alan, 2026-12-16; timePosted is the other half).
+function timeAwaiting(e) {
+  return !!e && !timePosted(e) && !/^(void|rejected)$/.test(String(e.status || ""));
+}
+// Posted and not-approved hours and burdened cost of a set of time entries, costed as jobFin costs them: hours times
+// the burdened rate, trued up to what the paid payroll run cost (payrollTrueUp). The one sum the labor readers call,
+// so the job, its report, the KPIs and Ask carry one number.
+function laborSplit(list, tu) {
+  tu = tu || ("function" == typeof payrollTrueUp ? payrollTrueUp() : () => 1);
+  let h1 = 0,
+    c1 = 0,
+    h0 = 0,
+    c0 = 0;
+  (list || []).forEach((e) => {
+    const posted = timePosted(e);
+    if (!posted && !timeAwaiting(e)) return;
+    const emp = (DB.employees || []).find((x) => x.id === e.empId),
+      h = hoursOf(e),
+      cost = h * laborRate(emp) * (emp ? tu(e, emp) : 1);
+    posted ? ((h1 += h), (c1 += cost)) : ((h0 += h), (c0 += cost));
+  });
+  return { hours: r2(h1), cost: r2(c1), hoursNotApproved: r2(h0), laborNotApproved: r2(c0) };
+}
+// Field roles (and the client) see hours, never a dollar amount
+const laborNoMoney = (r) => ["foreman", "crew", "driver", "client"].includes(r || role());
+// The second figure beside a posted one, the same words everywhere: "12.5 h not approved, $475", or "12.5 h not
+// approved" for a field role (hours to the tenth, as the Time page's "to approve" line reads them); "" when nothing waits.
+function laborNotApprovedText(h, cost, r) {
+  return +h > 0 ? `${Math.round(+h * 10) / 10} h not approved${laborNoMoney(r) ? "" : `, ${money(r2(+cost || 0))}`}` : "";
+}
 function jobFin(p, range) {
   const c = DB.clients.find((x) => x.id === p.clientId),
     R = range || ["", today()],
@@ -31488,7 +31532,10 @@ function jobFin(p, range) {
     // stock issued from the shop to this job at carried cost, less what came back (DB.stock.use, append-only)
     stockRows = stockUseIn(p.id, R),
     stockAmt = r2(stockRows.reduce((a, u) => a + (+u.amount || 0), 0)),
-    time = DB.time.filter((e) => e.projectId === p.id && "rejected" !== e.status && inRng(e.date)),
+    // only approved hours post (timePosted); the rest of the job's hours wait beside it, never in a total
+    jobTime = DB.time.filter((e) => e.projectId === p.id && inRng(e.date)),
+    time = jobTime.filter(timePosted),
+    waiting = laborSplit(jobTime.filter(timeAwaiting)),
     laborByEmp = {};
   let laborCost = 0,
     hours = 0;
@@ -31618,6 +31665,9 @@ function jobFin(p, range) {
       stockRows: stockRows,
       laborCost: laborCost,
       hours: hours,
+      // clocked on the job and not approved yet: shown beside laborCost and hours, never inside actual or a margin
+      laborNotApproved: waiting.laborNotApproved,
+      hoursNotApproved: waiting.hoursNotApproved,
       laborByEmp: Object.values(laborByEmp),
       actual: actual,
       committed: committed,
@@ -31633,7 +31683,7 @@ function jobFin(p, range) {
       backlog: backlog,
       backlogGP: r2(estGP * (1 - pct)),
       byCode: Object.values(byCode).sort((a, b) => a.code.localeCompare(b.code)),
-      defs: "billed = invoices ex tax before retainage · actual = approved bills + bank items without a bill + stock issued from the shop at carried cost (less returns) + burdened labor · committed = open POs net of bills · % complete = contract cost ÷ estimated contract cost (purchases billed back to the client are earned when billed)",
+      defs: "billed = invoices ex tax before retainage · actual = approved bills + bank items without a bill + stock issued from the shop at carried cost (less returns) + burdened labor on approved hours (hours not approved are shown beside it, never in it) · committed = open POs net of bills · % complete = contract cost ÷ estimated contract cost (purchases billed back to the client are earned when billed)",
     }, p)
   );
 }
@@ -31679,7 +31729,7 @@ function payrollTrueUp() {
         est = DB.time
           .filter(
             (e) =>
-              "rejected" !== e.status && e.date >= r.from && e.date <= r.to && entOfEmpId(e.empId) === ent,
+              timePosted(e) && e.date >= r.from && e.date <= r.to && entOfEmpId(e.empId) === ent,
           )
           .reduce((a, e) => a + hoursOf(e) * laborRate(DB.employees.find((x) => x.id === e.empId)), 0),
         jobPct = (r.alloc || []).length
@@ -31702,7 +31752,7 @@ function runEnts(r) {
 const runCoversEnt = (r, ent) => runEnts(r).includes(ent || "ent1");
 const entOfEmpId = (id) => DB.employees.find((x) => x.id === id)?.entityId || "ent1",
   JOBFIN_NOTE =
-    "One engine feeds every screen: billed = invoices ex tax, before retainage; actual = approved bills + bank items without a bill + clocked labor at burdened rates (trued up to actual payroll once a run is paid); committed = open POs net of bills; % complete = actual ÷ estimated total cost (cost-to-cost).";
+    "One engine feeds every screen: billed = invoices ex tax, before retainage; actual = approved bills + bank items without a bill + labor on approved hours at burdened rates (trued up to actual payroll once a run is paid; hours not approved are shown beside it, never in it); committed = open POs net of bills; % complete = actual ÷ estimated total cost (cost-to-cost).";
 function needsMe() {
   const out = [],
     rank = (s) =>
@@ -32090,7 +32140,7 @@ function icUnbilled() {
   const out = {};
   return (
     DB.time
-      .filter((e) => "rejected" !== e.status && !e.icBillId && e.projectId)
+      .filter((e) => timePosted(e) && !e.icBillId && e.projectId)
       .forEach((e) => {
         const emp = DB.employees.find((x) => x.id === e.empId),
           ent = entOfEmp(emp);
@@ -33036,7 +33086,7 @@ function dmsReached(est) {
   const filed = (p.permits || []).some((x) => x.number || ["active", "renewed"].includes(x.status)),
     estH = (est.lines || []).filter((l) => "hr" === l.unit).reduce((a, l) => a + (+l.qty || 0), 0),
     hrs = (DB.time || [])
-      .filter((e) => e.projectId === p.id && "rejected" !== e.status && isDesignStaff((DB.employees || []).find((x) => x.id === e.empId)))
+      .filter((e) => e.projectId === p.id && timePosted(e) && isDesignStaff((DB.employees || []).find((x) => x.id === e.empId)))
       .reduce((a, e) => a + hoursOf(e), 0);
   return ms.map((x, i) => 0 === i || (1 === i && (filed || (estH && hrs / estH >= 0.5))) || (2 === i && !!estH && hrs / estH >= 0.95));
 }
@@ -33222,7 +33272,7 @@ function designStrip(c, d) {
     hrs = DB.time.filter(
       (e) =>
         e.projectId === d.projectId &&
-        "rejected" !== e.status &&
+        timePosted(e) &&
         isDesignStaff(DB.employees.find((x) => x.id === e.empId)),
     ),
     h = r2(hrs.reduce((a, e) => a + hoursOf(e), 0)),
@@ -33248,7 +33298,7 @@ function repStudio() {
           ents = DB.time.filter(
             (e) =>
               e.projectId === d.projectId &&
-              "rejected" !== e.status &&
+              timePosted(e) &&
               isDesignStaff(DB.employees.find((x) => x.id === e.empId)),
           ),
           hours = r2(ents.reduce((a, e) => a + hoursOf(e), 0)),
@@ -34712,12 +34762,12 @@ function eventRows() {
         }),
       ),
     DB.time
-      .filter((e) => "rejected" !== e.status && !e.icBillId)
+      .filter((e) => timePosted(e) && !e.icBillId)
       .forEach((e) => {
         const emp = DB.employees.find((x) => x.id === e.empId);
         push({
           date: e.date,
-          kind: "Labor (clocked)",
+          kind: "Labor (approved hours)",
           side: "Cost",
           entity: entName(emp?.entityId || "ent1"),
           job: jobName(e.projectId),
@@ -40251,7 +40301,7 @@ lineFin = function (key) {
     hrs = r2(
       DB.time
         .filter(
-          (t) => "rejected" !== t.status && (t.line === key || (t.work || []).some((w) => w.line === key)),
+          (t) => timePosted(t) && (t.line === key || (t.work || []).some((w) => w.line === key)),
         )
         .reduce(
           (a, t) =>
@@ -49137,19 +49187,13 @@ function ptCrew() {
   const td = today(),
     mon = iso(addDays(td, -(parse(td).getDay() + 6) % 7)),
     rows = activeJobs().map(({ p: p, J: J }) => {
-      const wk = DB.time.filter((t) => t.projectId === p.id && t.date >= mon && t.date <= td),
-        hrs = r2(wk.reduce((a, t) => a + hoursOf(t), 0)),
-        cost = r2(
-          wk.reduce(
-            (a, t) => a + hoursOf(t) * laborRate(DB.employees.find((e) => e.id === t.empId) || {}),
-            0,
-          ),
-        ),
+      // the week's approved hours and their cost, costed as the job's labor is (laborSplit); hours not approved beside them
+      const S = laborSplit(DB.time.filter((t) => t.projectId === p.id && !t.icBillId && t.date >= mon && t.date <= td)),
         lab = (J.byCode || []).find((r) => /labor|payroll/i.test(r.code + " " + (r.name || "")));
-      return { p: p, hrs: hrs, cost: cost, laborCost: J.laborCost || 0, budget: lab?.budget || 0 };
+      return { p: p, hrs: S.hours, cost: S.cost, wait: laborNotApprovedText(S.hoursNotApproved, S.laborNotApproved), waitAll: laborNotApprovedText(J.hoursNotApproved, J.laborNotApproved), laborCost: J.laborCost || 0, budget: lab?.budget || 0 };
     }),
     un = DB.time.filter((t) => "submitted" === t.status && dayDiff(t.date, td) > 3).length;
-  return `<div class="dx-tiles">${tile(r2(rows.reduce((a, r) => a + r.hrs, 0)), "Crew Hours This Week")}${tile(un, "Time Sheets Waiting Over 3 Days", un ? "warn" : "ok")}</div><table class="t dash-t"><thead><tr><th>Project</th><th class="money">Hrs · wk</th><th class="money">Labor · wk</th><th class="money">Labor to date</th></tr></thead><tbody>${rows.map((r) => `<tr><td><b>${esc(shortName(r.p))}</b></td><td class="money">${r.hrs}</td><td class="money">${money(r.cost)}</td><td class="money">${money(r.laborCost)}</td></tr>`).join("")}</tbody></table>`;
+  return `<div class="dx-tiles">${tile(r2(rows.reduce((a, r) => a + r.hrs, 0)), "Crew Hours This Week")}${tile(un, "Time Sheets Waiting Over 3 Days", un ? "warn" : "ok")}</div><table class="t dash-t"><thead><tr><th>Project</th><th class="money">Hrs · wk</th><th class="money">Labor · wk</th><th class="money">Labor to date</th></tr></thead><tbody>${rows.map((r) => `<tr><td><b>${esc(shortName(r.p))}</b></td><td class="money">${r.hrs}${r.wait ? `<div class="small muted" data-labwait="wk">${esc(r.wait)}</div>` : ""}</td><td class="money">${money(r.cost)}</td><td class="money">${money(r.laborCost)}${r.waitAll ? `<div class="small muted" data-labwait="${r.p.id}">${esc(r.waitAll)}</div>` : ""}</td></tr>`).join("")}</tbody></table><div class="small muted">Approved hours only; hours not approved are shown under them and post when the foreman approves.</div>`;
 }
 function ptCloseout() {
   const rows = activeJobs()
@@ -51296,7 +51340,11 @@ function fRenderCrew() {
     })
     .join(
       "",
-    )}</div>\n    <div class="card f-card"><div class="hd"><h3>Hours to approve</h3>${clean.length ? `<button class="btn sm primary" id="fappr-all">Approve ${clean.length} clean</button>` : ""}${whyRows.length > 1 ? `<button class="btn sm" id="fappr-why">Approve ${whyRows.length} With One Reason</button>` : ""}</div>\n      ${
+    )}</div>\n    <div class="card f-card"><div class="hd"><h3>Hours to approve</h3>${(() => {
+      // the job's hours not approved: the figure the job's Budget, reports and Ask show beside its labor (jobFin)
+      const J = S ? jobFin(S) : null;
+      return J && J.hoursNotApproved ? `<span class="small muted" data-labwait="${S.id}">${esc(laborNotApprovedText(J.hoursNotApproved, J.laborNotApproved))}</span>` : "";
+    })()}${clean.length ? `<button class="btn sm primary" id="fappr-all">Approve ${clean.length} clean</button>` : ""}${whyRows.length > 1 ? `<button class="btn sm" id="fappr-why">Approve ${whyRows.length} With One Reason</button>` : ""}</div>\n      ${
     ovJob.map((o) => ovRow(o, "crew")).join("") +
       pend
         .map((t) => {
@@ -119992,6 +120040,8 @@ function eqTime() {
       date: t.date || "",
       hours: r2(h),
       status: t.status || "",
+      // in job cost only once approved (timePosted, Alan 2026-12-16)
+      posted: timePosted(t) ? "yes" : "no",
       project: p ? String(p.project.name).replace(/ —.*$/, "") : "",
       projectId: t.projectId || "",
       code: t.code || "",
@@ -127716,7 +127766,7 @@ function finAnswer(raw) {
     const J = jobFin(job),
       rows = (J.byCode || []).filter((r) => r.labor).sort((a, b) => b.labor - a.labor);
     return out(
-      `Labor on ${finName(job)} is ${money(J.laborCost)} to date (${Math.round(J.hours || 0)} hours) against a total cost budget of ${money(J.budget)} — ${finPct(J.laborCost, J.budget)}% of budget, ${finPct(J.laborCost, J.actual)}% of cost so far.`,
+      `Labor on ${finName(job)} is ${money(J.laborCost)} to date (${Math.round((J.hours || 0) * 10) / 10} approved hours) against a total cost budget of ${money(J.budget)} — ${finPct(J.laborCost, J.budget)}% of budget, ${finPct(J.laborCost, J.actual)}% of cost so far.${J.hoursNotApproved ? ` Also ${laborNotApprovedText(J.hoursNotApproved, J.laborNotApproved)}, not in the cost.` : ""}`,
       "Labor is approved time at burdened rates, clocked to the job; the estimate budgets by cost code, so the comparison is by code. A code carrying labor with no budget is a flag, not a plug.",
       rows.map(
         (r) =>
@@ -136425,7 +136475,7 @@ tieOutHtml = function (range) {
           ? "timesheet labor not yet in payroll, net of what payroll and accruals carry"
           : "timesheet labor not yet in payroll"
         : "payroll and accruals above timesheet labor";
-  return `<div class="card tie"><h3 class="rep-h" style="margin-top:0">Ties</h3><table class="t rep-t"><tbody>\n    <tr><td>Revenue (earned)</td><td class="money">${money(T.income)}</td><td class="small muted">= billed ${money(T.invoiced)} ${T.wipAdj >= 0 ? "+" : "−"} WIP adjustment ${money(Math.abs(T.wipAdj))}</td><td>${ok(T.income - T.invoiced - T.wipAdj) ? '<span class="pill ok">ties</span>' : '<span class="pill bad">off</span>'}</td></tr>\n    <tr><td>Job cost (P&amp;L)</td><td class="money">${money(T.cogs)}</td><td class="small muted">= jobs ${money(T.jobs)} + no project ${money(T.unassigned)} + the labor variance below</td><td>${ok(T.gap) ? '<span class="pill ok">ties</span>' : `<span class="pill warn">gap ${money(T.gap)}</span>`}</td></tr>\n    <tr class="fin2-var"><td>Variance · ${varLabel}</td><td class="money">${money(T.laborDiff)}</td><td class="small muted">job reports carry ${money(T.laborJobs)} of clocked time at burdened rates; the P&amp;L carries ${money(T.payrollJobs)} of approved payroll${T.accruedJobs ? ` and ${money(T.accruedJobs)} of wages accrued at the close` : ""}. It clears when the run is approved or the month is closed.</td><td>${ok(T.laborDiff) ? '<span class="pill ok">none</span>' : '<span class="pill warn">variance</span>'}</td></tr>\n    <tr><td>Receivables</td><td class="money">${money(T.arBS)}</td><td class="small muted">= open invoices on client records ${money(T.ar)}</td><td>${ok(T.arBS - T.ar) ? '<span class="pill ok">ties</span>' : '<span class="pill bad">off</span>'}</td></tr></tbody></table><div class="small muted">${METRIC_DEFS.income} ${METRIC_DEFS.actual}</div></div>`;
+  return `<div class="card tie"><h3 class="rep-h" style="margin-top:0">Ties</h3><table class="t rep-t"><tbody>\n    <tr><td>Revenue (earned)</td><td class="money">${money(T.income)}</td><td class="small muted">= billed ${money(T.invoiced)} ${T.wipAdj >= 0 ? "+" : "−"} WIP adjustment ${money(Math.abs(T.wipAdj))}</td><td>${ok(T.income - T.invoiced - T.wipAdj) ? '<span class="pill ok">ties</span>' : '<span class="pill bad">off</span>'}</td></tr>\n    <tr><td>Job cost (P&amp;L)</td><td class="money">${money(T.cogs)}</td><td class="small muted">= jobs ${money(T.jobs)} + no project ${money(T.unassigned)} + the labor variance below</td><td>${ok(T.gap) ? '<span class="pill ok">ties</span>' : `<span class="pill warn">gap ${money(T.gap)}</span>`}</td></tr>\n    <tr class="fin2-var"><td>Variance · ${varLabel}</td><td class="money">${money(T.laborDiff)}</td><td class="small muted">job reports carry ${money(T.laborJobs)} of approved time at burdened rates; the P&amp;L carries ${money(T.payrollJobs)} of approved payroll${T.accruedJobs ? ` and ${money(T.accruedJobs)} of wages accrued at the close` : ""}. It clears when the run is approved or the month is closed.</td><td>${ok(T.laborDiff) ? '<span class="pill ok">none</span>' : '<span class="pill warn">variance</span>'}</td></tr>\n    <tr><td>Receivables</td><td class="money">${money(T.arBS)}</td><td class="small muted">= open invoices on client records ${money(T.ar)}</td><td>${ok(T.arBS - T.ar) ? '<span class="pill ok">ties</span>' : '<span class="pill bad">off</span>'}</td></tr></tbody></table><div class="small muted">${METRIC_DEFS.income} ${METRIC_DEFS.actual}</div></div>`;
 };
 let fin2CloseReason = "";
 function fin2ClosePageHtml() {
@@ -147226,36 +147276,33 @@ ASK_INTENTS.push({
     const w = a4Past(l),
       job = a4JobOf(l),
       crew = /\b(crew|field|guys)\b/.test(l);
-    let T = (DB.time || []).filter((t) => "rejected" !== t.status);
+    // the labor job cost carries: approved hours at the burdened rate, trued up as jobFin costs them (laborSplit); hours
+    // not approved are the second figure, never in the total (Alan, 2026-12-16). Hours an intercompany bill costs are
+    // out on a job, as jobFin leaves them out.
+    let T = (DB.time || []).filter((t) => timePosted(t) || timeAwaiting(t));
     if (crew) {
       const ids = new Set(askCrew().map((e) => e.id));
       T = T.filter((t) => ids.has(t.empId));
     }
-    job && (T = T.filter((t) => t.projectId === job.id)), w && (T = T.filter((t) => within(t.date, w.range)));
-    const by = {};
-    T.forEach((t) => {
+    job && (T = T.filter((t) => t.projectId === job.id && !t.icBillId)), w && (T = T.filter((t) => within(t.date, w.range)));
+    const by = {},
+      tu = payrollTrueUp();
+    T.filter(timePosted).forEach((t) => {
       const e = a4Emp(t.empId),
         b = (by[t.empId] = by[t.empId] || { e: e, h: 0, c: 0 }),
-        h = a4Hours(t);
-      (b.h += h),
-        (b.c +=
-          h *
-          ((e) => {
-            try {
-              return laborRate(e);
-            } catch (x) {
-              return +e.rate || 0;
-            }
-          })(e));
+        S = laborSplit([t], tu);
+      (b.h += S.hours), (b.c += S.cost);
     });
     const P = Object.values(by).sort((a, b) => b.c - a.c),
       tot = r2(P.reduce((a, x) => a + x.c, 0)),
-      hrs = r2(P.reduce((a, x) => a + x.h, 0));
+      hrs = r2(P.reduce((a, x) => a + x.h, 0)),
+      W = laborSplit(T.filter(timeAwaiting), tu),
+      also = W.hoursNotApproved ? ` Also ${laborNotApprovedText(W.hoursNotApproved, W.laborNotApproved)}, not in it.` : "";
     return {
       headline: T.length
-        ? `${money(tot)} of ${crew ? "field crew labor" : "labor"}${job ? ` on ${askJobName(job)}` : ""} ${w ? w.label : "in all"} — ${hrs} hours at burdened rates.`
+        ? `${money(tot)} of ${crew ? "field crew labor" : "labor"}${job ? ` on ${askJobName(job)}` : ""} ${w ? w.label : "in all"} — ${hrs} approved hours at burdened rates.${also}`
         : `No ${crew ? "field crew " : ""}hours${job ? ` on ${askJobName(job)}` : ""} ${w ? w.label : "on record"}, so no labor cost.`,
-      note: 'Clocked hours times each person\'s burdened rate (wage plus taxes and benefits) — the labor figure job cost carries. Payroll paid is a different number: ask "what is payroll".',
+      note: 'Approved hours times each person\'s burdened rate (wage plus taxes and benefits) — the labor figure job cost carries. Hours not approved yet are shown beside it, never in it. Payroll paid is a different number: ask "what is payroll".',
       work: P.map((x) => `${x.e.name} · ${r2(x.h)} h · ${money(r2(x.c))}`),
       go: { view: askCan("time") ? "time" : "costs" },
       kind: "ops-labor",
@@ -147728,11 +147775,12 @@ ASK_INTENTS.push({
         txn = r2(J.txnAmt || 0);
       return {
         headline: `${money(J.actual)} spent on ${askJobName(job)} ${w.label}${w.range[0] ? ` (${a4Range(w)})` : ""} — bills ${money(bills)}, bank lines coded to the job ${money(txn)}, labor ${money(lab)}.`,
-        note: "Cost as Projects › Costs counts it: bills approved or awaiting approval, bank lines coded to the job and not matched to a bill, and clocked hours at burdened rates.",
+        note: "Cost as Projects › Costs counts it: bills approved or awaiting approval, bank lines coded to the job and not matched to a bill, and approved hours at burdened rates (hours not approved are shown beside it, not in it).",
         work: [
           `Bills ${money(bills)}`,
           `Bank lines ${money(txn)}`,
           `Labor ${money(lab)} (${r2(J.hours || 0)} hours)`,
+          ...(J.hoursNotApproved ? [`Also ${laborNotApprovedText(J.hoursNotApproved, J.laborNotApproved)}, not in the cost`] : []),
           `Budget ${money(J.budget || 0)} for the whole job`,
         ],
         go: { view: askCan("costs") ? "costs" : "reports", project: job.id },
