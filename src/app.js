@@ -183141,7 +183141,7 @@ function amdResendDue(d) {
   const H = (d && d.history) || [];
   let k = -1;
   H.forEach((h, i) => "amended" === h.action && (k = i));
-  return k > -1 && !H.slice(k + 1).some((h) => /sent|send|email/i.test(String(h.action || "")));
+  return k > -1 && !H.slice(k + 1).some((h) => /sent|send|email|issued|reminder/i.test(String(h.action || "")));
 }
 const amdAcctWord = (id) => {
     const a = "function" == typeof glAcct ? glAcct(id) : null;

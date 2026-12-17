@@ -48,7 +48,7 @@ STATE = """x => { const c = DB.clients.find(k => k.id === x.cid), d = c.invoices
   const arAll = DB.gl.journals.filter(j => ['posted', 'reversed'].includes(j.status)).reduce((s, j) => s + (j.lines || []).filter(l => l.acct === '1100' && l.partyId === c.id).reduce((a, l) => a + (+l.dr || 0) - (+l.cr || 0), 0), 0);
   return {total: docTotal(d).total, ar: Math.round(ar * 100) / 100, arClient: Math.round(arAll * 100) / 100, owes: clientFin(c).outstanding, drift: glInvoiceDrift(c, d), kept: Array.isArray(d.glLines), status: d.status,
     nj: J.length, naudit: DB.audit.length, hist: (d.history || []).length,
-    J: J.map(j => ({id: j.id, n: j.n, kind: j.kind, status: j.status, memo: j.memo || '', by: j.by || '', why: j.why || '', reversalOf: j.reversalOf || '', amends: j.amends || '', reversedBy: j.reversedBy || ''}))}; }"""
+    J: J.map(j => ({id: j.id, n: j.n, kind: j.kind, status: j.status, memo: j.memo || '', by: j.by || '', why: j.why || '', reversalOf: j.reversalOf || '', amends: j.amends || '', reversedBy: j.reversedBy || '', sig: [j.n, j.date, JSON.stringify((j.lines || []).map(l => [l.acct, l.dr, l.cr]))].join('|')}))}; }"""
 
 
 async def open_invoice(pg, inv):
@@ -142,6 +142,8 @@ async def main():
         new = [j for j in J if j['kind'] == 'posting' and j['status'] == 'posted']
         c.ok(len(J) == s0['nj'] + 2 and len(new) == 1, f"amend: one reversal and one re-post were added, nothing was removed: {s0['nj']} to {len(J)} entries")
         c.ok(old and rev and new and rev[-1]['reversalOf'] == old[-1]['id'] and old[-1]['reversedBy'] == rev[-1]['id'] and new[-1]['amends'] == old[-1]['id'], 'amend: the reversal points at the first posting, and the re-post names the posting it amends')
+        first = [j for j in s0['J'] if j['kind'] == 'posting' and j['status'] == 'posted']
+        c.ok(first and old and old[-1]['id'] == first[-1]['id'] and old[-1]['sig'] == first[-1]['sig'], 'amend: the first posting is still in the ledger exactly as it was posted (its number, date and lines), marked reversed')
         who = await pg.evaluate('() => fin2Who()')
         c.ok(rev and WHY in rev[-1]['memo'] and rev[-1]['by'] == who and new and new[-1]['why'] == WHY and new[-1]['by'] == who, f"amend: both carry the person ({who}) and the reason")
         c.ok(inv['number'] in T and 'Nothing was sent' in T and 'send it again' in T, f'amend: the toast says what happened and that nothing was sent to the client: {T[:200]!r}')
@@ -170,7 +172,8 @@ async def main():
         await pg.evaluate("() => mbCloseModal()")
 
         # ---- finding: an invoice changed after it was sent; the Controller's finding opens the sheet
-        inv2 = await pg.evaluate(PICK, {'skip': [inv['id']]})
+        # (the seed holds one such invoice, so the one just amended is edited again, this time without a reason)
+        inv2 = await pg.evaluate(PICK, {'skip': [inv['id']]}) or await pg.evaluate(PICK)
         if inv2:
             await pg.evaluate("x => { const d = DB.clients.find(k => k.id === x.cid).invoices.find(i => i.id === x.id); glInvoiceLines(DB.clients.find(k => k.id === x.cid), d); d.lines.find(l => l.id === x.line).rate = x.rate + 25; save(); }", inv2)
             f0 = await pg.evaluate(STATE, inv2)
@@ -193,7 +196,7 @@ async def main():
 
         # ---- refuse: each one says why and changes nothing
         await sign_in(pg, 'u_billing')
-        inv3 = await pg.evaluate(PICK, {'skip': [inv['id'], inv2['id'] if inv2 else '']}) or inv
+        inv3 = await pg.evaluate(PICK, {'skip': [inv['id'], inv2['id'] if inv2 else '']}) or await pg.evaluate(PICK)
         # payments beyond the new total: a payment is on it, and the amendment would bill less than was received
         await pg.evaluate("x => { const c = DB.clients.find(k => k.id === x.cid), d = c.invoices.find(i => i.id === x.id); c.payments.push({id: 'py_amd_test', invoiceId: d.id, amount: Math.round(docTotal(d).total * 0.9 * 100) / 100, date: today(), method: 'Check', ref: 'test 1001'}); glSync(); save(); }", inv3)
         r0 = await pg.evaluate(STATE, inv3)
@@ -244,6 +247,8 @@ async def main():
             g0 = await pg.evaluate(STATE, inv)
             rr = await pg.evaluate("([x, w]) => { const r = amdApply(x.cid, x.id, {lines: {[x.line]: {rate: 1}}}, w); return {ok: r.ok, why: r.why}; }", [inv, WHY])
             g1 = await pg.evaluate(STATE, inv)
+            te = await pg.evaluate("([x, w]) => { const r = truthEdit('invoice', {id: x.id}, w, d => { d.taxRate = 1; }); return r.ok; }", [inv, WHY]) if uid != 'u_alan' else False
+            c.ok(te is False, f'refuse: the truth layer itself refuses {label}') if uid != 'u_alan' else None
             c.ok(rr['ok'] is False and g1['total'] == g0['total'] and g1['nj'] == g0['nj'], f"refuse: {label} may not amend, and nothing changes: {rr['why']!r}")
             if uid == 'u_klein':
                 await pg.evaluate("x => { try { dvCur = {kind: 'invoice', id: x.id, cid: x.cid, portal: true, view: view}; dvDraw(); } catch (e) {} }", inv)
