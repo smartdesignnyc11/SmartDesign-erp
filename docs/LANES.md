@@ -19,6 +19,12 @@ Two agents, never the same files. Starts from master at the 12-17 "Running Late 
 
 **FA2, the chat screen, started 12-17 night from master 98ade87, in its own worktree.** Scope: the field app's own chat (mock-ups 2, 3, 4, 5b, 12, 12a) replacing the platform chat the frame hosted; hold a message with the actions that exist; a message into a task repaired at the root (the person assigned finds it at once, the person who assigned it keeps it); Who Read It; tagging; Waiting instead of Sent with no signal; the foreman's Today card reading the one To Do count. Design gate: the message thread and its lines, the one task list, the existing read markers and mentions; no new store. Files: new `src/fieldchat.js` and `tests/field_chat_walk.py`; `src/fieldapp.js` where the frame hands over; `src/app.js` in the messages section only. Not in it: voice notes, translation, the assistant's suggested action, RFIs, recording.
 
+**Status 12-17, about 07:00 UTC.**
+- **FA2:** reported (branch `worktree-agent-af2686b6134b10da3`, 3 commits; walk 59 of 59). **Chief of staff: hold.** Faults: `tkMineOpen` widened to offers changed the platform with the switch off; Assign to Someone let anyone own-assign to anyone, clients included. Sent back with those, Waiting on a held sync, the Assigned by You list folded into Waiting On if small, and four walk steps tightened. Not merged.
+- **FAC-B:** reported (branch `worktree-agent-a0f225872de74508d`, 3 commits from 096ecef; `clock_rules_test.py` 53 of 53). With the chief of staff for review. It rewrote pinned checks in four older suites; the review spot-checks each against a rule. `tests/field_stage0_walk.py` needs its Clock Out step brought up to date after merge. Not merged.
+- **FAC-A:** running (branch `fac-a-time-posting`, 1 commit). No report yet.
+- **Merge order:** FAC-B, then FAC-A onto it (both edit the time section of `src/app.js`), then FA2. Each walk is run once on merged master. FA3 (the project page) starts from master after FA2 lands, because both edit `src/fieldapp.js`.
+
 The contract between them: the last state of a time entry stays `approved`. FAC-B adds the foreman's step as a state before it; FAC-A posts on `approved` only. FA1 touches neither file. Both clock lanes append Spanish words to `src/field_es_words.js`; the main session joins those on merge.
 
 Merge plan: FA1 is reviewed against the mock-ups (`docs/field_app_mockups/`: Main, Menu, MenuCrew, Projects, ColorM_Main) and the stage 0 verdicts before it is merged. Nothing ships to the live site from either until Alan has opened the link.
