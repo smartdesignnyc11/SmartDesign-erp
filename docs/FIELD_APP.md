@@ -498,6 +498,7 @@ Alan: "when you hold a message down - it should give you the option to create a 
 - Foremen, PMs, the coordinator and the owner may add an outside email; the crew invite people in the chat only (my default; Alan's to change).
 - In a client's conversation the event is saved and no line is posted: what a client reads is written and sent by a person. The toast says nothing was posted.
 - The day guess: a day said in words wins over a number with a slash, and 3/4, 1/2 or 12/2 wire are sizes, never dates.
+- A chat line's background read by the assistant no longer toasts over what the person just did (with the assistant off, "Assistant unavailable here" replaced "Event saved"). This was the queued `sendChat` fix.
 - Every Google hold and booking carries the firm's time zone (`gaWhen`). Before 12-17 they were sent with none, which Google refuses, and the holds swallowed the refusal. Not proven against the real Google from here: the test uses the invented workspace.
 
 **Not built, and what it rests on:**
