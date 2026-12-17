@@ -182751,6 +182751,11 @@ function truthEdit(kind, ref, why, fn) {
   } catch (e) {
     return { ok: !1, why: String(e && e.message ? e.message : e) };
   }
+  // A sent invoice keeps the posting it went out with (glLines, glInvoiceLines), so a silent edit never re-books
+  // money. An amendment with a reason is the one sanctioned change: the kept posting is let go here, and the sync
+  // that follows reverses the old lines and posts the new ones, both carrying who and why. Without this the
+  // amended invoice and the ledger disagreed and the amendment showed up as "changed after it was sent".
+  "invoice" === kind && Array.isArray(d.glLines) && delete d.glLines;
   const after = truthSummary(kind, d),
     key = truthKeyOf(kind, d.id),
     by = truthWho();
