@@ -121,6 +121,7 @@ async def s_logged(pg, c, phone_pg):
     await tap(pg, '#mbm [data-labrow="fls20620260831:em2"] [data-labok]')
     m = await pg.evaluate(MBM)
     c.ok('Approve as Time' in m, f"logged: Approve as Time asks why before it commits ({m[:120]!r})")
+    c.ok('lunch already out' in m, f"logged: the sheet says the logged hours are hours worked, with lunch already out ({m[:260]!r})")
     await pg.evaluate("() => { const i = document.querySelector('#mbm [data-f=\"why\"]'); i && (i.value = 'Alberto worked the day; the phone was dead'); }")
     await tap(pg, '#mbm #mbm-ok')
     await pg.wait_for_timeout(300)
@@ -133,6 +134,11 @@ async def s_logged(pg, c, phone_pg):
     c.ok(r['n'] == 1 and e.get('status') == 'approved' and e.get('by') == 'Alan' and e.get('at', '').startswith('2026-09-03') and 'dead' in e.get('why', '') and e.get('h') == 8 and e.get('date') == '2026-08-31', f"logged: Approve as Time makes one approved time entry with who, when (the app's clock) and why ({r})")
     c.ok(abs((cost1 - cost0) - 8 * r['rate']) < 0.02, f"logged: the job's cost moves by those 8 hours at the burdened rate, and only then ({cost0} -> {cost1}, rate {r['rate']})")
     c.ok('Open' in t and 'Alberto' in t, f"logged: the toast says what happened, with Open ({t[:120]!r})")
+    # hours from a daily log are hours worked, lunch already out: an 8-hour entry made from one asks no lunch question
+    # (nobody could answer it on an approved entry), and takes no lunch off
+    q = await pg.evaluate("""() => { const e = DB.time.find(e => e.fromLog && e.fromLog.logId === 'fls20620260831' && e.empId === 'em2');
+      return { open: tkLunchOpen(e), flags: timeFlags(e).filter(f => /lunch/i.test(f)), say: tkNoLunchSay(e), h: hoursOf(e), note: e.notes || '' }; }""")
+    c.ok(not q['open'] and not q['flags'] and not q['say'] and q['h'] == 8 and 'lunch already out' in q['note'], f"logged: the entry carries no unanswered lunch question, pays the 8 hours logged, and says so on the entry ({q})")
 
     # ---- Dismiss: who and why, and the row does not come back
     card, ok = await caught_open(pg, 'loggedNotClocked', '206 Lenox')
