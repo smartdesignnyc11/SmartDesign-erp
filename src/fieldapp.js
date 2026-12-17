@@ -133,6 +133,14 @@ function faTodoN() {
     return 0;
   }
 }
+// the bar (mock-up 1): five items, the plus in the middle
+const FA_BAR = [
+  ["chats", "Chats", "chats"],
+  ["projects", "Projects", "projects"],
+  ["plus", "Create", "plus"],
+  ["clock", "Clock", "clock"],
+  ["todo", "To Do", "todo"],
+];
 // the menu (mock-ups 19, 19a): each entry names the page it opens and, where the page holds several things, the part
 const FA_MENU = [
   { k: "hours", t: "My Hours", ic: "hours", to: () => (faMay("time") && ["crew", "driver"].includes(role()) ? { v: "time", at: "#time-kpis" } : faMay("fcrew") ? { v: "fcrew", at: "h:This Week" } : null) },
@@ -488,12 +496,11 @@ function faDraw() {
     n = faTodoN(),
     item = (k, ic, t, extra) => `<button type="button" class="fa-tab ${tab === k ? "on" : ""}" data-fa-tab="${k}"${tab === k ? ' aria-current="page"' : ""}>${faSvg(ic, 24)}<span>${t}</span>${extra || ""}</button>`;
   bar.setAttribute("aria-label", "Field app");
-  const barHtml =
-    item("chats", "chats", "Chats") +
-    item("projects", "projects", "Projects") +
-    `<button type="button" class="fa-tab fa-tab-plus" data-fa-tab="plus" aria-label="Create" aria-expanded="${faSheetOn}"><span class="fa-plus ${own ? "" : "soft"}" ${own ? "data-fa-primary" : ""}>${faSvg("plus", 26, 2.2)}</span></button>` +
-    item("clock", "clock", "Clock") +
-    item("todo", "todo", "To Do", n ? `<span class="fa-n fa-tn" aria-label="${n} to do">${n}</span>` : "");
+  const barHtml = FA_BAR.map(([k, t, ic]) =>
+    "plus" === k
+      ? `<button type="button" class="fa-tab fa-tab-plus" data-fa-tab="plus" aria-label="${t}" aria-expanded="${faSheetOn}"><span class="fa-plus ${own ? "" : "soft"}" ${own ? "data-fa-primary" : ""}>${faSvg(ic, 26, 2.2)}</span></button>`
+      : item(k, ic, t, "todo" === k && n ? `<span class="fa-n fa-tn" aria-label="${n} to do">${n}</span>` : ""),
+  ).join("");
   bar.innerHTML !== barHtml && (bar.innerHTML = barHtml);
   // the menu and the Create sheet
   const m = faEl("fa-menu");
