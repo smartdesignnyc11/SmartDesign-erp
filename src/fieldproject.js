@@ -405,7 +405,7 @@ function fpTodayHtml(p, u) {
   const E = fpEvents(p, td, !0);
   out.push(
     fpCard(
-      `<span>Today</span> · <span data-nocase>${fpE(fmtL(td))}</span>`,
+      `<span>Today</span> · <span>${fpE(fmtL(td))}</span>`,
       E.length
         ? E.map((x) =>
             fpRow({ title: fpE(x.title), nocase: !0, sub: fpE(x.sub || ""), bad: x.bad, tag: x.tag || "", attrs: sched && x.taskId ? ` data-fp-day data-fp-row="${fpE(x.taskId)}"` : "", plain: sched && x.taskId ? "" : " data-fp-day" }),
@@ -427,7 +427,7 @@ function fpTodayHtml(p, u) {
         fpCard(
           "<span>Coming Up</span>",
           C.slice(0, 6)
-            .map((x) => fpRow({ title: fpE(x.title), nocase: !0, sub: `<span data-nocase>${fpE(fmtL(x.day))}</span>${x.sub ? ` · <span>${fpE(x.sub)}</span>` : ""}`, tag: x.tag || "", attrs: x.taskId ? ` data-fp-row="${fpE(x.taskId)}"` : "" }))
+            .map((x) => fpRow({ title: fpE(x.title), nocase: !0, sub: `<span>${fpE(fmtL(x.day))}</span>${x.sub ? ` · <span>${fpE(x.sub)}</span>` : ""}`, tag: x.tag || "", attrs: x.taskId ? ` data-fp-row="${fpE(x.taskId)}"` : "" }))
             .join(""),
         ),
       );
@@ -470,7 +470,7 @@ function fpFolderHtml(p) {
     L.map((x) => {
       if ("sheet" === x.kind) {
         const s = x.s;
-        return `<button type="button" class="fp-row fp-sheet" data-fp-sheet="${fpE(s.id)}"><span class="fp-num" data-nocase>${fpE(s.number)}</span><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(String(s.title || "").replace(/\s*\u2014\s*/g, ", "))}</span><span class="fp-rs"><span>Rev</span> <span data-nocase>${fpE(s.rev)}</span> · <span data-nocase>${s.issuedOn === td ? "" : fpE(fpShort(s.issuedOn))}</span>${s.issuedOn === td ? "<span>today</span>" : ""}</span></span>${s.issuedOn === td ? `<span class="fp-tag warn">Revised</span>` : ""}<span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
+        return `<button type="button" class="fp-row fp-sheet" data-fp-sheet="${fpE(s.id)}"><span class="fp-num" data-nocase>${fpE(s.number)}</span><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(String(s.title || "").replace(/\s*\u2014\s*/g, ", "))}</span><span class="fp-rs"><span>Rev</span> <span data-nocase>${fpE(s.rev)}</span> · <span>${s.issuedOn === td ? "" : fpE(fpShort(s.issuedOn))}</span>${s.issuedOn === td ? "<span>today</span>" : ""}</span></span>${s.issuedOn === td ? `<span class="fp-tag warn">Revised</span>` : ""}<span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
       }
       const f = x.f;
       return `<button type="button" class="fp-row fp-sheet" data-fp-file="${fpE(f.id)}"><span class="fp-num">${fpSvg("sheet", 20)}</span><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(f.name)}</span><span class="fp-rs" data-nocase>${fpE(fmt(f.date))}</span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
@@ -518,8 +518,8 @@ function fpListHtml(p) {
     nextMon = fpDay(fpMonday(td), 7),
     nextSun = fpDay(nextMon, 6),
     groups = [
-      ["today", `<span>Today</span> · <span data-nocase>${fpE(fmtL(td))}</span>`, [[td, !0]]],
-      ["tomorrow", `<span>Tomorrow</span> · <span data-nocase>${fpE(fmtL(tm))}</span>`, [[tm, !1]]],
+      ["today", `<span>Today</span> · <span>${fpE(fmtL(td))}</span>`, [[td, !0]]],
+      ["tomorrow", `<span>Tomorrow</span> · <span>${fpE(fmtL(tm))}</span>`, [[tm, !1]]],
       ["week", "<span>Later This Week</span>", []],
       ["next", "<span>Next Week</span>", []],
     ];
@@ -533,7 +533,7 @@ function fpListHtml(p) {
       return fpCard(
         head,
         E.map((x) => {
-          const sub = [showDay ? `<span data-nocase>${fpE(fmtL(x.day))}</span>` : "", x.sub ? `<span>${fpE(x.sub)}</span>` : ""].filter(Boolean).join(" · ");
+          const sub = [showDay ? `<span>${fpE(fmtL(x.day))}</span>` : "", x.sub ? `<span>${fpE(x.sub)}</span>` : ""].filter(Boolean).join(" · ");
           return x.taskId ? fpRow({ title: fpE(x.title), nocase: !0, sub: sub, bad: x.bad, tag: x.tag || "", attrs: ` data-fp-row="${fpE(x.taskId)}"` }) : fpRow({ title: fpE(x.title), nocase: !0, sub: sub, bad: x.bad, tag: x.tag || "", plain: " data-fp-ev" });
         }).join(""),
         ` data-fp-when="${k}"`,
@@ -552,7 +552,7 @@ function fpTimelineHtml(p) {
       .filter((t) => t.start <= to && (t.end || t.start) >= from)
       .sort((a, b) => String(a.start).localeCompare(String(b.start)) || String(a.end).localeCompare(String(b.end))),
     weeks = [0, 7, 14, 21].map((n) => fpDay(from, n)),
-    grid = weeks.map((d, i) => `<span class="fp-wk" style="left:${(100 * i) / 4}%"><span data-nocase>${fpE(fpShort(d))}</span></span>`).join(""),
+    grid = weeks.map((d, i) => `<span class="fp-wk" style="left:${(100 * i) / 4}%"><span>${fpE(fpShort(d))}</span></span>`).join(""),
     tdIn = td >= from && td <= to,
     insp = (p.inspections || []).filter((i) => i.date && i.date >= from && i.date <= to),
     rows = L.map((t) => {
@@ -560,7 +560,7 @@ function fpTimelineHtml(p) {
         a = pos(t.start),
         b = pos(fpDay(t.end || t.start, 1)),
         pc = fpPct(t),
-        right = "done" === st ? "<span>Done</span>" : "hold" === st ? '<span class="warn">On hold</span>' : t.start > td ? `<span>Starts</span> <span data-nocase>${fpE(fpShort(t.start))}</span>` : `<span>${pc}%</span>`,
+        right = "done" === st ? "<span>Done</span>" : "hold" === st ? '<span class="warn">On hold</span>' : t.start > td ? `<span>Starts</span> <span>${fpE(fpShort(t.start))}</span>` : `<span>${pc}%</span>`,
         dia = insp
           .filter((i) => i.gates === t.id)
           .map((i) => `<span class="fp-dia" style="left:${pos(i.date)}%" aria-label="Inspection ${fpE(fpShort(i.date))}"></span>`)
@@ -569,7 +569,7 @@ function fpTimelineHtml(p) {
     }).join("");
   return fpCard(
     "",
-    `<div class="fp-tl-nav"><button type="button" class="fa-ib" data-fp-week="-1" aria-label="Earlier">${fpSvg("prev", 22, 2)}</button><span class="fp-tl-t"><span data-nocase>${fpE(fpShort(from))}</span> <span>to</span> <span data-nocase>${fpE(fpShort(to))}</span></span><button type="button" class="fa-ib" data-fp-week="1" aria-label="Later">${fpSvg("next", 22, 2)}</button></div><div class="fp-tl"><div class="fp-tl-grid">${grid}${tdIn ? `<span class="fp-tline" data-fp-todayline style="left:${pos(td) + 100 / span / 2}%"></span>` : ""}</div>${rows || fpEmpty("No phases in these four weeks")}</div>${tdIn ? `<div class="fp-tl-today"><span style="left:${pos(td) + 100 / span / 2}%">Today</span></div>` : ""}<div class="fp-legend"><span><i class="st-done"></i><span>Done</span></span><span><i class="st-doing"></i><span>In progress</span></span><span><i class="st-later"></i><span>Not started</span></span><span><i class="st-hold"></i><span>On hold</span></span><span><i class="fp-dia-k"></i><span>Inspection</span></span></div>`,
+    `<div class="fp-tl-nav"><button type="button" class="fa-ib" data-fp-week="-1" aria-label="Earlier">${fpSvg("prev", 22, 2)}</button><span class="fp-tl-t"><span>${fpE(fpShort(from))}</span> <span>to</span> <span>${fpE(fpShort(to))}</span></span><button type="button" class="fa-ib" data-fp-week="1" aria-label="Later">${fpSvg("next", 22, 2)}</button></div><div class="fp-tl"><div class="fp-tl-grid">${grid}${tdIn ? `<span class="fp-tline" data-fp-todayline style="left:${pos(td) + 100 / span / 2}%"></span>` : ""}</div>${rows || fpEmpty("No phases in these four weeks")}</div>${tdIn ? `<div class="fp-tl-today"><span style="left:${pos(td) + 100 / span / 2}%">Today</span></div>` : ""}<div class="fp-legend"><span><i class="st-done"></i><span>Done</span></span><span><i class="st-doing"></i><span>In progress</span></span><span><i class="st-later"></i><span>Not started</span></span><span><i class="st-hold"></i><span>On hold</span></span><span><i class="fp-dia-k"></i><span>Inspection</span></span></div>`,
     " data-fp-timeline",
   );
 }
@@ -589,7 +589,7 @@ function fpPhaseHtml(p, u) {
     may = fpMaySched(u);
   const head = fpCard(
     "",
-    `<div class="fp-ph-top"><b><span>${word}</span>${"doing" === st ? ` · <span>${pc}%</span>` : ""}</b><span class="fp-rs" data-fp-dates><span data-nocase>${fpE(fpShort(t.start))}</span> <span>to</span> <span data-nocase>${fpE(fpShort(t.end || t.start))}</span></span></div><div class="fp-prog" data-fp-progress><i class="st-${st}" style="width:${"done" === st ? 100 : "later" === st ? 0 : pc}%"></i></div>${
+    `<div class="fp-ph-top"><b><span>${word}</span>${"doing" === st ? ` · <span>${pc}%</span>` : ""}</b><span class="fp-rs" data-fp-dates><span>${fpE(fpShort(t.start))}</span> <span>to</span> <span>${fpE(fpShort(t.end || t.start))}</span></span></div><div class="fp-prog" data-fp-progress><i class="st-${st}" style="width:${"done" === st ? 100 : "later" === st ? 0 : pc}%"></i></div>${
       who.length ? `<div class="fp-rs"><span data-nocase>${fpE(who.join(", "))}</span></div>` : ""
     }`,
   );
@@ -736,7 +736,7 @@ function fpNewTaskHtml(p, u) {
         "<span>Schedule</span>",
         `<div role="radiogroup" aria-label="Schedule">${P.slice()
           .sort((a, b) => (a.id === sug ? -1 : b.id === sug ? 1 : 0))
-          .map((t) => radio(t.id, fpE(fpName(t)), `<span data-nocase>${fpE(fpShort(t.start))}</span> <span>to</span> <span data-nocase>${fpE(fpShort(t.end || t.start))}</span>${fpHold(t) ? " · <span>on hold</span>" : ""}`, N.sched === t.id, t.id === sug))
+          .map((t) => radio(t.id, fpE(fpName(t)), `<span>${fpE(fpShort(t.start))}</span> <span>to</span> <span>${fpE(fpShort(t.end || t.start))}</span>${fpHold(t) ? " · <span>on hold</span>" : ""}`, N.sched === t.id, t.id === sug))
           .join("")}${radio("", "Not on the Schedule", "", !N.sched, !1)}</div>`,
       )
     : "";
