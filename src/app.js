@@ -15911,7 +15911,8 @@ function timeHoldConfirm(e, outIso, by, why) {
   // later than the app last saw him (or past the work day, or past 8 h 15): kept, and said
   const w = timeWordCheck(Object.assign({}, e, { out: before }), outIso);
   w ? (e.word = Object.assign(w, { by: by || "" })) : delete e.word;
-  e.breakMin = 0;
+  // a lunch on the entry stays (the review of 12-18, item 3: an entered lunch is never wiped; punched pauses re-sum in
+  // timeCloseOut, and nothing is deducted on its own)
   timeCloseOut(e);
   try {
     audit("time", e.id, "hold-confirmed", { out: before }, { out: outIso, by: by || "", why: why || "" });
@@ -51388,7 +51389,7 @@ function fRenderCrew() {
       const J = S ? jobFin(S) : null;
       if (!J || !J.hoursNotApproved) return "";
       const where = "function" == typeof tkWaitWhere ? tkWaitWhere(S.id) : "";
-      return `<div class="f-row" data-fjobwait="${S.id}"><div class="grow"><b>${esc(S.project.name)}</b><span class="small muted" data-labwait="${S.id}">${esc(laborNotApprovedText(J.hoursNotApproved, J.laborNotApproved))}</span>${where ? `<span class="small muted" data-labwhere="${S.id}">${esc(where)}</span>` : ""}</div></div>`;
+      return `<div class="f-row" data-fjobwait="${S.id}"><div class="grow"><b>${esc(S.project.name)}</b><span class="small muted" data-labwait="${S.id}">${esc(laborNotApprovedText(J.hoursNotApproved, J.laborNotApproved))}</span>${where ? `<span class="small muted" data-labwhere="${S.id}">${where.split(" · ").map((w) => `<span>${esc(w)}</span>`).join(" · ")}</span>` : ""}</div></div>`;
     })()}${
     ovJob.map((o) => ovRow(o, "crew")).join("") +
       pend

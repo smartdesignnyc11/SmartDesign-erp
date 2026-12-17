@@ -1514,6 +1514,12 @@ esAdd({
   "Answer Took Lunch or Worked Through first.": "Primero responde Tomó Almuerzo o Trabajó sin Almuerzo.",
   "hours held, not paid": "horas retenidas, sin pagar",
   "Sign in to approve or reject hours": "Inicia sesión para aprobar o rechazar horas",
+  "{n} h not approved": "{n} h sin aprobar",
+  "{n} h with you": "{n} h contigo",
+  "{n} h with the PM": "{n} h con el PM",
+  "{n} h with the foreman": "{n} h con el capataz",
+  "{n} h with Chen": "{n} h con Chen",
+  "{n} h not sent yet": "{n} h sin enviar todavía",
 });
 
 // ---- the field app's frame (src/fieldapp.js, lane FA1, 12-17): the header, Home, the bar, the menu, Create, Settings

@@ -528,8 +528,16 @@ async def s_routes(pg, c):
     c.ok(st['held'] and st['st'] != 'approved', f"routes: Fix's Save & Approve without a reason does nothing ({st['st']}, held {st['held']})")
     await pg.evaluate("() => { const f = (k, v) => { const i = document.querySelector(`#mbm [data-f=${k}]`); i.value = v; }; f('out', '15:30'); f('note', 'Called him: left at 3:30'); }")
     await tap(pg, '#mbm #mbm-ok')
+    await pg.evaluate(CLOSE)
+    # 7:02 to 3:30 with no lunch punched: the time is confirmed, and the approve waits for the lunch answer (the review
+    # of 12-18, item 1); he answers, then approves
     st = await pg.evaluate(E, 'te_rheld')
-    c.ok(not st['held'] and st['st'] == 'submitted' and st['fm'] == 'Angel' and st['out'] == '2026-09-02T15:30:00' and (st['hold'] or {}).get('doneBy') == 'Angel' and 'Called him' in (st['hold'] or {}).get('why', ''),
+    c.ok(not st['held'] and not st['fm'] and st['out'] == '2026-09-02T15:30:00', f"routes: the corrected time is kept; the approve waits for the lunch answer ({st['st']}, {st['fm']!r}, {st['out']})")
+    lq = await through(pg, 'te_rheld', 'He poured the footing through lunch, I was there')
+    await tap(pg, '#fcrew-body [data-fappr=te_rheld]')
+    await pg.evaluate(CLOSE)
+    st = await pg.evaluate(E, 'te_rheld')
+    c.ok(lq == 'through' and not st['held'] and st['st'] == 'submitted' and st['fm'] == 'Angel' and st['out'] == '2026-09-02T15:30:00' and (st['hold'] or {}).get('doneBy') == 'Angel' and 'Called him' in (st['hold'] or {}).get('why', ''),
          f"routes: with the time and a reason, Fix confirms it (who, why) and the foreman approves it, on to the PM (Alan 12-17) ({st['st']}, {st['fm']}, {st['out']}, {st['hold']})")
     await pg.evaluate(CLOSE)
     r = await pg.evaluate("""() => { ['te_r33', 'te_ropen'].forEach(id => { const t = DB.time.find(x => x.id === id); t.status = 'approved'; });

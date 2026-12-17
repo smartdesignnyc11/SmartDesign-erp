@@ -139,6 +139,17 @@ async def fix(pg, tid, out, why):
     return t
 
 
+async def through(pg, tid, why):
+    """no lunch punched on a long day: the foreman answers the lunch question on Crew first (the review of 12-18, item 1),
+    Worked Through and why, so the day stands as clocked"""
+    await sign_in(pg, 'u_angel'); await go(pg, 'fcrew')
+    await must(pg, f'#fcrew-body [data-tklunch="through"][data-tkid="{tid}"]')
+    await fill(pg, '#mbm [data-f=why]', why)
+    await must(pg, '#mbm-ok')
+    await close_sheet(pg)
+    return await pg.evaluate("id => (DB.time.find(t => t.id === id).lunchQ || {}).ok || ''", tid)
+
+
 async def approve_all(pg, who):
     """the foreman approves the man's rows on Crew, one tap each; a row that opens a sheet is left. Then the PM approves
     them on his Approvals (Alan, 12-17: foreman, then PM; only the PM's approval reaches the pay run)"""
@@ -266,6 +277,9 @@ async def s_still(pg, c):
         t = await fix(pg, e['id'], '23:00', why)
         e2 = (await pg.evaluate(E, day))[0]
         c.ok(e2['st'] != 'approved' and e2['out'] == '15:30', f'still: Fix to 11:00 PM with {why!r} is refused and changes nothing ({e2["st"]} {e2["out"]} {t[:140]!r})')
+    # before his reason approves it, the lunch question: 7:00 to 11:00 PM with none punched (the review of 12-18)
+    lq = await through(pg, e['id'], 'He ate on his feet at the tub deck, no break taken')
+    c.ok(lq == 'through', f'still: the foreman answers the lunch question first: Worked Through ({lq!r})')
     t = await fix(pg, e['id'], '23:00', 'Stayed to finish the tub deck blocking with me')
     e2 = (await pg.evaluate(E, day))[0]
     # Alan 12-17: the foreman's approval is the first step (rule 9); no lunch is taken off unpunched, 7:00 to 11:00 PM is 16 h (rule 4)
@@ -333,6 +347,8 @@ async def s_added(pg, c):
     await sign_in(pg, 'u_angel'); await go(pg, 'fcrew')
     row = await pg.evaluate("id => { const r = document.querySelector(`[data-fhrs=\"${id}\"]`); return r ? r.innerText.replace(/\\s+/g, ' ') : '' }", tid)
     c.ok('added by hand' in row and '3:35 PM' in row, f'added: the foreman\'s row says so ({row[:220]!r})')
+    lq = await through(pg, tid, 'He worked the tub deck straight through, I was there')
+    c.ok(lq == 'through', f'added: the foreman answers the lunch question first: Worked Through ({lq!r})')
     await must(pg, f'[data-fappr="{tid}"]')
     m = await mtext(pg)
     e = [x for x in await pg.evaluate(E, '2026-09-04') if x['id'] == tid][0]
