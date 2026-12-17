@@ -691,7 +691,11 @@ def open_job(p, page=None):
     sw = p.scr.find('Switch project', field=True)
     if sw and norm(sw.value) != norm(JOB['job']): p.pick('Switch project', JOB['job']); p.look()   # the page redraws for the job: read it again
     elif not sw:
-        r = p.look().row(JOB['job'], after='Every job') or p.scr.row(JOB['job'])
+        # Re-based 12-17: since 11-12 (b22e685) Projects names a job with no contract value in a notice above the list,
+        # and the walk took that notice for the job's row (tapping it opens nothing; its button opens Contract and
+        # Billing). A person opens the job from the list under the search box, on both devices. Every journey that
+        # opens the job stopped here from 11-19 on.
+        r = p.look().row(JOB['job'], after='Search') or p.scr.row(JOB['job'], after='Every job') or p.scr.row(JOB['job'])
         if r: p.tap_ctl(r)
     if page:
         sc = p.look()
