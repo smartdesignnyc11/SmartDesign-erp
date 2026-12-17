@@ -13,9 +13,9 @@ USERS = ['u_owner', 'u_alan', 'u_chen', 'u_angel', 'u_alberto', 'u_alex', 'u_kle
 DESKTOP = {'width': 1440, 'height': 900}
 PHONE = {'width': 390, 'height': 844}
 
-async def open_app(p, phone=False):
+async def open_app(p, phone=False, scale=None):
     b = await p.chromium.launch()
-    ctx = await b.new_context(viewport=PHONE if phone else DESKTOP, is_mobile=phone, has_touch=phone)
+    ctx = await b.new_context(viewport=PHONE if phone else DESKTOP, is_mobile=phone, has_touch=phone, **({'device_scale_factor': scale} if scale else {}))
     # The Buy Board opens on its Table on the desktop (src/puschedule.js, CoS 11-06). Suites written for the Needs board
     # pin Needs, the person's remembered choice; SD_PU_VIEW=default leaves the default (tests/pu_table_test.py clears
     # the choice itself, and the screen and counts lints run once with the default to see the Table).
@@ -39,9 +39,38 @@ async def open_app(p, phone=False):
     if got != want: raise SystemExit(f'layout width {got}, expected {want}: is the viewport meta missing?')
     return b, pg, errs
 
-async def sign_in(pg, uid):
+async def sign_in(pg, uid, first_day=True):
     await pg.evaluate("u => { signIn(u); render(); }", uid)
     await pg.wait_for_timeout(150)
+    # the field app, when it is on, draws its frame (and the first-day walkthrough) on that render: wait for it rather
+    # than reading the screen too early, then finish the walkthrough the way the person would (lane FA4)
+    try:
+        await pg.wait_for_function("() => !(typeof faOn === 'function' && faOn()) || !!document.querySelector('#fa-top')", timeout=5000)
+    except Exception:
+        pass
+    if first_day:
+        await finish_first_day(pg)
+
+# The field app's first-day walkthrough (src/fieldfirst.js) shows the first time a person opens the field app. A suite
+# that is not about it finishes it as the person would: Continue on each page, Skip Tour where the page offers it
+# (the feature pages), Allow Notifications on the last. No hidden switch in the app: this is the person's own way through.
+FF_PAGE = "() => { const w = document.querySelector('#ff-first [data-ff-page]'); return w ? w.dataset.ffPage + '|' + (w.dataset.ffN || '') : ''; }"
+async def finish_first_day(pg):
+    for _ in range(30):
+        at = await pg.evaluate(FF_PAGE)
+        if not at:
+            return True
+        skip = await pg.evaluate("() => !!document.querySelector('#ff-first [data-ff-skip]')")
+        sel = '#ff-first [data-ff-skip]' if skip else '#ff-first [data-ff-next]'
+        try:
+            await pg.locator(sel).first.tap(timeout=3000)
+        except Exception:
+            await pg.evaluate("s => { const b = document.querySelector(s); b && b.click(); }", sel)
+        try:
+            await pg.wait_for_function("(was) => ((() => { const w = document.querySelector('#ff-first [data-ff-page]'); return w ? w.dataset.ffPage + '|' + (w.dataset.ffN || '') : ''; })()) !== was", arg=at, timeout=5000)
+        except Exception:
+            pass
+    return not await pg.evaluate(FF_PAGE)
 
 async def go(pg, view):
     await pg.evaluate("v => { view = v; render(); }", view)
