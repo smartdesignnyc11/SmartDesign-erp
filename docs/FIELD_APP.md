@@ -275,6 +275,16 @@ Think past (mine, 12-16):
   - **Yes: only foremen, PMs and above can tag Everyone.**
   - **"When someone presses @ and then a letter after it should start populating people who's name start with those letters."** Mock-up 12a: typing @A narrows the list to Angel and Alberto; each further letter narrows it again. First names only (his answer, below).
 - **Page 12, tagging with @ (shown to Alan 12-17).** Unchanged apart from roles: Alberto reads foreman, and Tyler reads plumber to match the hours screen. Typing @ opens the people in this chat, with Everyone first; several can be picked; each tagged name is a chip in the message. Proposed, waiting on him: a tagged person gets a notification even with the chat muted, and the message shows under Needs You in their To Do until they read it; tagging Everyone is limited to foremen, PMs and above so it is not overused.
+- **Today settled, and the schedule asked about (Alan 12-17): "The today page is good. What does the schedule page look like? Is it a ghant chart of the schedule? Yes, plan changes should show up on the today page."**
+  - **Today (6e) settled.** A plan change made today now shows at the top of Today with Review, the same alert as on Documents. Taken with "the today page is good": a project opens on Today (my recommendation, not contradicted).
+  - **The Schedule tab was not drawn. Drawn now as two views with one switch, List and Timeline.**
+    - 6f List (the one it opens on): what is happening today, tomorrow, later this week and next week, in plain rows: work, inspections, deliveries, subs and milestones, with anything late or on hold in red. This is what a foreman needs at 7 AM.
+    - 6g Timeline (the Gantt chart): one bar per phase across four weeks, a line for today, green for done, the main color for in progress with the share done, gray for not started, amber outline for on hold, a diamond for an inspection. It pages four weeks at a time and never scrolls sideways.
+  - Why both: a full Gantt chart of every task is unreadable on a phone, so the timeline shows phases and the list shows the days. The dates are the main platform's schedule, read live; there is one schedule, not a copy.
+  - Proposed, waiting on him:
+    1. The field reads the schedule and does not edit it. A foreman can tap a row and report Running Late or Done with a reason; that goes to the PM, who changes the schedule in the main platform. The schedule stays one person's responsibility and the field's news still reaches it the same day.
+    2. Tapping a bar on the timeline opens that phase's tasks, people and photos.
+    3. Crew see only the list, and only their own job's rows; the timeline is for foremen and above.
 - **A third look (Alan 12-17): "Let's go with a third color option of white and black. Same as we have on the main erp system."**
   - Three looks now: White and Black, Ink and Paper, Blue. White and Black uses the main platform's own black, white and gray values (the `html.mono` block in `src/styles.css`), not a look-alike, so the two apps match.
   - The look screen in the first-day walkthrough (20a) lists the three, one per row with a small preview. White and Black is the one selected when it opens, because it matches the office system; this replaces my earlier call of Ink and Paper first. The five first-day screens are redrawn in White and Black.
