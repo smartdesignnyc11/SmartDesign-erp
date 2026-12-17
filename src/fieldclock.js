@@ -2020,10 +2020,15 @@ document.addEventListener(
 // ---- the first step: the foreman's (the coordinator's for a foreman's own hours) ---------------------------------------
 // A field person's hours (a foreman, crew or driver; an employee with no login is crew) wait on that step; office hours
 // (a PM's, the coordinator's) go straight to their approver.
+// Without a login, the person's department says who they are (empDept): design and office staff are not crew, and no
+// foreman's list ever shows their hours. Before this, Jeanette's office hours and the designers' hours read "Not yet
+// seen by the foreman" for good, the PM's Approve All passed over them, and the month would not close on them (the
+// chain walk, 12-17). Field people are unchanged: the foreman's step first, a foreman's own hours to the coordinator.
 function tkNeedsFirstStep(e) {
   if (!e || e.forDate) return !1;
   const u = (DB.users || []).find((x) => x.employeeId === e.empId);
-  return !u || TK_FIELD_ROLES.includes(u.role);
+  if (u) return TK_FIELD_ROLES.includes(u.role);
+  return "function" != typeof empDept || "construction" === empDept((DB.employees || []).find((x) => x.id === e.empId));
 }
 // Changed times are hours the first approver never saw: that step (and a recorded skip of it) is taken again. The one
 // place it is cleared for a change of times: the office's edit (saveTime) and the person's own earlier end (tkLateAnswer).

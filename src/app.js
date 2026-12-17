@@ -4013,7 +4013,8 @@ function toastClear(t) {
 }
 function toastPlace(t) {
   t.classList.remove("toast-up"), (t.style.top = ""), (t.style.bottom = ""), (t.className = t.className.replace(/\btoast-at-\S+/g, "").trim());
-  const box = document.querySelector("#mbm .mbm-box, .modal.on .modal-box, .drawer.on");
+  // the field app's message sheet is a box a toast must not cover either (its Save and Back sit at the bottom)
+  const box = document.querySelector("#mbm .mbm-box, .modal.on .modal-box, .drawer.on, #fc-sheet .fc-sheet");
   if (!box || !box.getClientRects().length) {
     for (const f of TOAST_PLACES)
       try {
@@ -7682,21 +7683,26 @@ const LOW_RISK_OK = (c) =>
         ["kind", "op", "id", "reason", "lowRisk", "_commId", "date", "status", "permit"].includes(k),
       )) ||
     ("decision" === c.kind && "made" === c.status));
-async function reviewMessages(ids) {
-  const msgs = ids.map((id) => S.comms.find((c) => c.id === id)).filter(Boolean);
+// o.quiet: the read nobody asked for (a line just sent in a chat is read in the background). Its two notices, "Reading 1
+// message…" and "Assistant unavailable here", took the place of the toast for what the person had just done: with the
+// assistant off, saving a calendar event from a message showed "Assistant unavailable here — messages kept as new"
+// instead of "Event saved" about two times in three (the hold walk, 12-17). The Inbox's own Review tap still says both.
+async function reviewMessages(ids, o) {
+  const msgs = ids.map((id) => S.comms.find((c) => c.id === id)).filter(Boolean),
+    quiet = !!(o && o.quiet);
   if (!msgs.length) return;
   msgs.forEach((m) => {
     m.status = "reviewing";
   }),
     renderInbox(),
-    toast(`Reading ${msgs.length} message${msgs.length > 1 ? "s" : ""}…`);
+    quiet || toast(`Reading ${msgs.length} message${msgs.length > 1 ? "s" : ""}…`);
   const prompt = `You are the project coordinator's assistant on a residential design-build job. Today is ${today()}. Below is the project as JSON (ids are stable — always use them), then a batch of messages (texts, WhatsApp, emails, notes) about this project.\nFor EACH message: classify it, summarize it in one sentence, and extract concrete updates to the project.\nCategories: quote (vendor pricing/lead time), decision (client or designer selection/approval), field (crew asking for materials, tools, or help), plan (plan inconsistency, RFI, or a plan revision from architect/engineer/designer), delivery (material arrived or shipping update), inspection (permit/inspection scheduling or results), schedule (dates changing, task started/finished), coordination (sub scheduling), expense (a receipt, a purchase, or a payment made for the job), other.\nChanges use these kinds/fields: "task" (name, start, end, status[planned|in-progress|done], owner, deps, notes), "material" (name, taskId, status[${MAT_STATUS.join("|")}], lead, eta, vendor, po, qty, cost, notes), "decision" (name, owner[${DEC_OWNERS.join("|")}], kind[mat|task], ref, status[open|made]), "inspection" (name, agency[DOB|LPC|Special|Other], gates, after, status[not-scheduled|scheduled|passed|failed], date), "issue" (title, type[rfi|plan-update|field-request|coordination], owner, taskId, due, status[open|answered|closed], notes), "transaction" (op add only: date, desc, amt negative for spend, vendor, cat[materials|subs|labor|equipment|disposal|permits|design], code[01-14]) for receipts and purchases mentioned in messages, "po" (op add only: vendor, expected, notes, lines:[{item, desc, qty, unit, price, line}]) when a vendor invoice, quote acceptance or order confirmation lists items and prices, "action" (op add: title, assignee, due, priority[high|med|low], notes) for a to-do someone commits to, "request" (op add: what, qty, unit, neededBy, taskId, urgency[normal|urgent], note) when the field asks for material, tools or a dumpster.\nRules: op is "update" (id + only changed fields) or "add" (all needed fields). Prefer updating an existing item over adding a duplicate — match by meaning (a text about "tile for the master bath" is material m8 if that exists). A vendor quote updates the material's vendor, cost, lead and sets status "quoted". "X delivered/arrived" sets status "on-site". A field request for materials not in the list is an "add material" tied to the task needing it. A plan question or revision is an "issue". Do not move dependents — the software does that. Mark "lowRisk": true only for: material eta/status/vendor/cost/lead updates, inspection date/status updates, decision status made. Everything that changes a task date, adds a task, or adds scope is lowRisk:false. confidence is 0–1: how sure you are the message is about this project and you read it right.\nKeep the reply under 900 tokens (short summaries and reasons). Reply ONLY with JSON: {"messages":[{"id":"<message id>","category":"quote","confidence":0.9,"summary":"...","changes":[{"kind":"material","op":"update","id":"m8","status":"quoted","cost":"4,250","lead":10,"vendor":"Nemo Tile","lowRisk":true,"reason":"..."}]}]}\n\nPROJECT:\n${JSON.stringify(projectJSON())}\n\nMESSAGES:\n${JSON.stringify(msgs.map((m) => ({ id: m.id, from: m.from, date: m.date, subject: m.subject, source: m.source, text: m.text.slice(0, 6e3) })))}`,
     r = await ai(prompt, 4e3);
   if (r.startsWith("__ERR"))
     return (
       msgs.forEach((m) => (m.status = "new")),
       render(),
-      toast("Assistant unavailable here — messages kept as new"),
+      quiet || toast("Assistant unavailable here — messages kept as new"),
       void $("#inbox-list").insertAdjacentHTML(
         "afterbegin",
         `<div class="note warn" style="margin-bottom:10px">The assistant can't be reached from this environment (${esc(r.slice(6))}). Messages stay in the Inbox; you can still act on them by hand.</div>`,
@@ -8307,7 +8313,7 @@ async function sendChat(attach) {
     ($("#chat-text").value = ""),
     save(),
     renderChat(),
-    await reviewMessages([id]),
+    await reviewMessages([id], { quiet: !0 }),
     "chat" === view && renderChat();
   const c = S.comms.find((x) => x.id === id);
   c &&
@@ -118279,7 +118285,12 @@ async function gsCal(first) {
   return (
     (data.items || []).forEach((ev) => {
       const id = "g_" + ev.id,
-        i = DB.calendar.external.findIndex((x) => x.id === id);
+        i = DB.calendar.external.findIndex((x) => x.id === id),
+        // an event made in the app and sent to Google (a chat message's Calendar Event keeps the Google id it was
+        // given) is already on the calendar: the pull does not add it a second time. Cancelled in Google, it is
+        // cancelled here.
+        own = DB.calendar.external.find((x) => x.gcalId && x.gcalId === ev.id);
+      if (own) return void ("cancelled" === ev.status && "cancelled" !== own.status && ((own.status = "cancelled"), (own.cancelledAt = appNowIso()), (own.cancelledBy = "Google Calendar")));
       if ("cancelled" === ev.status) return void (i >= 0 && DB.calendar.external.splice(i, 1));
       const rec = gsEventRec(ev, me, gcIsDemo() ? "demo" : "google");
       i >= 0 ? (DB.calendar.external[i] = rec) : (DB.calendar.external.push(rec), fresh.push(rec));
@@ -118619,13 +118630,20 @@ async function gaFree(fromIso, toIso) {
     ).busy || []
   );
 }
+// A time for Google Calendar. The app's times are the firm's local time with no offset ("2026-09-04T10:00:00"), and
+// Google refuses a dateTime that has neither an offset nor a timeZone. Every hold and booking was sent that way; the
+// holds swallowed the refusal, so nothing said it (the chief of staff's read of the calendar event, 12-17).
+function gaWhen(s) {
+  const v = String(s || "");
+  return /(Z|[+-]\d\d:?\d\d)$/.test(v) ? { dateTime: v } : { dateTime: 16 === v.length ? v + ":00" : v, timeZone: APP_TZ() };
+}
 async function gaHold(o) {
   const ev = {
       summary: o.title,
       description: o.note || "",
       transparency: "transparent",
-      start: { dateTime: o.start },
-      end: { dateTime: o.end },
+      start: gaWhen(o.start),
+      end: gaWhen(o.end),
     },
     r = await gcFetch("/calendar/v3/calendars/primary/events", {
       method: "POST",
@@ -118646,8 +118664,8 @@ async function gaBook(o) {
       summary: o.title,
       description: o.note || "",
       location: o.where || "",
-      start: { dateTime: o.start },
-      end: { dateTime: o.end },
+      start: gaWhen(o.start),
+      end: gaWhen(o.end),
       attendees: (o.who || []).map((e) => ({ email: e })),
     },
     r = await gcFetch(
@@ -206465,7 +206483,7 @@ function msgLineHtml(m, T, u, g) {
     many = !T.t || "group" === T.kind || !msgIn(T, u),
     text = msgTextFor(m, u),
     when = msgClock(m),
-    taskChip = m.taskId ? `<button type="button" class="msg-mk on" data-msgtaskopen="${key}">${MSG_IC.task}<span>Open Task</span></button>` : "",
+    taskChip = (m.taskId ? `<button type="button" class="msg-mk on" data-msgtaskopen="${key}">${MSG_IC.task}<span>Open Task</span></button>` : "") + (m.eventId && "function" == typeof fcEventChip ? fcEventChip(m) : ""),
     tools = sys
       ? ""
       : `<div class="msg-tools" role="toolbar" aria-label="Message actions"><button type="button" class="msg-tool" data-msgreply="${key}" title="Reply" aria-label="Reply">${MSG_IC.reply}</button><button type="button" class="msg-tool" data-msgreact="${key}" title="React" aria-label="React" aria-expanded="${msgReactOpen === m.id}">${MSG_IC.react}</button>${cl || m.taskId ? "" : `<button type="button" class="msg-tool" data-msgtask="${key}" title="Make a Task" aria-label="Make a task">${MSG_IC.task}</button>`}<button type="button" class="msg-tool" data-msgcopy="${key}" title="Copy" aria-label="Copy">${MSG_IC.copy}</button></div>`,
@@ -207113,6 +207131,10 @@ function msgFileReplies() {
 //   o.offer  true: it goes to o.toUid as the platform's hand-off offer (Accept or Decline) and stays the giver's until
 //            accepted. The caller decides by the one rule (tkGivesAtOnce, src/taskfield.js: at once only down the chain)
 //   o.due    its date (Follow Up: a dated task for the person pressing it); today when not given
+//   o.followWith  (Alan 12-17: "Follow ups are essentially a task to follow up with a vendor, sub, inspector") the
+//            person outside the chat to follow up with: the title says so and the task keeps the name (followWith)
+//   o.open   (Alan 12-17: "When you click to create a task it should take you directly to the task page") the task's
+//            page opens at once, in place of a toast with Open
 function msgMakeTask(key, mid, o) {
   o = o || {};
   const u = msgMe(),
@@ -207125,7 +207147,9 @@ function msgMakeTask(key, mid, o) {
   const other = !!(to && to.id !== u.id),
     due = o.due || today(),
     text = String(m.text || "").replace(/^To [^:]{1,40}:\s*/, "").replace(MSG_ASK_RX, " ").trim(),
-    title = ("function" == typeof clipWords ? clipWords(text, 90) : text.slice(0, 90)) || `Follow up on ${m.by || "a"} message`,
+    fw = String(o.followWith || "").replace(/\s+/g, " ").trim().slice(0, 60),
+    clip = (n) => ("function" == typeof clipWords ? clipWords(text, n) : text.slice(0, n)),
+    title = fw ? `Follow up with ${fw}${clip(70) ? ": " + clip(70) : ""}` : clip(90) || `Follow up on ${m.by || "a"} message`,
     made = crCreateTask({
       title: title,
       for: T.pid ? "p:" + T.pid : "me",
@@ -207141,6 +207165,7 @@ function msgMakeTask(key, mid, o) {
   if (!made) return;
   const offered = !!(other && o.offer && made.offeredTo);
   other && !offered && made.rec && ((made.rec.assignedBy = u.name || ""), (made.rec.assignedByUid = u.id || ""));
+  fw && made.rec && (made.rec.followWith = fw);
   (m.taskId = made.id), (m.taskKind = made.kind), (m.taskPid = made.projectId || "");
   try {
     audit("chat", m.id, "message-to-task", "", made.id, other ? `${title} (${offered ? "offered to" : "for"} ${to.name}, from ${u.name || "someone"})` : title);
@@ -207152,7 +207177,11 @@ function msgMakeTask(key, mid, o) {
       ? `Offered to ${to.name}, ${when}. It stays yours until ${msgFirst(to.name)} accepts`
       : other
         ? `Task for ${to.name}, ${when}. It is on ${msgFirst(to.name)}'s To Do`
-        : `Task for ${made.assignee || "you"}, ${when} — it is on ${made.where}`;
+        : fw
+          ? `Follow up with ${fw}, ${when}. It is on your To Do`
+          : `Task for ${made.assignee || "you"}, ${when} — it is on ${made.where}`;
+  // the page itself is the answer when it opens at once: the toast says what was made and needs no Open
+  if (o.open) return toast(say), go(), made;
   "function" == typeof crToast ? crToast(say, { label: "Open", run: go }) : toast(say, go);
   return made;
 }

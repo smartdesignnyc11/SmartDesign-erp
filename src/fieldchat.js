@@ -40,6 +40,8 @@ let fcKey = "", // the open thread
   fcSeenIds = null,
   fcSheetMid = "",
   fcSheetStep = "",
+  fcFollowWho = "", // Follow Up: who it is with, between the two steps of the sheet
+  fcEvOpenId = "", // the calendar event the sheet shows
   fcHeldAt = 0;
 const FC_WAIT_KEY = "sd.fc.waiting";
 const FC_IC = {
@@ -57,6 +59,8 @@ const FC_IC = {
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.3.3 4 2 4.5 4.9"/>',
   plans: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
   files: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
+  remind: '<path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 004 0"/>',
+  cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   chev: '<path d="M9 5l7 7-7 7"/>',
 };
@@ -446,10 +450,16 @@ function fcActions(T, u, m) {
   if (inT && !msgIsClient(u)) {
     if (m.taskId) L.push({ k: "opentask", t: "Open Task", ic: "open", run: () => (fcSheetClose(), msgOpenTask(key, mid)) });
     else {
-      L.push({ k: "task", t: "Make a Task", ic: "task", run: () => (fcSheetClose(), msgMakeTask(key, mid)) });
-      L.push({ k: "follow", t: "Follow Up", ic: "follow", sub: "Remind me later", run: () => ((fcSheetStep = "follow"), fcSheetDraw()) });
+      // Alan 12-17: Make a Task opens the task's page at once; Follow Up is a task to follow up with a person outside
+      // the chat (a vendor, a sub, an inspector); Remind Me is the person's own reminder about the message
+      L.push({ k: "task", t: "Make a Task", ic: "task", run: () => (fcSheetClose(), msgMakeTask(key, mid, { open: !0 })) });
+      L.push({ k: "follow", t: "Follow Up", ic: "follow", sub: "Vendor, sub, inspector", run: () => ((fcFollowWho = ""), (fcSheetStep = "fwho"), fcSheetDraw()) });
       fcStaff(T, u).length && L.push({ k: "assign", t: "Assign to Someone", ic: "assign", run: () => ((fcSheetStep = "assign"), fcSheetDraw()) });
     }
+    const R = fcRemindOf(m, u);
+    L.push({ k: "remind", t: "Remind Me", ic: "remind", sub: R ? fmt(R.due) : "", subData: !!R, run: () => ((fcSheetStep = "remind"), fcSheetDraw()) });
+    const ev = m.eventId ? fcEvent(m.eventId) : null;
+    ev ? L.push({ k: "event", t: "Open Event", ic: "cal", run: () => fcEventOpen(ev.id) }) : L.push({ k: "event", t: "Calendar Event", ic: "cal", run: () => ((fcSheetStep = "event"), fcSheetDraw()) });
     const C = fcCreateKinds(T, u);
     C.length && L.push({ k: "create", t: "Create", ic: "create", kinds: C });
     T.p && faMay("fraise") && L.push({ k: "flag", t: "Flag", ic: "flag", sub: "Safety, damage, delay", run: () => (fcSheetClose(), fcFlag(T)) });
@@ -477,6 +487,318 @@ function fcFlag(T) {
   fcAtJob(T);
   faOpenView("fraise", "Flag");
 }
+// ---- Follow Up, Remind Me, Calendar Event (Alan 12-17) ---------------------------------------------------------------------
+// Design gate (BACKLOG §1.16): no new store. A follow-up and a reminder are tasks in the one task list (crCreateTask);
+// a calendar event is a row in the app's one calendar (DB.calendar.external, the store Book It writes), sent to Google
+// Calendar with invitations by the same call Book It uses (gaBook) when the person's Google is connected.
+
+// who a follow-up may be with: the vendors and subs the job has an order with and the agencies that inspect it. Names
+// only, never an amount.
+function fcFollowPeople(T) {
+  const out = [],
+    seen = new Set(),
+    add = (name, kind) => {
+      const n = String(name || "").replace(/\s+/g, " ").trim(),
+        k = n.toLowerCase();
+      n && !seen.has(k) && (seen.add(k), out.push({ name: n, kind: kind }));
+    };
+  if (T && T.p) {
+    (DB.pos || []).filter((po) => po.projectId === T.p.id && !["cancelled", "void"].includes(po.status)).forEach((po) => add(po.vendor, "subcontract" === po.type ? "Sub" : "Vendor"));
+    [...new Set((T.p.inspections || []).filter((i) => i && "passed" !== i.status && i.agency).map((i) => i.agency))].forEach((a) => add(`${a} inspector`, "Inspector"));
+  }
+  return out.slice(0, 8);
+}
+// the person's own reminder on this message, while its task is still open
+function fcRemindTask(r) {
+  if (!r) return null;
+  try {
+    const L = "action" === r.kind ? ((DB.projects || []).find((p) => p.id === r.pid) || {}).actions || [] : "function" == typeof asFirmTasks ? asFirmTasks() : DB.tasks || [];
+    return L.find((x) => x.id === r.taskId) || null;
+  } catch (e) {
+    return null;
+  }
+}
+function fcRemindOf(m, u) {
+  const r = m && u && m.remind && m.remind[u.id],
+    rec = fcRemindTask(r);
+  return rec && "done" !== rec.status && !rec.completedAt ? { r: r, rec: rec, due: rec.due || r.due } : null;
+}
+function fcRemind(key, mid, due) {
+  const u = msgMe(),
+    T = msgThread(key, u),
+    m = T && T.all().find((x) => x.id === mid);
+  if (!T || !m || !due || "function" != typeof crCreateTask) return;
+  const say = (d) => (d === today() ? "today" : fmt(d)),
+    open = (made) => () => ("function" == typeof crOpenTask ? crOpenTask(made) : null),
+    was = fcRemindOf(m, u);
+  if (was) {
+    // one reminder a person a message: picking another day moves it
+    const from = was.rec.due || "";
+    was.rec.due = due;
+    try {
+      audit("task", was.rec.id, "due", from, due, "reminder moved");
+    } catch (e) {}
+    save(), render();
+    return void toast(`Reminder moved to ${say(due)}`, open({ kind: was.r.kind, id: was.rec.id, projectId: was.r.pid || "", rec: was.rec }));
+  }
+  const text = String(m.text || "").replace(/\s+/g, " ").trim(),
+    clip = "function" == typeof clipWords ? clipWords(text, 80) : text.slice(0, 80),
+    made = crCreateTask({
+      title: `Reminder: ${clip || `${m.by || "a"} message`}`,
+      for: "me",
+      assignee: "function" == typeof tkMe ? tkMe() : u.name,
+      due: due,
+      notes: `From ${m.by || "a message"} in ${T.title} (${T.sub}), ${m.t || ""}: "${String(m.text || "").slice(0, 400)}"`,
+      source: { label: `${m.by || "a"}'s message in ${T.title}`, chat: { key: key, id: m.id } },
+      area: msgIsField(u) ? "field" : "",
+    });
+  if (!made) return;
+  made.rec && (made.rec.reminder = !0);
+  (m.remind = m.remind || {})[u.id] = { taskId: made.id, kind: made.kind, pid: made.projectId || "", due: due, at: appNowIso() };
+  try {
+    audit("chat", m.id, "message-to-reminder", "", made.id, `${u.name || "Someone"}: reminder for ${due}`);
+  } catch (e) {}
+  save(), render();
+  toast(`Reminder set for ${say(due)}. It is on your To Do`, open(made));
+}
+function fcRemindRemove(key, mid) {
+  const u = msgMe(),
+    T = msgThread(key, u),
+    m = T && T.all().find((x) => x.id === mid),
+    R = fcRemindOf(m, u);
+  if (!R) return;
+  try {
+    const L = "action" === R.r.kind ? ((DB.projects || []).find((p) => p.id === R.r.pid) || {}).actions || [] : asFirmTasks(),
+      i = L.indexOf(R.rec);
+    i >= 0 && L.splice(i, 1);
+    audit("chat", m.id, "reminder-removed", R.rec.id, "", `${u.name || "Someone"} removed their reminder`);
+  } catch (e) {
+    console.warn("reminder", e);
+  }
+  delete m.remind[u.id];
+  save(), render();
+  toast("Reminder removed");
+}
+
+// ---- a calendar event from a message
+const FC_EV_OUTSIDE = ["foreman", "pm", "coord", "owner"]; // who may invite a person outside the firm by email
+const fcEvStore = () => ((DB.calendar = DB.calendar || { external: [], map: {}, last: "", calendarId: "" }), (DB.calendar.external = DB.calendar.external || []));
+const fcEvent = (id) => (id && fcEvStore().find((e) => e.id === id)) || null;
+const fcEvMayOutside = (u) => FC_EV_OUTSIDE.includes(fcRoleOf(u));
+const fcEvMine = (ev, u) => !!ev && !!u && (ev.owner === u.id || (ev.attendees || []).some((a) => a.uid === u.id));
+const fcEvClock = (iso) => {
+  try {
+    return msgClock({ at: String(iso) });
+  } catch (e) {
+    return String(iso || "").slice(11, 16);
+  }
+};
+// the day and hour the message's own words name ("tomorrow at 10", "Friday 2:30 pm", "el viernes a las 9"), so nobody
+// types what the line already says; tomorrow at 10:00 when it names neither
+function fcEvGuess(text) {
+  const s = ` ${String(text || "").toLowerCase()} `,
+    td = parse(today()),
+    W = [
+      /\b(sunday|domingo)\b/,
+      /\b(mon|monday|lunes)\b/,
+      /\b(tue|tues|tuesday|martes)\b/,
+      /\b(wed|wednesday|mi[eé]rcoles)\b/,
+      /\b(thu|thur|thurs|thursday|jueves)\b/,
+      /\b(fri|friday|viernes)\b/,
+      /\b(saturday|s[aá]bado)\b/,
+    ];
+  let day = "",
+    from = "";
+  const dm = s.match(/\b(\d{1,2})\/(\d{1,2})\b/),
+    wd = W.findIndex((rx) => rx.test(s));
+  // A day said in words wins over a number with a slash. 3/4 and 1/2 are sizes on a site far more often than days
+  // ("need 3/4 pipe Friday"), and 12/2 is a wire: a fraction of an inch, or a number with an inch mark, a unit or a
+  // wire word after it, is never read as a date.
+  const frac = dm && ((+dm[1] < +dm[2] && [2, 4, 8, 16, 32, 64].includes(+dm[2])) || /^\s*("|”|''|in\b|inch|pulg|wire|romex|cable|mc\b|nm\b|bx\b|awg|gauge|cal\b)/.test(s.slice(dm.index + dm[0].length)));
+  if (/\b(today|tonight|hoy)\b/.test(s)) day = today();
+  else if (/\b(tomorrow|ma[nñ]ana)\b/.test(s)) day = iso(addDays(td, 1));
+  else if (wd >= 0) day = iso(addDays(td, (wd - td.getDay() + 7) % 7 || 7));
+  else if (dm && !frac && +dm[1] >= 1 && +dm[1] <= 12 && +dm[2] >= 1 && +dm[2] <= 31) {
+    const y = String(today()).slice(0, 4),
+      c = `${y}-${dm[1].padStart(2, "0")}-${dm[2].padStart(2, "0")}`;
+    day = c >= today() ? c : `${+y + 1}${c.slice(4)}`;
+  }
+  const tm = s.match(/\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?=[\s.,;!?])/) || s.match(/\b(?:at|a las|a la)\s+(\d{1,2})(?::(\d{2}))?\b/);
+  if (tm) {
+    let h = +tm[1];
+    const mm = tm[2] || "00",
+      ap = (tm[3] || "").replace(/\./g, "");
+    if (h >= 1 && h <= 23 && +mm < 60) {
+      "pm" === ap && h < 12 && (h += 12), "am" === ap && 12 === h && (h = 0);
+      // no am or pm said: a site's hours (7 to 11 is the morning, 12 to 6 the afternoon)
+      !ap && h >= 1 && h <= 6 && (h += 12);
+      from = `${String(h).padStart(2, "0")}:${mm}`;
+    }
+  }
+  return { day: day || iso(addDays(td, 1)), from: from || "10:00", said: !!(day || from) };
+}
+const fcEvPlusHour = (hm) => {
+  const [h, m] = String(hm || "10:00").split(":").map((x) => +x || 0);
+  return `${String(Math.min(23, h + 1)).padStart(2, "0")}:${String(h >= 23 ? 59 : m).padStart(2, "0")}`;
+};
+function fcEventFormHtml(T, u, m) {
+  const text = String(m.text || "").replace(/^To [^:]{1,40}:\s*/, "").replace(/\s+/g, " ").trim(),
+    g = fcEvGuess(text),
+    title = "function" == typeof clipWords ? clipWords(text, 60) : text.slice(0, 60),
+    pj = (T.p && T.p.project) || {},
+    where = [pj.name, pj.addr].map((x) => String(x || "").trim()).filter(Boolean).join(", "),
+    P = fcPeople(T).filter((x) => x.id !== u.id && !msgIsClient(x)),
+    by = P.find((x) => x.name === m.by),
+    f = (id, label, input) => `<label class="fc-f" for="${id}"><span class="fc-fl">${label}</span>${input}</label>`;
+  return `<div class="fc-sh-t">Calendar Event</div><div class="fc-ev">
+${f("fc-ev-title", "Title", `<input type="text" id="fc-ev-title" maxlength="80" value="${faEsc(title)}" autocomplete="off">`)}
+${f("fc-ev-day", "Day", `<input type="date" id="fc-ev-day" min="${faEsc(today())}" value="${faEsc(g.day)}">`)}
+<div class="fc-f2">${f("fc-ev-from", "Starts", `<input type="time" id="fc-ev-from" value="${faEsc(g.from)}">`)}${f("fc-ev-to", "Ends", `<input type="time" id="fc-ev-to" value="${faEsc(fcEvPlusHour(g.from))}">`)}</div>
+${f("fc-ev-where", "Where", `<input type="text" id="fc-ev-where" maxlength="120" value="${faEsc(where)}" autocomplete="off">`)}
+${P.length ? `<div class="fc-f"><span class="fc-fl">People</span><div class="fc-evp" role="group" aria-label="People">${P.map((x) => `<button type="button" class="fc-chip${by && by.id === x.id ? " on" : ""}" aria-pressed="${!(!by || by.id !== x.id)}" data-fc-evp="${faEsc(x.id)}" data-nocase>${faEsc(msgFirst(x.name))}</button>`).join("")}</div></div>` : ""}
+${fcEvMayOutside(u) ? f("fc-ev-out", "Outside Email", `<input type="text" id="fc-ev-out" inputmode="email" autocapitalize="off" autocomplete="off" maxlength="200" placeholder="name@company.com">`) : ""}
+</div><button type="button" class="fc-primary fc-wide" data-fc-evsave>Save Event</button><button type="button" class="fc-sb fc-sb-x" data-fc-step="">Back</button>`;
+}
+// one line in the chat, written by the person and tagging the people invited: the mention handling tells them
+function fcPost(T, text) {
+  const u = msgMe(),
+    pt = document.getElementById("chat-text"),
+    to = document.getElementById("chat-to"),
+    nm = document.getElementById("chat-name");
+  if (!T || !pt) return null;
+  to && (to.value = ""), nm && (nm.value = u.name || "");
+  (msgKey = T.key), (msgListMode = !1), (msgReplyTo = null);
+  pt.value = text;
+  try {
+    sendChat();
+  } catch (e) {
+    return console.warn("field chat post", e), null;
+  }
+  setTimeout(() => {
+    pt.value === text && (pt.value = "");
+  }, 0);
+  const L = (msgThread(T.key, u) || T).all();
+  return L.filter((x) => x.by === u.name && x.text === text).pop() || null;
+}
+function fcEventSave() {
+  const u = msgMe(),
+    T = fcT(u),
+    m = fcMsg(T, fcSheetMid),
+    v = (id) => String((document.getElementById(id) || {}).value || "").trim();
+  if (!T || !m) return fcSheetClose();
+  const title = v("fc-ev-title"),
+    day = v("fc-ev-day"),
+    from = v("fc-ev-from"),
+    to = v("fc-ev-to") || fcEvPlusHour(from),
+    where = v("fc-ev-where");
+  if (!title) return toast("Give the event a title"), void document.getElementById("fc-ev-title")?.focus();
+  if (!day || day < today()) return void toast("Pick a day from today on");
+  if (!from) return void toast("Say when it starts");
+  if (to <= from) return void toast("The end is before the start");
+  const people = [...document.querySelectorAll("#fc-sheet [data-fc-evp].on")].map((b) => msgUser(b.dataset.fcEvp)).filter((x) => x && !msgIsClient(x)),
+    out = fcEvMayOutside(u) ? v("fc-ev-out").split(/[\s,;]+/).filter(Boolean) : [];
+  if (out.some((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))) return toast("Check the email address"), void document.getElementById("fc-ev-out")?.focus();
+  const ev = {
+    id: uid("ev"),
+    kind: "meeting",
+    source: "erp",
+    owner: u.id,
+    who: u.name || "",
+    title: title,
+    start: `${day}T${from}:00`,
+    end: `${day}T${to}:00`,
+    where: where,
+    status: "confirmed",
+    projectId: T.pid || "",
+    attendees: people.map((x) => ({ uid: x.id, name: x.name, email: x.email || "" })).concat(out.map((e) => ({ email: e, name: e, outside: !0 }))),
+    chat: { key: T.key, id: m.id },
+    createdAt: appNowIso(),
+  };
+  fcEvStore().push(ev);
+  m.eventId = ev.id;
+  const names = people.map((x) => msgFirst(x.name)),
+    es = "es" === (u && u.lang),
+    when = `${fmtL(day)}, ${fcEvClock(ev.start)} ${es ? "a" : "to"} ${fcEvClock(ev.end)}`;
+  try {
+    audit("calendar", ev.id, "event-from-message", "", title, `${u.name || "Someone"}: ${title}, ${day} ${from} to ${to}${ev.attendees.length ? "; invited " + ev.attendees.map((a) => a.name).join(", ") : ""}`);
+  } catch (e) {}
+  // Google Calendar, when this person's Google is connected: the event goes on their calendar and Google sends the
+  // invitations (gaBook, the call Book It uses). The tap on Save Event is the person's approval of that send.
+  const mail = ev.attendees.map((a) => a.email).filter(Boolean);
+  let google = !1;
+  try {
+    google = "function" == typeof gcOn && gcOn() && "function" == typeof gaBook;
+  } catch (e) {}
+  if (google) {
+    ev.gcal = "sending";
+    gaBook({ title: title, start: ev.start, end: ev.end, where: where, who: mail, note: `From a message in ${T.title}`, why: "you made it from a message" })
+      .then((r) => {
+        (ev.gcal = "sent"), r && r.id && (ev.gcalId = r.id), r && r.htmlLink && (ev.link = r.htmlLink), save();
+      })
+      .catch(() => {
+        (ev.gcal = "failed"), save(), toast("Google Calendar did not take the event. It is saved here", () => fcEventOpen(ev.id));
+      });
+  } else ev.gcal = out.length ? "not-connected" : ""; // the firm's people are told in the app either way
+  fcSheetClose();
+  // A client's conversation gets no line from this tap: what reaches a client is written and sent by a person. The
+  // event is saved, the firm's people invited see it on their Home, and the toast says nothing was posted.
+  const quiet = "client" === T.kind;
+  const line = quiet ? null : fcPost(T, `${names.map((n) => "@" + n).join(" ")}${names.length ? " " : ""}${es ? "Evento de calendario" : "Calendar event"}: ${title}. ${when}${where ? ". " + where : ""}`);
+  line && (line.eventId = ev.id);
+  save(), render(), fcScrollEnd();
+  const told = quiet ? ". Nothing was posted in the client's chat" : names.length ? `. ${names.join(", ")} told in this chat` : "",
+    outSay = out.length ? (google ? `. Invitation sent to ${out.join(", ")}` : `. ${out.join(", ")} is not invited yet: connect Google Calendar to send it`) : "";
+  toast(`Event saved for ${fmt(day)} at ${fcEvClock(ev.start)}${told}${outSay}`, () => fcEventOpen(ev.id));
+}
+function fcEventOpen(id) {
+  if (!fcEvent(id)) return void toast("That event is no longer here");
+  (fcEvOpenId = id), (fcSheetStep = "evopen");
+  fcSheetDraw();
+}
+function fcEventViewHtml(u) {
+  const ev = fcEvent(fcEvOpenId);
+  if (!ev) return `<div class="fa-empty">That event is no longer here.</div>`;
+  const off = "cancelled" === ev.status,
+    A = ev.attendees || [],
+    g = { sent: "On Google Calendar, invitations sent", sending: "Sending to Google Calendar", failed: "Google Calendar did not take it", "not-connected": "Outside invitations wait for Google Calendar to be connected" }[ev.gcal] || "",
+    row = (k, val) => (val ? `<div class="fc-evr"><span class="fc-fl">${k}</span><span class="fc-evv" data-nocase>${val}</span></div>` : "");
+  return `<div class="fc-sh-t" data-nocase>${faEsc(ev.title)}</div>${off ? `<div class="fc-sh-s bad">Cancelled</div>` : ""}<div class="fc-ev">
+${row("Day", faEsc(fmtL(String(ev.start).slice(0, 10))))}${row("Time", `${faEsc(fcEvClock(ev.start))} <span>to</span> ${faEsc(fcEvClock(ev.end))}`)}${row("Where", faEsc(ev.where || ""))}${row("By", faEsc(ev.who || ""))}
+${A.length ? `<div class="fc-evr"><span class="fc-fl">People</span><span class="fc-evv" data-nocase>${A.map((a) => faEsc(a.uid ? msgFirst(a.name) : a.email || a.name)).join(", ")}</span></div>` : ""}
+${g ? `<div class="fc-evg">${g}</div>` : ""}</div>${!off && ev.owner === u.id ? `<button type="button" class="fc-sb fc-sb-x bad" data-fc-evcancel="${faEsc(ev.id)}">Cancel Event</button>` : ""}<button type="button" class="fc-sb fc-sb-x" data-fc-sheetx>Close</button>`;
+}
+function fcEventCancel(id) {
+  const u = msgMe(),
+    ev = fcEvent(id);
+  if (!ev || ev.owner !== u.id || "cancelled" === ev.status) return;
+  ev.status = "cancelled";
+  (ev.cancelledAt = appNowIso()), (ev.cancelledBy = u.name || "");
+  try {
+    audit("calendar", ev.id, "event-cancelled", "confirmed", "cancelled", `${u.name || "Someone"} cancelled ${ev.title}`);
+  } catch (e) {}
+  // Google, where it went there: the same account that made it takes it off and Google tells the people invited
+  try {
+    ev.gcalId && "function" == typeof gcOn && gcOn() && "function" == typeof gcFetch && gcFetch(`/calendar/v3/calendars/primary/events/${encodeURIComponent(ev.gcalId)}?sendUpdates=all`, { method: "DELETE" }).then(() => ((ev.gcal = "cancelled"), save())).catch(() => {});
+  } catch (e) {}
+  fcSheetClose();
+  const T = ev.chat && ev.chat.key ? msgThread(ev.chat.key, u) : null,
+    names = (ev.attendees || []).filter((a) => a.uid).map((a) => msgFirst(a.name)),
+    es = "es" === (u && u.lang);
+  // nothing is posted into a client's conversation by a calendar tap (fcEventSave)
+  const quiet = !!T && "client" === T.kind;
+  T && !quiet && fcT(u) && fcT(u).key === T.key && fcPost(T, `${names.map((n) => "@" + n).join(" ")}${names.length ? " " : ""}${es ? "Cancelado" : "Cancelled"}: ${ev.title}. ${fmtL(String(ev.start).slice(0, 10))}, ${fcEvClock(ev.start)}`);
+  save(), render();
+  toast(`Cancelled ${ev.title}${names.length && !quiet ? ". " + names.join(", ") + " told in this chat" : ""}`, () => fcEventOpen(ev.id));
+}
+// the chip on a line that became an event (the root line renderer calls this; the field app only)
+function fcEventChip(m) {
+  try {
+    const ev = faOn() ? fcEvent(m.eventId) : null;
+    return ev ? `<button type="button" class="msg-mk on${"cancelled" === ev.status ? " off" : ""}" data-fc-evopen="${faEsc(ev.id)}">${fcSvg("cal", 16)}<span>${"cancelled" === ev.status ? "Event Cancelled" : "Open Event"}</span></button>` : "";
+  } catch (e) {
+    return "";
+  }
+}
 function fcSheetHtml(T, u, m) {
   const head = `<div class="fa-grab" aria-hidden="true"></div>`,
     quote = `<div class="fc-sq"><b data-nocase>${faEsc(msgMine(m, u) ? "You" : msgFirst(m.by) || "Someone")}</b><span data-verbatim>${faEsc(String(msgPreview(m, u) || "").slice(0, 140))}</span></div>`;
@@ -486,21 +808,34 @@ function fcSheetHtml(T, u, m) {
       (x) => `<button type="button" class="fc-sb" data-fc-assign="${faEsc(x.id)}"><span class="fc-av" aria-hidden="true" data-nocase>${faEsc(fcIni(x.name))}</span><span class="fc-sbt"><span data-nocase>${faEsc(x.name)}</span><span class="fc-sbs"><span class="fc-dot"> · </span><span>${faEsc(fcRoleName(x))}</span></span></span></button>`,
     ).join("")}</div><button type="button" class="fc-sb fc-sb-x" data-fc-step="">Back</button>`;
   }
-  if ("follow" === fcSheetStep) {
-    const td = parse(today()),
-      d = (n) => iso(addDays(td, n)),
-      opts = [
-        ["Tomorrow", d(1)],
-        ["In 2 Days", d(2)],
-        ["Next Week", d(7)],
-      ];
-    return `${head}<div class="fc-sh-t">Follow Up</div>${quote}<div class="fc-sh-l">${opts.map(([l, v]) => `<button type="button" class="fc-sb" data-fc-follow="${v}"><span class="fc-sbt">${l}</span><span class="fc-sbv" data-nocase>${faEsc(fmt(v))}</span></button>`).join("")}<label class="fc-sb fc-date"><span class="fc-sbt">Pick a Date</span><input type="date" data-fc-followpick min="${faEsc(today())}" aria-label="Pick a date"></label></div><button type="button" class="fc-sb fc-sb-x" data-fc-step="">Back</button>`;
+  const td = parse(today()),
+    d = (n) => iso(addDays(td, n)),
+    days = [
+      ["Tomorrow", d(1)],
+      ["In 2 Days", d(2)],
+      ["Next Week", d(7)],
+    ],
+    dayRows = (attr, pick) =>
+      `${days.map(([l, v]) => `<button type="button" class="fc-sb" ${attr}="${v}"><span class="fc-sbt">${l}</span><span class="fc-sbv" data-nocase>${faEsc(fmt(v))}</span></button>`).join("")}<label class="fc-sb fc-date"><span class="fc-sbt">Pick a Date</span><input type="date" id="fc-${pick}" ${"data-fc-" + pick} min="${faEsc(today())}" aria-label="Pick a date"></label>`;
+  // Follow Up, first: who it is with. The people the job already buys from or is inspected by, or a typed name.
+  if ("fwho" === fcSheetStep) {
+    const W = fcFollowPeople(T);
+    return `${head}<div class="fc-sh-t">Follow Up With</div>${quote}<div class="fc-sh-l">${W.map((x) => `<button type="button" class="fc-sb" data-fc-fwho="${faEsc(x.name)}"><span class="fc-sbt" data-nocase>${faEsc(x.name)}</span><span class="fc-sbv">${x.kind}</span></button>`).join("")}<label class="fc-sb fc-date fc-who"><span class="fc-sbt">Someone Else</span><input type="text" id="fc-fwhoname" data-fc-fwhoname maxlength="60" placeholder="Name" autocomplete="off" aria-label="Name"></label></div><button type="button" class="fc-primary fc-wide" data-fc-fwhonext>Next</button><button type="button" class="fc-sb fc-sb-x" data-fc-step="">Back</button>`;
   }
+  if ("follow" === fcSheetStep)
+    return `${head}<div class="fc-sh-t">Follow Up</div>${fcFollowWho ? `<div class="fc-sh-s"><span>With</span> <span data-nocase>${faEsc(fcFollowWho)}</span></div>` : ""}${quote}<div class="fc-sh-l">${dayRows("data-fc-follow", "followpick")}</div><button type="button" class="fc-sb fc-sb-x" data-fc-step="fwho">Back</button>`;
+  // Remind Me: the person's own reminder about this message, on the day they pick
+  if ("remind" === fcSheetStep) {
+    const R = fcRemindOf(m, u);
+    return `${head}<div class="fc-sh-t">Remind Me</div>${R ? `<div class="fc-sh-s"><span>Set for</span> <span data-nocase>${faEsc(fmt(R.due))}</span></div>` : ""}${quote}<div class="fc-sh-l">${dayRows("data-fc-remind", "remindpick")}${R ? `<button type="button" class="fc-sb" data-fc-remindx><span class="fc-sbt">Remove Reminder</span></button>` : ""}</div><button type="button" class="fc-sb fc-sb-x" data-fc-step="">Back</button>`;
+  }
+  if ("event" === fcSheetStep) return `${head}${fcEventFormHtml(T, u, m)}`;
+  if ("evopen" === fcSheetStep) return `${head}${fcEventViewHtml(u)}`;
   const L = fcActions(T, u, m);
   return `${head}${quote}<div class="fc-sh-l">${L.map((a) =>
     a.kinds
       ? `<div class="fc-sb fc-create"><span class="fc-sbi">${fcSvg(a.ic)}</span><span class="fc-sbt">${a.t}</span><div class="fc-chips">${a.kinds.map((k) => `<button type="button" class="fc-chip" data-fc-createk="${k.k}">${k.t}</button>`).join("")}</div></div>`
-      : `<button type="button" class="fc-sb" data-fc-act="${a.k}"><span class="fc-sbi">${fcSvg(a.ic)}</span><span class="fc-sbt">${a.t}</span>${a.sub ? `<span class="fc-sbv">${a.sub}</span>` : ""}</button>`,
+      : `<button type="button" class="fc-sb" data-fc-act="${a.k}"><span class="fc-sbi">${fcSvg(a.ic)}</span><span class="fc-sbt">${a.t}</span>${a.sub ? `<span class="fc-sbv"${a.subData ? " data-nocase" : ""}>${faEsc(a.sub)}</span>` : ""}</button>`,
   ).join("")}</div>`;
 }
 function fcSheetOpen(mid) {
@@ -514,18 +849,23 @@ function fcSheetOpen(mid) {
 function fcSheetDraw() {
   const u = msgMe(),
     T = fcT(u),
-    m = fcMsg(T, fcSheetMid);
-  if (!T || !m) return fcSheetClose();
+    m = "evopen" === fcSheetStep ? { id: "", by: "", text: "" } : fcMsg(T, fcSheetMid);
+  if (!m || (!T && "evopen" !== fcSheetStep)) return fcSheetClose();
   let el = document.getElementById("fc-sheet");
   el || ((el = document.createElement("div")), (el.id = "fc-sheet"), document.body.appendChild(el));
   el.className = "on";
-  el.innerHTML = `<div class="fa-scrim" data-fc-sheetx></div><div class="fa-sheet fc-sheet" role="dialog" aria-label="Options on a message">${fcSheetHtml(T, u, m)}</div>`;
+  el.innerHTML = `<div class="fa-scrim" data-fc-sheetx></div><div class="fa-sheet fc-sheet" role="dialog" aria-label="${"evopen" === fcSheetStep || "event" === fcSheetStep ? "Calendar event" : "Options on a message"}">${fcSheetHtml(T, u, m)}</div>`;
   document.body.classList.add("fa-over");
+  // a toast still on the screen moves clear of the sheet that just opened
+  try {
+    const t = document.getElementById("toast");
+    t && t.getClientRects().length && "function" == typeof toastPlace && toastPlace(t);
+  } catch (e) {}
 }
 function fcSheetClose() {
   const el = document.getElementById("fc-sheet");
   el && el.remove();
-  (fcSheetMid = ""), (fcSheetStep = "");
+  (fcSheetMid = ""), (fcSheetStep = ""), (fcFollowWho = ""), (fcEvOpenId = "");
   try {
     faMenuOn || faSheetOn || document.body.classList.remove("fa-over");
   } catch (e) {}
@@ -638,13 +978,39 @@ document.addEventListener("click", (e) => {
     // down the chain it is theirs at once; to the same rank or upward it is offered (tkGivesAtOnce, the one rule)
     return void msgMakeTask(T.key, mid, { toUid: to.id, offer: !("function" == typeof tkGivesAtOnce && tkGivesAtOnce(u, to)) });
   }
+  if ((b = t.closest("[data-fc-fwho]"))) return e.preventDefault(), (fcFollowWho = b.dataset.fcFwho), (fcSheetStep = "follow"), void fcSheetDraw();
+  if ((b = t.closest("[data-fc-fwhonext]"))) {
+    e.preventDefault();
+    const n = String((document.getElementById("fc-fwhoname") || {}).value || "").replace(/\s+/g, " ").trim();
+    if (!n) return toast("Pick who it is with, or type a name"), void document.getElementById("fc-fwhoname")?.focus();
+    return (fcFollowWho = n.slice(0, 60)), (fcSheetStep = "follow"), void fcSheetDraw();
+  }
   if ((b = t.closest("[data-fc-follow]"))) {
+    e.preventDefault();
+    const T = fcT(),
+      mid = fcSheetMid,
+      who = fcFollowWho;
+    fcSheetClose();
+    return void (T && msgMakeTask(T.key, mid, { due: b.dataset.fcFollow, follow: !0, followWith: who }));
+  }
+  if ((b = t.closest("[data-fc-remindx]"))) {
     e.preventDefault();
     const T = fcT(),
       mid = fcSheetMid;
     fcSheetClose();
-    return void (T && msgMakeTask(T.key, mid, { due: b.dataset.fcFollow, follow: !0 }));
+    return void (T && fcRemindRemove(T.key, mid));
   }
+  if ((b = t.closest("[data-fc-remind]"))) {
+    e.preventDefault();
+    const T = fcT(),
+      mid = fcSheetMid;
+    fcSheetClose();
+    return void (T && fcRemind(T.key, mid, b.dataset.fcRemind));
+  }
+  if ((b = t.closest("[data-fc-evp]"))) return e.preventDefault(), b.classList.toggle("on"), void b.setAttribute("aria-pressed", String(b.classList.contains("on")));
+  if ((b = t.closest("[data-fc-evsave]"))) return e.preventDefault(), void fcEventSave();
+  if ((b = t.closest("[data-fc-evcancel]"))) return e.preventDefault(), void fcEventCancel(b.dataset.fcEvcancel);
+  if ((b = t.closest("[data-fc-evopen]"))) return e.preventDefault(), void fcEventOpen(b.dataset.fcEvopen);
   // Current Plans opens the project page's Documents (src/fieldproject.js) when it is in the build
   if ((b = t.closest("[data-fc-plans]"))) return e.preventDefault(), fcAtJob(fcT() || {}), void ("function" == typeof fpOpen ? fpOpen(b.dataset.fcPlans, "docs") : faOpenView("plans", "Current Plans"));
   if ((b = t.closest("[data-fc-files]"))) return e.preventDefault(), fcAtJob(fcT() || {}), void faOpenView("files", "Job Files");
@@ -652,12 +1018,17 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("change", (e) => {
   const f = e.target;
-  if (!f || !f.matches || !f.matches("#fc-sheet [data-fc-followpick]") || !f.value) return;
+  if (!f || !f.matches || !f.value) return;
+  const follow = f.matches("#fc-sheet [data-fc-followpick]"),
+    remind = f.matches("#fc-sheet [data-fc-remindpick]");
+  if (!follow && !remind) return;
   const T = fcT(),
     mid = fcSheetMid,
-    v = f.value;
+    v = f.value,
+    who = fcFollowWho;
+  if (v < today()) return void toast("Pick a day from today on");
   fcSheetClose();
-  T && msgMakeTask(T.key, mid, { due: v, follow: !0 });
+  T && (follow ? msgMakeTask(T.key, mid, { due: v, follow: !0, followWith: who }) : fcRemind(T.key, mid, v));
 });
 document.addEventListener("input", (e) => {
   if (!e.target || "fc-text" !== e.target.id) return;
@@ -686,7 +1057,7 @@ document.addEventListener("keydown", (e) => {
       timer = setTimeout(() => {
         timer = 0;
         held = !0;
-        fcHeldAt = Date.now();
+        fcHeldAt = Date.now(); // wall clock: a press timer (the release of a long press is not a tap on the sheet)
         fcSheetOpen(line.dataset.mid);
         try {
           navigator.vibrate && navigator.vibrate(10);
@@ -711,7 +1082,7 @@ document.addEventListener("keydown", (e) => {
     const line = e.target && e.target.closest && e.target.closest("#fc-list .cm[data-mid]");
     if (!line) return;
     e.preventDefault();
-    document.getElementById("fc-sheet") || ((fcHeldAt = Date.now()), fcSheetOpen(line.dataset.mid));
+    document.getElementById("fc-sheet") || ((fcHeldAt = Date.now()), fcSheetOpen(line.dataset.mid)); // wall clock: a press timer
   });
 }
 // the signal comes back (or goes): the lines say so by themselves
@@ -821,6 +1192,21 @@ body.fa-on.fa-chat #fa-page > section{background:var(--fa-ground)}
 .fc-rn{flex:1;min-width:0;font-size:16px;color:var(--fa-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fc-rt{font-size:14px;color:var(--fa-ink2);flex:none}
 .fc-none{font-size:14px;color:var(--fa-ink3);padding:4px 0 14px}
+.fc-wide{width:100%}
+.fc-sh-s{font-size:14px;color:var(--fa-ink2);margin-top:-6px}
+.fc-who input{flex:1;min-width:0;max-width:60%;margin-left:auto}
+.fc-ev{display:flex;flex-direction:column;gap:10px}
+.fc-f{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.fc-fl{font-size:12px;font-weight:600;color:var(--fa-ink2)}
+.fc-f input{min-height:44px;width:100%;box-sizing:border-box;border:1px solid var(--fa-rule);border-radius:10px;background:var(--fa-card);color:var(--fa-ink);font:inherit;font-size:16px;padding:0 10px}
+.fc-f2{display:flex;gap:10px}
+.fc-evp{display:flex;flex-wrap:wrap;gap:8px}
+.fc-chip.on{background:var(--fa-active);border-color:var(--fa-active);color:var(--fa-on-primary)}
+.fc-evr{display:flex;gap:12px;align-items:baseline;border-bottom:1px solid var(--fa-rule);padding:8px 0}
+.fc-evr .fc-fl{width:64px;flex:none}
+.fc-evv{font-size:16px;color:var(--fa-ink);min-width:0;overflow-wrap:anywhere}
+.fc-evg{font-size:13px;color:var(--fa-ink2)}
+.fc-list .msg-mk.off{color:var(--fa-ink3);text-decoration:line-through}
 .fc-primary{min-height:48px;border-radius:12px;border:0;background:var(--fa-primary);color:var(--fa-on-primary);font:inherit;font-size:16px;font-weight:600;cursor:pointer}
 .fc-nudged{font-size:14px;color:var(--fa-ink2);text-align:center}
 .fc-ih{display:flex;flex-direction:column;gap:2px;padding:0 4px}

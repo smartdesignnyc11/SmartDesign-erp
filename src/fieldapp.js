@@ -373,13 +373,19 @@ function faAsstLines(u) {
       .filter((t) => t.ownerUid === u.id && t.due && t.due >= td && t.title)
       .sort((a, b) => String(a.due).localeCompare(String(b.due)))[0];
   } catch (e) {}
+  // a calendar event the person made or is invited to (made from a chat message, src/fieldchat.js) comes up the same way
+  try {
+    const td = today(),
+      ev = (((DB.calendar || {}).external || []).filter((e) => e && "cancelled" !== e.status && String(e.start || "").slice(0, 10) >= td && "function" == typeof fcEvMine && fcEvMine(e, u)).sort((a, b) => String(a.start).localeCompare(String(b.start))))[0];
+    if (ev && (!coming || String(ev.start).slice(0, 10) <= coming.due)) coming = { title: ev.title, due: String(ev.start).slice(0, 10), at: "function" == typeof fcEvClock ? fcEvClock(ev.start) : "" };
+  } catch (e) {}
   const text = last
     ? `${String(last.text)
         .replace(/[*_#`>|]+/g, "")
         .replace(/\s+/g, " ")
         .trim()}`
     : "";
-  return { text: text, mine: !!last && "a" !== last.who, when: last ? faWhen(last.at) : "", coming: coming ? { title: coming.title, due: "function" == typeof tkrDueSay ? tkrDueSay(coming.due) : coming.due } : null };
+  return { text: text, mine: !!last && "a" !== last.who, when: last ? faWhen(last.at) : "", coming: coming ? { title: coming.title, due: ("function" == typeof tkrDueSay ? tkrDueSay(coming.due) : coming.due) + (coming.at ? " " + coming.at : "") } : null };
 }
 function faHomeHtml(u) {
   const a = faAsstLines(u);

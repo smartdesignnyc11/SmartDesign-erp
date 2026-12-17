@@ -80,6 +80,17 @@ async def tap(pg, sel, nth=0):
     await pg.wait_for_timeout(250)
     return True
 
+async def tap_backdrop(pg):
+    # the backdrop just above the sheet, where a thumb finds it (with seven options the sheet covers the middle of the screen)
+    pt = await pg.evaluate("""() => { const s = document.querySelector('#fc-sheet .fc-sheet'); if (!s) return null; const top = s.getBoundingClientRect().top;
+        for (const [x, y] of [[40, top - 24], [350, top - 24], [195, top - 40], [40, 110]]) { if (y < 4) continue; const e = document.elementFromPoint(x, y); if (e && e.matches('[data-fc-sheetx]')) return [x, y]; } return null; }""")
+    if not pt:
+        print('  (no backdrop to tap above the sheet)', flush=True)
+        return False
+    await pg.touchscreen.tap(pt[0], pt[1])
+    await pg.wait_for_timeout(250)
+    return True
+
 async def shot(pg, name):
     if SHOTS:
         os.makedirs(SHOTS, exist_ok=True)
@@ -214,7 +225,7 @@ async def main():
         step('Make a Task' in sh and 'Assign to Someone' in sh and 'Reply' in sh, f'foreman: the button beside a line opens its actions ({sh})')
         step('Flag' in sh and 'Create' not in sh, 'foreman: Flag is there for him; Create is not (he may make no RFQ or change order)')
         await shot(pg, 'actions_foreman')
-        await tap(pg, '#fc-sheet [data-fc-sheetx]')
+        await tap_backdrop(pg)
         step(not await pg.evaluate(SHEET), 'foreman: a tap on the backdrop closes the sheet')
         await long_press(pg, cdp, f'#fc-list .cm[data-mid="{mid}"] .msg-bub')
         sh = await pg.evaluate(SHEET)
@@ -299,10 +310,12 @@ async def main():
             await tap(pg, '#fc-sheet [data-fc-act="assign"]')
         listed = await pg.evaluate("() => [...document.querySelectorAll('#fc-sheet [data-fc-assign]')].map((b) => b.dataset.fcAssign)")
         step(clients and not any(c in listed for c in clients), f'PM: on the client\'s thread no client is offered a task (client people {clients}; Assign {"offered: " + str(listed) if has_assign else "not offered, as nobody else on the thread is staff"})')
-        await tap(pg, '#fc-sheet [data-fc-sheetx]')
+        await tap_backdrop(pg)
         await sign_in(pg, 'u_angel')
 
-        # ---- 5. Follow Up: a dated task for the person who presses it
+        # ---- 5. Follow Up: a dated task for the person who presses it, to follow up with someone outside the chat
+        # (Alan 12-17: "a task to follow up with a vendor, sub, inspector"; who first, then the day. The full walk of
+        # Follow Up, Remind Me and Calendar Event is field_hold_walk.py)
         await open_chat(pg, JOB)
         f_line = 'Inspector comes Friday at 10, keep the east wall open'
         await send(pg, f_line)
@@ -310,9 +323,11 @@ async def main():
         await tap(pg, f'[data-fc-more="{fmid}"]')
         await tap(pg, '#fc-sheet [data-fc-act="follow"]')
         due = await pg.evaluate("() => fmt(iso(addDays(parse(today()), 1)))")
+        with_who = await pg.evaluate("() => (document.querySelector('#fc-sheet [data-fc-fwho]') || {dataset: {}}).dataset.fcFwho || ''")
+        await tap(pg, '#fc-sheet [data-fc-fwho]')
         await tap(pg, '#fc-sheet [data-fc-follow]')
         td = await todo_text(pg)
-        step('Inspector comes Friday' in td and due in td, f'foreman: Follow Up made a task for him due tomorrow ({due}) on his To Do')
+        step(bool(with_who) and f'Follow up with {with_who}' in td and 'Inspector comes Friday' in td and due in td, f'foreman: Follow Up made a task for him due tomorrow ({due}) on his To Do, naming who it is with ({with_who})')
 
         # ---- 6. Who Read It: the sender sees who read and when; a crew member does not on someone else's line
         await open_chat(pg, JOB)
@@ -329,7 +344,7 @@ async def main():
         sh = await pg.evaluate(SHEET)
         step(sh and 'Who Read It' not in sh, f'crew: Who Read It is not offered on someone else\'s message ({sh})')
         step('Create' not in sh and 'Flag' not in sh, 'crew: no Create and no Flag for the crew')
-        await tap(pg, '#fc-sheet [data-fc-sheetx]')
+        await tap_backdrop(pg)
         await sign_in(pg, 'u_angel')
         await open_chat(pg, JOB)
         st = await pg.evaluate("t => { const r = [...document.querySelectorAll('#fc-list .cm.me')].find((x) => x.innerText.includes(t)); return r ? (r.querySelector('.fc-st') || {}).innerText || '' : ''; }", f_line)
@@ -409,7 +424,7 @@ async def main():
         step('Who Read It' in sh, f'PM: Who Read It opens for a PM on someone else\'s message ({sh[:120]})')
         step('RFQ' in sh and 'Change Order' in sh, f'PM: Create offers RFQ and Change Order to the PM ({sh[:160]})')
         await shot(pg, 'actions_pm')
-        await tap(pg, '#fc-sheet [data-fc-sheetx]')
+        await tap_backdrop(pg)
         await sign_in(pg, 'u_alberto')
         await open_chat(pg, JOB)
         cl = await pg.evaluate(LIST)
