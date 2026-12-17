@@ -297,6 +297,11 @@ Think past (mine, 12-16):
   - What he is not thinking about: the automatic clock and the step count do not work from a web link, so those wait for the installed app; the Apple account as a company is the longest wait and only he can start it; the hosted assistant and translation are down until a new Anthropic key is set.
   - What could go wrong: an iPhone that has not added the link to its Home Screen gets no notifications, so a plan change could be missed. The first-day walkthrough's last step checks this and the foreman sees who has notifications off.
   - Stage 0 starts with the walk the plan promised: each reused piece (messages, a message into a task, the clock, Spanish, the daily log, notifications, saving with no signal) done as the person at phone width. A piece that passes is reused; one that fails is rebuilt, and Alan is told which before stage 1.
+- **What the client report holds (Alan 12-17): "The person creating the client report decides what they want to show them. Hours and cost is not an option for a client report."**
+  - The maker chooses each section with the switches and can remove any line or photo at Edit before sending.
+  - Hours and cost are not switches that are off; they are not offered on a client report. The Hours switch is removed from 18 (it was drawn there, off). They stay on the internal kinds.
+  - This closes the question of what the client report holds. My earlier proposal (completed work, photos, coming next, decisions needed) stays as the four sections offered, all the maker's choice.
+  - My reading: the same rule applies to labor cost, internal notes and names of people's hours anywhere on the PDF, so a client report has no place they can appear, including inside a task line.
 - **Four answers (Alan 12-17).**
   - **"The project should open on the today page."** Settled.
   - **"Not sure what should be there on day one and yes different people should see a different menu."**
