@@ -7,10 +7,17 @@ Two agents, never the same files. Starts from master at the 12-17 "Running Late 
 
 | Lane | Worktree | Scope | Design gate (what it extends) | Status |
 |---|---|---|---|---|
-| **Stage 0 walk** | main checkout, adds two files only | Walks each piece the field app reuses (messages, a message into a task, the clock, Spanish, the daily log, notifications, saving with no signal) as the person at 390 px. Verdict per piece: reuse, repair or rebuild. Hands back `tests/field_stage0_walk.py` and `docs/FIELD_APP_STAGE0.md` | Nothing built | Running since 12-17. Not reported |
+| **Stage 0 walk** | main checkout, adds two files only | Walks each piece the field app reuses (messages, a message into a task, the clock, Spanish, the daily log, notifications, saving with no signal) as the person at 390 px. Verdict per piece: reuse, repair or rebuild. Hands back `tests/field_stage0_walk.py` and `docs/FIELD_APP_STAGE0.md` | Nothing built | **Reported 12-17 night:** 46 of 63 steps pass. Report and walk committed to master. Verdicts in `docs/FIELD_APP_STAGE0.md` |
 | **FA1, the frame** | its own worktree, branch `lane-fa1` | The field app's frame behind a switch, so the main platform is unchanged when it is off: Home (assistant pinned first, then the person's chats), the five-item bottom bar, the menu by role, the three looks as named colors. New files `src/fieldapp.js` and `tests/field_app_walk.py`; one entry in `build.py`; its Spanish words appended to `src/field_es_words.js`; one row in `docs/ARCHITECTURE.md` | The message thread list (`msgThreadsFor`, `msgUnread`), the job list, the existing chat, clock and task pages. **One new menu, with the reason:** Alan's 12-16 and 12-17 decisions give the field app a fixed bar and a menu per role (`FA_BAR`, `FA_MENU`), used only while the switch is on; `MENU[role]` stays the main platform's one menu. No new store | Started 12-17. Not reported |
 
-Next, not started: **FAC, the clock** (Alan asked 12-17 where location and clock in and out sit). It starts when the stage 0 walk gives the clock's verdict, and runs beside FA2, the chat; the two share no files (`src/fieldclock.js` and the clock screens against the chat).
+**Started 12-17 night on stage 0's verdict (the clock is a large repair), each in its own worktree:**
+
+| Lane | Scope | Design gate (what it extends) | Files |
+|---|---|---|---|
+| **FAC-A, approved hours only** | Only approved hours post to job cost; not-approved hours and cost are shown beside the posted figure wherever labor shows, never inside a total | `jobFin`'s labor line and its readers; one predicate for "posted". No new store | `src/app.js` around `jobFin` (31427) and its wrappers, `src/p0money.js`, the report files that read labor; a new `tests/time_posting_test.py` |
+| **FAC-B, the clock's rules** | Alan's 12-17 rules: out past the lot line plus 75 feet for 3 minutes and never on a missing reading; one Clock Out that asks Lunch, Break or Done for the Day; no automatic lunch; the hour never stops the clock; 20 minutes past closing; late arrival; a break past 15 minutes; a hand clock-in goes to the job he is at; a site location on every job; the PM's approval after the foreman's | The one timesheet store (`DB.time`), `siteHours`, `p.project.geo`, the Approvals queue. Breaks ride on the time entry. No new store | `src/fieldclock.js`, `src/app.js` in the time section (15400 to 16700), the three clock suites |
+
+The contract between them: the last state of a time entry stays `approved`. FAC-B adds the foreman's step as a state before it; FAC-A posts on `approved` only. FA1 touches neither file. Both clock lanes append Spanish words to `src/field_es_words.js`; the main session joins those on merge.
 
 Merge plan: FA1 is reviewed against the mock-ups (`docs/field_app_mockups/`: Main, Menu, MenuCrew, Projects, ColorM_Main) and the stage 0 verdicts before it is merged. Nothing ships to the live site from either until Alan has opened the link.
 
