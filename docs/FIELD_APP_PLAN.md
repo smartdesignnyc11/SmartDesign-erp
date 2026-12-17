@@ -81,7 +81,7 @@ The first-day walkthrough is five screens at first sign-in, in the person's lang
 
 ## The project page and the menu (Alan, 12-17)
 
-A project opens on Today: plan changes made today, what needs the person, the day (daily update, work done, on site, labor by rule) and what is coming up. The Schedule tab has a list by day and a four-week timeline of phases, both reading the main platform's schedule.
+A project opens on Today: plan changes made today, what needs the person, the day (daily update, work done, on site, labor by rule) and what is coming up. The Schedule tab has a list by day and a four-week timeline of phases, both reading the main platform's schedule. The field cannot change the schedule (Alan 12-17); the PM changes it in the main platform. Tapping a bar opens the phase: progress, people, hours, tasks and photos. The Schedule tab shows to lead plumbers, lead electricians, foremen, assistant foremen, PMs and Alan; crew do not see it (Alan 12-17). Lead plumber, lead electrician and assistant foreman are roles to add.
 
 The menu differs by person, set by their rule, starting from a set per role (crew, foreman, PM). A row appears only when the screen behind it is built: Language, Settings, Help and Sign Out with the first release; My Hours and My Steps with the clock; Material Requests, Punch List, Reports and Recordings with stage 3; the rest as each is built.
 

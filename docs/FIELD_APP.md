@@ -275,6 +275,14 @@ Think past (mine, 12-16):
   - **Yes: only foremen, PMs and above can tag Everyone.**
   - **"When someone presses @ and then a letter after it should start populating people who's name start with those letters."** Mock-up 12a: typing @A narrows the list to Angel and Alberto; each further letter narrows it again. First names only (his answer, below).
 - **Page 12, tagging with @ (shown to Alan 12-17).** Unchanged apart from roles: Alberto reads foreman, and Tyler reads plumber to match the hours screen. Typing @ opens the people in this chat, with Everyone first; several can be picked; each tagged name is a chip in the message. Proposed, waiting on him: a tagged person gets a notification even with the chat muted, and the message shows under Needs You in their To Do until they read it; tagging Everyone is limited to foremen, PMs and above so it is not overused.
+- **The schedule settled (Alan 12-17): "The field cannot change the schedule. Yes to tapping bar. Lead plumber, lead electrician, Foreman and assistant foreman can see the schedule."**
+  - **The field cannot change the schedule.** It is read-only in the app. The PM changes it in the main platform.
+  - **Tapping a bar opens the phase.** Drawn as 6h (Framing, second floor): how far along and the dates, the people and hours so far (hours only, no money), the tasks with done, in progress and on hold, and the photos.
+  - **Who sees the schedule: lead plumber, lead electrician, foreman and assistant foreman** (and PMs and Alan). This is the whole Schedule tab, list and timeline. Crew do not see it; this replaces my proposal that crew see the list.
+    - Three roles are new to the permission list: lead plumber, lead electrician, assistant foreman.
+    - My reading, for him to overrule: because crew do not see the schedule, a crew member's Today tab shows who is on site and their own tasks, not the job's Coming Up list.
+  - Kept from my proposal and not answered either way: on a phase, the people who see the schedule can tap Running Late or Report Done with a reason. It changes nothing by itself; it goes to the PM, who changes the schedule. Drawn on 6h so he can strike it.
+- **The day report (9c) brought in line with page 9 (12-17).** It still showed the follow-ups he replaced. It now reads as the answers to the foreman's questions: Done Today (Verify, Not to Plan), Inspection and Subs (ready for tomorrow's inspection; Tino asked for Monday, Book Tino), Materials (screws, floor tile, the fixtures not received), Hours. He said the report "needs work" without saying what; this fixes what was wrong on its face and is not a claim that it is done.
 - **Four answers (Alan 12-17).**
   - **"The project should open on the today page."** Settled.
   - **"Not sure what should be there on day one and yes different people should see a different menu."**
