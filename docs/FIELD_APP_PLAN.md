@@ -125,7 +125,7 @@ Messages, voice notes, photos, published documents and log answers all go to the
 
 | Stage | What the crew gets | Earliest | Likely |
 |---|---|---|---|
-| Before 0 | Alan approves the mock-ups | | |
+| Before 0 | Alan approves the mock-ups. **Done 12-17:** "We should start building the app." Three items stay open and do not block stage 0 or 1: what the client report holds, Running Late and Report Done on a phase, the first-day walkthrough | | Dec 17 |
 | 0 | The proof on two real phones: the existing app inside the installed shell, signing in, notified, clocked in from a pocket. Each reused piece walked as the person | Dec 21 | Dec 23 |
 | 1 | **Chats.** The simple front; project, company and trade chats; read receipts; task, follow-up, assign, calendar event and the suggested action from a message; voice notes with text; translation both ways; notifications; sign-in by text code | Dec 30 | Jan 4 to 6 |
 | 2 | **The clock.** Automatic in and out, breaks, supply runs, steps, foreman then PM approval into payroll; hours and cost shown approved and not approved, only approved posted | Jan 11 | Jan 15 |
@@ -133,6 +133,29 @@ Messages, voice notes, photos, published documents and log answers all go to the
 | Store | Submitted at stage 2; two to four weeks of review | | Mid-February |
 
 **How stage 1 reaches the phones before Apple approves the account:** Android phones install the app directly. iPhones open it from a link and add it to the Home Screen, which is how the main platform already works on a phone. When Apple approves the account, iPhones move to the installed app with the same screens and the same chats. Nobody starts over.
+
+### Before the App Store: what works from a link (Alan asked 12-17)
+
+Yes, the app is used from a link before it is on the App Store. There are two links, and they arrive in this order.
+
+**1. The web link (stage 1).** The person opens it, signs in, and adds it to the Home Screen. It then opens like an app.
+
+| Works from the web link | Needs the installed app |
+|---|---|
+| Chats, photos, voice notes, translation | Clock in and out by location with the phone in a pocket |
+| Read receipts, tasks, follow-ups, calendar events | The step count |
+| Documents and plans, plan-change notices | Recording a long walkthrough with the screen off |
+| To Do, the end-of-day assistant, reports and PDFs | Notifications on an iPhone that has not added it to the Home Screen |
+| The clock by a tap, with the location read at that moment | |
+| Notifications on Android; on iPhone once it is on the Home Screen (iOS 16.4 or later) | |
+
+Saving with no signal works from the link through the platform's existing offline store; stage 0 tests it in a cellar before anyone relies on it.
+
+**2. The test link for the installed app (stage 2).** The real installed app does not wait for the public listing. iPhones install it through Apple's TestFlight from a link (up to 100 people on the firm's own team with no review; more with a short beta review; a build lasts 90 days and is replaced by the next). Android phones install it from a link directly or through Google's internal testing. The public listing follows after Apple's review and changes nothing for the people already using it.
+
+What this rests on: the Apple developer account. Enrolling as a company needs a D-U-N-S number and Apple's check of the firm, which can take a week or more. It is the longest wait in the plan and only Alan can start it. Without it, iPhones stay on the web link, which means no automatic clock on iPhones until it clears.
+
+Same account on both links: a person who starts on the web link signs in to the installed app with the same phone number and finds the same chats. Nobody starts over.
 
 603 Bergen and 140 Prospect Place start at stage 1 and get each later stage as it lands.
 

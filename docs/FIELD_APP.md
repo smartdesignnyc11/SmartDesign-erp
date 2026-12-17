@@ -291,6 +291,12 @@ Think past (mine, 12-16):
     - Why it matters for the books: hours logged against that task land on the phase's line in job cost without anyone choosing a code.
     - My readings, for him to overrule: crew do not see the schedule, so a task a crew member makes gets its phase from the assistant's suggestion and the foreman can change it; a phase cannot be reported done while a task on it is open without saying so; a task due after its phase ends is shown to the PM.
     - Design gate: this extends the task and the schedule that exist in the main platform (the job's task list is the schedule's list there). No new store. Not checked yet: how the platform's work-task record carries the link to a phase; that is confirmed in the build before the field is wired.
+- **Go to build (Alan 12-17): "We should start building the app. Will we be able to use it from a link until it's on the App Store?"**
+  - Read as approval of the mock-ups as they stand. Three items stay open and are not in stage 0 or 1: what the client report holds; Running Late and Report Done on a phase; the first-day walkthrough.
+  - The answer is yes, and it is written into the plan ("Before the App Store: what works from a link"): a web link first, then a test link for the installed app, then the public listing.
+  - What he is not thinking about: the automatic clock and the step count do not work from a web link, so those wait for the installed app; the Apple account as a company is the longest wait and only he can start it; the hosted assistant and translation are down until a new Anthropic key is set.
+  - What could go wrong: an iPhone that has not added the link to its Home Screen gets no notifications, so a plan change could be missed. The first-day walkthrough's last step checks this and the foreman sees who has notifications off.
+  - Stage 0 starts with the walk the plan promised: each reused piece (messages, a message into a task, the clock, Spanish, the daily log, notifications, saving with no signal) done as the person at phone width. A piece that passes is reused; one that fails is rebuilt, and Alan is told which before stage 1.
 - **Four answers (Alan 12-17).**
   - **"The project should open on the today page."** Settled.
   - **"Not sure what should be there on day one and yes different people should see a different menu."**
