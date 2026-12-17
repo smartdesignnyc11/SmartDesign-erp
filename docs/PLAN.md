@@ -1,5 +1,7 @@
 # The plan: everything we said we'd do
 
+**Running 12-17 evening (Alan: "max out everything we can in the next 2 hours"):** six build lanes (field reports as PDF; end-of-day questions and the day report; the chat's Create, Save to Job Notes and Mute; plan changes and who saw them; two lanes on the older red suites) and three expert walks of the field app (foreman, crew, PM). Board: LANES 12-17 evening. Nothing goes to the live site.
+
 **Waiting on Alan from 12-17 (DECISIONS, top table):** his changes to the task page; crew hours on no job; who may invite an outside email; the cut-off line; the 5-point revenue hold. **Queued from the same day:** a screen for a reasoned amendment of a sent invoice; a reminder at an hour of the day; a Google time change coming back to the app; `messages2_test` (6 of 73 red on master too); proving a real Google Calendar send on the hosted copy.
 
 **Asked 12-17 (Alan), field app chat, built and merged 12-17 (field test site only; the task page waits on his changes):** hold a message for **Calendar Event** (pre-filled from the message, on the app's one calendar and each firm invitee's app, on Google with invites where the creator's Google is connected); **Make a Task** opens the task page at once; **Follow Up** is a task to follow up with a vendor, sub or inspector; **Remind Me** is a private reminder about the message. The task page's own changes wait on Alan (screenshot sent 12-17). Detail: DECISIONS 12-17.

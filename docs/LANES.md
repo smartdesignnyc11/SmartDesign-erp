@@ -2,6 +2,19 @@
 
 The chief of staff keeps this board current. A lane is one build agent in its own git worktree (`.claude/worktrees/<name>`, branch `lane-<name>`). Lanes never push or merge. The main session merges them one at a time and runs the full net after each.
 
+## 2026-12-17 evening: the two-hour window (Alan: "max out everything we can in the next 2 hours")
+Nine agents on the top model, for this window only. Build lanes each in their own worktree from `claude/max-window-1217`; they never push or merge. Every browser run goes through `tests/slot.sh` (four cores, four slots). The main session merges one at a time.
+
+| Lane | Owns | Scope | Status |
+|---|---|---|---|
+| **FA-Reports** | new `src/fieldreports.js`, `tests/field_reports_walk.py` | Daily, weekly, monthly and client reports as PDF from the field app. PMs, foremen and Alan make them; a foreman never a client report; nothing sends itself; a client report never offers hours or cost. Extends the platform's own report and PDF code. | Running |
+| **FA-Day** | new `src/fieldday.js`, `src/fieldapp.js`, `tests/field_day_walk.py` | The end-of-day questions without the AI key: the crew's three set questions and the materials ask; the foreman's PM-style questions from the schedule, tasks and notes (five at most); the draft day report the person sends. | Running |
+| **FA-Chat** | `src/fieldchat.js`, `tests/field_chat2_walk.py` | The chat as drawn on pages 2, 3 and 5b: Create (RFI, Report, Punch List, through a PM first), Save to Job Notes, Mute (a tag still notifies), the retry of a photo taken with no signal. | Running |
+| **FA-Plans** | `src/fieldproject.js`, `tests/field_plans_walk.py` | Plan changes as Alan set them: everyone told, the foreman confirms, the PM verifies within the hour, then Alan; who saw it and when; the tap to the changed page; lead plumber, lead electrician and assistant foreman marked so they see the schedule. | Running |
+| **RED-1** | `tests/ops_test.py`, `subs_test.py`, `plans_test.py`, `pilot_fixes_test.py`, and the app code they prove | Repair by the rule: the app where it is wrong, a stale check re-based with its reason, nothing loosened. | Running |
+| **RED-2** | `tests/findable2_test.py`, `truthpct_test.py`, `messages2_test.py`, `field_stage0_walk.py`, and the app code they prove | The same rule. | Running |
+| **Walks** | findings only, no repo files | The foreman, a crew member (Spanish) and the PM each work a day in the field app at 390 px on a frozen copy of the build. | Running |
+
 ## 2026-12-17: the field app (Alan: "Let's start building what we can")
 Two agents, never the same files. Starts from master at the 12-17 "Running Late and Report Done stay" commit.
 
