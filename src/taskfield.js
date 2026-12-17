@@ -527,16 +527,23 @@ function tkrMount(root, where) {
 // THE list of what is put on a person (a meeting's action item, a task Angel gave him): open, theirs, not a schedule line
 // and not an approval. One question, one number: the crew's Put on You card, the field app's To Do badge and screen and
 // its Projects rows ("N tasks for you") all read this (lane FA1, 12-17).
-// Lane FA2 (12-17, stage 0 "a message into a task"): a task handed to a person is in their list the moment it is offered,
-// not only once they accept it (it stays the sender's too until then: Accept and Decline are on its sheet).
+// An offer is not here: it is not theirs until they accept it (tkOfferedToMe is the one list of offers).
 function tkMineOpen(uid) {
   const id = uid || tkrMe().id;
   if (!id) return [];
   try {
-    return tkAll({ open: !0, uid: id }).filter((t) => (t.ownerUid === id || t.offeredToUid === id) && "sched" !== t.kind && !t.approval);
+    return tkAll({ open: !0, uid: id }).filter((t) => t.ownerUid === id && "sched" !== t.kind && !t.approval);
   } catch (e) {
     return [];
   }
+}
+// who may put a task on whom at once (Alan via the FA2 review, 12-17): a task goes to the other person at once only down
+// the chain; to the same rank or upward it is the platform's hand-off offer (Accept or Decline). One rule, one place:
+// msgMakeTask takes the decision as an option (o.offer), the screens ask this.
+const TK_RANK = { owner: 4, pm: 3, foreman: 2, coord: 2, designer: 2, billing: 2, controller: 2, crew: 1, driver: 1 };
+const tkRankOf = (u) => (u && TK_RANK[u.role]) || 0;
+function tkGivesAtOnce(from, to) {
+  return !!(from && to && from.id !== to.id && tkRankOf(to) > 0 && tkRankOf(from) > tkRankOf(to));
 }
 // what a person gave someone else, until it is done: a task they made for another person (msgMakeTask's assignedByUid on
 // the record) or handed off and the other accepted (rec.handoff). The same one list (tkAll), read for the giver; it does

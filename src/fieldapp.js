@@ -142,9 +142,12 @@ const faClockView = () => (faMay("time") && ["crew", "driver", "foreman"].includ
 // marks); else the frame's own To Do, the list put on the person (tkMineOpen, src/taskfield.js), whose count is the badge
 const faTodoPage = () => faMay("tkall");
 const faMine = (u) => ("function" == typeof tkMineOpen ? tkMineOpen((u || faMe() || {}).id) : []);
+// what waits on the person's yes or no (the one list of offers, tkOfferedToMe): not theirs until they accept, so not in
+// faMine, but it needs them, so the To Do badge is their own open tasks plus these (lane FA2, review 12-17)
+const faOffers = (u) => ("function" == typeof tkOfferedToMe ? tkOfferedToMe((u || faMe() || {}).id).filter((t) => !t.approval) : []);
 function faTodoN() {
   try {
-    return faTodoPage() ? ("function" == typeof tkTasksBadgeN ? tkTasksBadgeN() : 0) : faMine().length;
+    return faTodoPage() ? ("function" == typeof tkTasksBadgeN ? tkTasksBadgeN() : 0) : faMine().length + faOffers().length;
   } catch (e) {
     return 0;
   }
@@ -435,13 +438,23 @@ function faSettingsHtml(u) {
 function faTodoHtml(u) {
   const byDue = (a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")),
     L = faMine(u).slice().sort(byDue),
+    O = faOffers(u).slice().sort(byDue),
+    offers = O.length
+      ? `<div class="fa-sec fa-todo-h" data-fa-offers><span>Offered to You</span> <span class="fa-cnt" data-fa-offers-n>${O.length}</span></div><div class="fa-todo">${O.map((t) => {
+          const H = t.handoff || {},
+            k = faEsc(t.key),
+            meta = [`Offered by ${tkFirst(H.by || H.from || "someone")}`, t.project, "function" == typeof tkrDueSay ? tkrDueSay(t.due) : ""].filter(Boolean).map(faEsc).join('<span class="tk2-dot"> · </span>');
+          return `<div class="tkr-row fa-offer" data-tkopen="${k}" role="button" tabindex="0"><div class="tkr-mid"><b>${faEsc(t.title || "")}</b><span class="tkr-m">${meta}</span></div><div class="fa-offer-acts"><button type="button" class="btn" data-tkoffacc="${k}">Accept</button><button type="button" class="btn" data-tkoffdec="${k}">Decline</button></div></div>`;
+        }).join("")}</div>`
+      : "",
     // what the person gave someone else stays in their sight until it is done (lane FA2: tkAssignedBy, src/taskfield.js)
     G = ("function" == typeof tkAssignedBy ? tkAssignedBy(u.id) : []).slice().sort(byDue),
     given = G.length
       ? `<div class="fa-sec fa-todo-h" data-fa-given><span>Assigned by You</span> <span class="fa-cnt">${G.length}</span></div><div class="fa-todo">${G.map((t) => tkRowOpenHtml(t, { meta: `Assigned by you to ${tkFirst(t.owner || t.assignee || "")}`, noDone: !0 })).join("")}</div>`
       : "";
-  if (!L.length) return `<div class="fa-empty" data-fa-empty>Nothing needs you right now.</div>${given}`;
-  return `<div class="fa-sec fa-todo-h"><span>Put on You</span> <span class="fa-cnt" data-fa-count>${L.length}</span></div><div class="fa-todo">${L.map((t) => tkRowOpenHtml(t, t.offeredToUid === u.id && t.ownerUid !== u.id ? { meta: `Offered by ${tkFirst(t.handoff && (t.handoff.by || t.handoff.from) || "someone")}` } : undefined)).join("")}</div>${given}`;
+  if (!L.length && !O.length) return `<div class="fa-empty" data-fa-empty>Nothing needs you right now.</div>${given}`;
+  // own tasks carry Done; an offer carries Accept and Decline, never Done (it is not theirs until they accept)
+  return `${offers}${L.length ? `<div class="fa-sec fa-todo-h"><span>Put on You</span> <span class="fa-cnt" data-fa-count>${L.length}</span></div><div class="fa-todo">${L.map((t) => tkRowOpenHtml(t)).join("")}</div>` : ""}${given}`;
 }
 const faEsOpen = (u) => "function" == typeof esSetLang && ["foreman", "crew", "driver"].includes(u.role) && ("es" === u.lang || ("function" == typeof esReviewed && esReviewed()));
 function faLanguageHtml(u) {
@@ -722,6 +735,8 @@ body.fa-host #fa-top .fa-title{font-size:18px}
 .fa-opt{min-height:64px}
 .fa-todo{background:var(--fa-card);padding:0 16px}
 .fa-todo-h{display:flex;align-items:center;gap:6px}
+.fa-offer-acts{display:flex;gap:8px;flex:none}
+.fa-offer-acts .btn{min-height:44px;padding:0 14px}
 .fa-cnt{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--fa-tint);color:var(--fa-ink);font-size:12px;display:inline-flex;align-items:center;justify-content:center}
 .fa-tick{color:var(--fa-active);display:flex;flex:none}
 .fa-sw{width:40px;height:40px;border-radius:50%;border:1px solid var(--fa-rule);display:flex;align-items:center;justify-content:center;gap:3px;flex:none;overflow:hidden}

@@ -14,8 +14,9 @@
    platform's markers; p2nav's read rows for Who Read It), so Home's counts are the platform's own numbers.
 
    Hold a message (or tap the small button beside it): one sheet of what exists and works for that person: Make a
-   Task, Follow Up (a dated task for the person doing it), Assign to Someone (msgMakeTask with the person chosen: it is
-   theirs at once, on their To Do; the record keeps who assigned it), Create (RFQ, Change Order where the person may
+   Task, Follow Up (a dated task for the person doing it), Assign to Someone (the firm's people in the chat, never a client;
+   msgMakeTask with the person chosen: down the chain it is theirs at once and the record keeps who assigned it; to the
+   same rank or upward it is the platform's hand-off offer, by tkGivesAtOnce), Create (RFQ, Change Order where the person may
    make them), Flag, Reply, See Original (only where a translation is on the line), Who Read It (the sender, PMs,
    designers, the coordinator and the owner; from the read rows the platform keeps), with one nudge per message.
 
@@ -105,6 +106,8 @@ function fcPeople(T) {
   }
   return ids.map(msgUser).filter(Boolean);
 }
+// who a task can be given to from a chat: the firm's own people in it, never a client or anyone outside the staff
+const fcStaff = (T, u) => fcPeople(T).filter((x) => x.id !== (u && u.id) && !msgIsClient(x) && "function" == typeof tkRankOf && tkRankOf(x) > 0);
 const fcMayEveryone = (u) => FC_EVERYONE_ROLES.includes(fcRoleOf(u));
 // a line that tags Everyone names every person in the chat, for the people who may tag everyone
 {
@@ -307,8 +310,9 @@ function fcDrawPage(pg, u) {
   }
   const all = T.all(),
     vis = all.filter((m) => msgVisible(m, T, u));
-  // a line of mine that appeared while the phone has no signal is waiting
-  if (fcSeenIds && !1 === navigator.onLine) {
+  // a line of mine that appeared while the phone has no signal, or while the sync still holds edits, is waiting: it
+  // never reads Sent before it has gone
+  if (fcSeenIds && fcHeld()) {
     const add = vis.filter((m) => msgMine(m, u) && !fcSeenIds.has(m.id)).map((m) => m.id);
     add.length && fcWaitSet(fcWaitGet().concat(add.filter((x) => !fcWaitGet().includes(x))));
   }
@@ -444,7 +448,7 @@ function fcActions(T, u, m) {
     else {
       L.push({ k: "task", t: "Make a Task", ic: "task", run: () => (fcSheetClose(), msgMakeTask(key, mid)) });
       L.push({ k: "follow", t: "Follow Up", ic: "follow", sub: "Remind me later", run: () => ((fcSheetStep = "follow"), fcSheetDraw()) });
-      fcPeople(T).some((x) => x.id !== u.id) && L.push({ k: "assign", t: "Assign to Someone", ic: "assign", run: () => ((fcSheetStep = "assign"), fcSheetDraw()) });
+      fcStaff(T, u).length && L.push({ k: "assign", t: "Assign to Someone", ic: "assign", run: () => ((fcSheetStep = "assign"), fcSheetDraw()) });
     }
     const C = fcCreateKinds(T, u);
     C.length && L.push({ k: "create", t: "Create", ic: "create", kinds: C });
@@ -477,7 +481,7 @@ function fcSheetHtml(T, u, m) {
   const head = `<div class="fa-grab" aria-hidden="true"></div>`,
     quote = `<div class="fc-sq"><b data-nocase>${faEsc(msgMine(m, u) ? "You" : msgFirst(m.by) || "Someone")}</b><span data-verbatim>${faEsc(String(msgPreview(m, u) || "").slice(0, 140))}</span></div>`;
   if ("assign" === fcSheetStep) {
-    const P = fcPeople(T).filter((x) => x.id !== u.id);
+    const P = fcStaff(T, u);
     return `${head}<div class="fc-sh-t">Assign to Someone</div>${quote}<div class="fc-sh-l">${P.map(
       (x) => `<button type="button" class="fc-sb" data-fc-assign="${faEsc(x.id)}"><span class="fc-av" aria-hidden="true" data-nocase>${faEsc(fcIni(x.name))}</span><span class="fc-sbt"><span data-nocase>${faEsc(x.name)}</span><span class="fc-sbs"><span class="fc-dot"> · </span><span>${faEsc(fcRoleName(x))}</span></span></span></button>`,
     ).join("")}</div><button type="button" class="fc-sb fc-sb-x" data-fc-step="">Back</button>`;
@@ -628,7 +632,11 @@ document.addEventListener("click", (e) => {
     const T = fcT(),
       mid = fcSheetMid;
     fcSheetClose();
-    return void (T && msgMakeTask(T.key, mid, { toUid: b.dataset.fcAssign }));
+    const u = msgMe(),
+      to = fcStaff(T, u).find((x) => x.id === b.dataset.fcAssign);
+    if (!T || !to) return void toast("That person cannot take a task from this chat");
+    // down the chain it is theirs at once; to the same rank or upward it is offered (tkGivesAtOnce, the one rule)
+    return void msgMakeTask(T.key, mid, { toUid: to.id, offer: !("function" == typeof tkGivesAtOnce && tkGivesAtOnce(u, to)) });
   }
   if ((b = t.closest("[data-fc-follow]"))) {
     e.preventDefault();

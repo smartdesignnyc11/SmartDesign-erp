@@ -26,6 +26,40 @@ OFF_JS = """() => { const vis = (e) => !!e && e.getClientRects().length > 0;
   controls: [...document.querySelectorAll('#v-chat .chat-compose button, #v-chat .chat-compose textarea, #v-chat .chat-compose label')].filter(vis).map(e => e.id || e.getAttribute('aria-label')),
   lines: document.querySelectorAll('#chat-list .cm[data-mid]').length, fa: !!document.querySelector('#fa-top, #fa-page, #fa-bar, #fc-sheet, #fc-list') } }"""
 LOOKS = {'mono': '#f4f4f2', 'paper': '#f4f1ea', 'blue': '#f4f5f7'}
+# the platform's task cards with the switch off, on master (98ade87): one task offered to the crew, one given to him,
+# one offered to the foreman. The crew's Clock and the foreman's Today must draw the same (an offer once, with Accept
+# and no Done; Put on You counts only what is theirs).
+# captured from master by: SD_DIST=<master build> python3 field_chat_walk.py --capture-off
+OFF_TASKS_MASTER = {'crew': {'mine': ['Sweep the stair hall +Done'], 'mineHead': 'Put on You 1 open', 'offers': ['Bring the ladder to the third floor +Accept'], 'offersHead': 'Offered to You 1', 'ladder': 1, 'drain': 0},
+                    'foreman': {'mine': ['Morning huddle — 121 State Street +Done', 'Bring the ladder to the third floor +Done', 'Morning huddle — 206 Lenox +Done'], 'mineHead': 'PUT ON YOU 3 open', 'offers': ['Check the cellar drain +Accept'], 'offersHead': 'Offered to You 1', 'ladder': 1, 'drain': 1}}
+TASKS_SETUP = """() => {
+  const mk = (who, f) => { signIn(who); return crCreateTask(Object.assign({ for: 'p:p121', due: today() }, f)); };
+  mk('u_angel', { title: 'Bring the ladder to the third floor', assignee: 'Alberto' });
+  mk('u_angel', { title: 'Sweep the stair hall', assignee: 'Alberto', handoff: false });
+  mk('u_alan', { title: 'Check the cellar drain', assignee: 'Angel' });
+  save(); return true; }"""
+TASKS_JS = """() => { const v = document.querySelector('.view.on'); if (!v) return null;
+  const rows = (sel) => [...v.querySelectorAll(sel)].map((r) => (r.querySelector('b') || r).innerText.trim() + (r.querySelector('[data-tkrowdone], [data-tdydone]') ? ' +Done' : '') + (r.querySelector('[data-tkoffacc]') ? ' +Accept' : ''));
+  const head = (sel) => { const c = v.querySelector(sel); return c ? ((c.querySelector('.hd') || {}).innerText || '').replace(/\\s+/g, ' ').trim() : ''; };
+  return { mine: rows('.tkr-mine [data-tkopen], .f-mine [data-tkopen]'), mineHead: head('.tkr-mine, .f-mine'),
+    offers: rows('.tkr-offers [data-tkopen]'), offersHead: head('.tkr-offers'),
+    ladder: (v.innerText.match(/Bring the ladder/g) || []).length, drain: (v.innerText.match(/Check the cellar drain/g) || []).length }; }"""
+
+async def off_tasks(p):
+    # a fresh app, the switch off: the crew's Clock and the foreman's Today as the platform draws them
+    b, pg, errs = await open_app(p, phone=True)
+    await pg.evaluate("() => { try { localStorage.removeItem('sd.fieldapp'); } catch (e) {} }")
+    await pg.evaluate(TASKS_SETUP)
+    await sign_in(pg, 'u_alberto')
+    await pg.evaluate("() => { view = 'time'; render(); }")
+    await pg.wait_for_timeout(300)
+    crew = await pg.evaluate(TASKS_JS)
+    await sign_in(pg, 'u_angel')
+    await pg.evaluate("() => { view = 'ftoday'; render(); }")
+    await pg.wait_for_timeout(300)
+    fore = await pg.evaluate(TASKS_JS)
+    await b.close()
+    return {'crew': crew, 'foreman': fore}
 
 results = []
 def step(ok, msg):
@@ -130,6 +164,9 @@ async def main():
         await pg.evaluate("() => document.getElementById('msg-sheet')?.remove()")
         fa = off.pop('fa')
         step(off == OFF_MASTER and not fa, f'switch off: the platform\'s chat is unchanged from master ({off}, frame {fa})')
+        ot = await off_tasks(p)
+        step(OFF_TASKS_MASTER is not None and ot['crew'] == OFF_TASKS_MASTER['crew'], f'switch off: the crew\'s Clock draws Put on You and Offered to You as master did ({ot["crew"]})')
+        step(OFF_TASKS_MASTER is not None and ot['foreman'] == OFF_TASKS_MASTER['foreman'], f'switch off: the foreman\'s Today draws Put on You and Offered to You as master did ({ot["foreman"]})')
         # ---- the switch on
         await pg.evaluate("() => { try { localStorage.setItem('sd.fieldapp', '1'); } catch (e) {} }")
 
@@ -214,6 +251,57 @@ async def main():
         td = await todo_text(pg)
         step('screws' not in td, 'foreman: once it is done it leaves his Assigned by You too')
 
+        # ---- 4b. up the chain it is an offer: the crew assigns a line to the foreman; Angel accepts it on his To Do
+        await sign_in(pg, 'u_alberto')
+        await open_chat(pg, JOB)
+        up_line = 'The cellar pump keeps tripping the breaker'
+        await send(pg, up_line)
+        umid = await line_mid(pg, up_line)
+        await tap(pg, f'[data-fc-more="{umid}"]')
+        await tap(pg, '#fc-sheet [data-fc-act="assign"]')
+        names = await pg.evaluate("() => [...document.querySelectorAll('#fc-sheet [data-fc-assign]')].map((b) => b.dataset.fcAssign)")
+        await tap(pg, '#fc-sheet [data-fc-assign="u_angel"]')
+        await pg.wait_for_timeout(300)
+        toast = await pg.evaluate("() => (document.getElementById('toast') || {}).innerText || ''")
+        step('Offered to Angel' in toast, f'crew: assigning to the foreman offers it, and the toast says so ({toast[:90]!r})')
+        await sign_in(pg, 'u_angel')
+        own0 = await pg.evaluate("() => tkMineOpen('u_angel').length")
+        n0 = await badge(pg)
+        td = await todo_text(pg)
+        off_rows = await pg.evaluate("() => [...document.querySelectorAll('#fa-todo .fa-offer')].map((r) => r.innerText)")
+        step(any('cellar pump' in r and 'Accept' in r and 'Decline' in r and 'Done' not in r for r in off_rows), f'foreman: it is under Offered to You with Accept and Decline, no Done ({off_rows})')
+        hs = await pg.evaluate("""() => { const t = document.getElementById('fa-todo'); const n = (sel) => +((t.querySelector(sel) || {}).innerText || 0);
+          return { offers: n('[data-fa-offers-n]'), offerRows: t.querySelectorAll('.fa-offer').length, own: n('[data-fa-count]'), ownRows: t.querySelectorAll('[data-fa-count]') .length ? t.querySelector('[data-fa-count]').closest('.fa-todo-h').nextElementSibling.querySelectorAll('[data-tkopen]').length : 0 }; }""")
+        step(hs['offers'] == hs['offerRows'] == 1 and hs['own'] == hs['ownRows'] == own0 and n0 == hs['offers'] + hs['own'], f'foreman: each section\'s count equals its rows, and the two sum to the badge ({hs}, badge {n0})')
+        row = pg.locator('#fa-todo .fa-offer', has_text='cellar pump').first
+        try:
+            await row.locator('[data-tkoffacc]').tap(timeout=3000)
+        except Exception:
+            print('  (could not tap Accept)')
+        await pg.wait_for_timeout(400)
+        await todo_text(pg)
+        mine_now = await pg.evaluate("() => [...document.querySelectorAll('#fa-todo [data-fa-count]')].length ? document.querySelector('#fa-todo [data-fa-count]').closest('.fa-todo-h').nextElementSibling.innerText : ''")
+        step('cellar pump' in mine_now and not await pg.locator('#fa-todo .fa-offer').count() and await badge(pg) == n0, f'foreman: Accept moves it into Put on You; the badge stays {n0}')
+        # down the chain, at once: the foreman's pick of the crew was proven above; the crew's list names no client
+        staff = await pg.evaluate("L => L.every((id) => { const x = msgUser(id); return x && !msgIsClient(x) && tkRankOf(x) > 0; })", names)
+        step(names and staff and 'u_alberto' not in names, f'crew: Assign to Someone lists only the firm\'s other people ({names})')
+
+        # ---- 4c. a client thread: the PM's Assign to Someone names nobody from the client
+        await sign_in(pg, 'u_alan')
+        await open_chat(pg, 'client:p121')
+        c_line = 'Confirming the tile delivery for Monday'
+        await send(pg, c_line)
+        cmid = await line_mid(pg, c_line)
+        clients = await pg.evaluate("k => fcPeople(msgThread(k)).filter((x) => msgIsClient(x)).map((x) => x.id)", 'client:p121')
+        await tap(pg, f'[data-fc-more="{cmid}"]')
+        has_assign = await pg.locator('#fc-sheet [data-fc-act="assign"]').count()
+        if has_assign:
+            await tap(pg, '#fc-sheet [data-fc-act="assign"]')
+        listed = await pg.evaluate("() => [...document.querySelectorAll('#fc-sheet [data-fc-assign]')].map((b) => b.dataset.fcAssign)")
+        step(clients and not any(c in listed for c in clients), f'PM: on the client\'s thread no client is offered a task (client people {clients}; Assign {"offered: " + str(listed) if has_assign else "not offered, as nobody else on the thread is staff"})')
+        await tap(pg, '#fc-sheet [data-fc-sheetx]')
+        await sign_in(pg, 'u_angel')
+
         # ---- 5. Follow Up: a dated task for the person who presses it
         await open_chat(pg, JOB)
         f_line = 'Inspector comes Friday at 10, keep the east wall open'
@@ -253,9 +341,11 @@ async def main():
         nudge = await pg.locator('[data-fc-nudge]').count()
         await shot(pg, 'who_read_it')
         if nudge:
+            nots = await pg.evaluate("k => { const T = msgThread(k), m = T.all().find((x) => x.text === 'Inspector comes Friday at 10, keep the east wall open'); return fcReaders(T, m).not.map((x) => x.u.id).sort(); }", JOB)
             await tap(pg, '[data-fc-nudge]')
-            toast = await pg.evaluate("() => (document.getElementById('toast') || {}).innerText || ''")
-            step('Nudged' in toast, f'foreman: Nudge tells the people who have not read it ({toast[:70]!r})')
+            # the toast can be overtaken by another; what proves it is the line the nudge posted, tagging each non-reader
+            tagged = await pg.evaluate("k => { const m = msgThread(k).all().filter((x) => /please read this/.test(x.text || '')).pop(); return m ? (m.mentions || []).slice().sort() : []; }", JOB)
+            step(nots and tagged == nots, f'foreman: Nudge tells the people who have not read it, by a line that tags each of them ({tagged})')
             page = (await pg.evaluate(SCREEN))['page']
             step(not await pg.locator('[data-fc-nudge]').count() and 'Nudged' in page, f'foreman: one nudge per message: after it, Who Read It says Nudged and offers no second one ({page[-80:]!r})')
         else:
@@ -309,6 +399,7 @@ async def main():
         await sign_in(pg, 'u_alan')
         await open_chat(pg, JOB)
         po = await pg.evaluate("() => { const p = (DB.pos || []).find((x) => x.projectId === 'p121' && x.number); return p ? p.number : ''; }")
+        step(bool(po), f'PM: the job has a purchase order to write about ({po or "none: the money check below proves nothing"})')
         await send(pg, f'{po} for the joist hangers is placed')
         await send(pg, 'The extra framing comes to $4,500 on the change order')
         pm_list = await pg.evaluate(LIST)
@@ -323,7 +414,7 @@ async def main():
         await open_chat(pg, JOB)
         cl = await pg.evaluate(LIST)
         step(MONEY.search(cl) is None and '4,500' not in cl, 'crew: no line or card in the chat shows money')
-        step(po in cl if po else True, f'crew: he still reads the order line, without its amount ({po})')
+        step(bool(po) and po in cl, f'crew: he still reads the order line, without its amount ({po})')
         await shot(pg, 'chat_crew_no_money')
 
         # ---- 9. no signal: a line written offline says Waiting, then not, by itself
@@ -341,6 +432,15 @@ async def main():
         st = await pg.evaluate("t => { const r = [...document.querySelectorAll('#fc-list .cm.me')].find((x) => x.innerText.includes(t)); return r ? (r.querySelector('.fc-st') || {}).innerText || '' : ''; }", o_line)
         step(st and st != 'Waiting', f'foreman: back online, the line no longer says Waiting, without a tap ({st!r})')
 
+        # the browser is online but the sync still holds edits: the line says Waiting until they go
+        await pg.evaluate("() => { window.__fcHeld = fcHeld; fcHeld = () => true; }")
+        h_line = 'Pump is reset, testing it now'
+        await send(pg, h_line)
+        st = await pg.evaluate("t => { const r = [...document.querySelectorAll('#fc-list .cm.me')].find((x) => x.innerText.includes(t)); return r ? (r.querySelector('.fc-st') || {}).innerText || '' : ''; }", h_line)
+        on = await pg.evaluate("() => navigator.onLine")
+        step(on and st == 'Waiting', f'foreman: online but with the sync still holding edits, the line says Waiting, not Sent ({st!r}, online {on})')
+        await pg.evaluate("() => { fcHeld = window.__fcHeld; render(); }")
+
         # ---- 10. the plus in a chat and Info
         await tap(pg, '[data-fc-plus]')
         plus = await pg.evaluate("() => { const s = document.getElementById('fa-sheet'); return s && s.classList.contains('on') ? s.innerText : ''; }")
@@ -356,13 +456,13 @@ async def main():
         s = await pg.evaluate(SCREEN)
         step(s['own'] == 'chat', f'foreman: Back from Info returns to the chat ({s["own"]})')
 
-        # ---- 11. one count: the foreman's Today card and his To Do badge
-        await home(pg)
-        n = await badge(pg)
+        # ---- 11. one count: the foreman's Today card and his To Do's own tasks (Put on You), not the badge (offers too)
+        await todo_text(pg)
+        n = await pg.evaluate("() => +((document.querySelector('#fa-todo [data-fa-count]') || {}).innerText || 0)")
         await tap(pg, '#fa-bar [data-fa-tab="clock"]')
         card = await pg.evaluate("() => { const c = document.querySelector('.view.on .f-mine'); return c ? { rows: c.querySelectorAll('[data-tkopen]').length, more: (c.innerText.match(/and (\\d+) more/) || [0, 0])[1] } : null; }")
         shown = (card['rows'] + int(card['more'])) if card else 0
-        step(n == shown, f'foreman: Today\'s Put on You shows the same number as his To Do badge ({shown} and {n})')
+        step(n >= 1 and n == shown, f'foreman: Today\'s Put on You shows the same number as his To Do\'s Put on You, and it is not empty ({shown} and {n})')
 
         # ---- 12. the three looks: the chat in each, no sideways scroll; no glyphs; one filled primary
         for lk, ground in LOOKS.items():
@@ -402,4 +502,8 @@ async def run():
         print(f'{len(bad)} FAILED ({len(results)} steps)')
         raise SystemExit(1)
 
-asyncio.run(run())
+async def capture():
+    async with async_playwright() as p:
+        print(repr(await off_tasks(p)))
+
+asyncio.run(capture() if '--capture-off' in sys.argv else run())

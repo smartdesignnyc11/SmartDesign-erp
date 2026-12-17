@@ -206865,6 +206865,8 @@ function msgFileReplies() {
 // o (lane FA2, 12-17; stage 0 found every task from a message was made for the person pressing, due today):
 //   o.toUid  the person it is for (Assign to Someone): it is theirs at once (no offer to accept), in their one task list and To Do count,
 //            and the record keeps who gave it (assignedBy, assignedByUid) so the giver keeps it in sight until done
+//   o.offer  true: it goes to o.toUid as the platform's hand-off offer (Accept or Decline) and stays the giver's until
+//            accepted. The caller decides by the one rule (tkGivesAtOnce, src/taskfield.js: at once only down the chain)
 //   o.due    its date (Follow Up: a dated task for the person pressing it); today when not given
 function msgMakeTask(key, mid, o) {
   o = o || {};
@@ -206887,20 +206889,25 @@ function msgMakeTask(key, mid, o) {
       notes: `From ${m.by || "a message"} in ${T.title} (${T.sub}), ${m.t || ""}: "${String(m.text || "").slice(0, 400)}"`,
       source: { label: `${m.by || "a"}'s message in ${T.title}`, chat: { key: key, id: m.id } },
       area: msgIsField(u) || (other && msgIsField(to)) ? "field" : "",
-      // the person chosen has it at once (Alan's rule for a message's task, 12-17), not as an offer to accept: the
-      // create-time hand-off (today section, crCreateTask) is for tasks assigned elsewhere
-      handoff: other ? !1 : void 0,
+      // down the chain the person chosen has it at once; o.offer sends it through the one create-time hand-off
+      // (today section, crCreateTask) instead
+      handoff: other && !o.offer ? !1 : void 0,
     });
   if (!made) return;
-  other && made.rec && ((made.rec.assignedBy = u.name || ""), (made.rec.assignedByUid = u.id || ""));
+  const offered = !!(other && o.offer && made.offeredTo);
+  other && !offered && made.rec && ((made.rec.assignedBy = u.name || ""), (made.rec.assignedByUid = u.id || ""));
   (m.taskId = made.id), (m.taskKind = made.kind), (m.taskPid = made.projectId || "");
   try {
-    audit("chat", m.id, "message-to-task", "", made.id, other ? `${title} (for ${to.name}, from ${u.name || "someone"})` : title);
+    audit("chat", m.id, "message-to-task", "", made.id, other ? `${title} (${offered ? "offered to" : "for"} ${to.name}, from ${u.name || "someone"})` : title);
   } catch (e) {}
   save(), render();
   const go = () => ("function" == typeof crOpenTask ? crOpenTask(made) : null),
     when = due === today() ? "due today" : `due ${"function" == typeof fmt ? fmt(due) : due}`,
-    say = other ? `Task for ${to.name}, ${when}. It is on ${msgFirst(to.name)}'s To Do and stays in yours until it is done` : `Task for ${made.assignee || "you"}, ${when} — it is on ${made.where}`;
+    say = offered
+      ? `Offered to ${to.name}, ${when}. It stays yours until ${msgFirst(to.name)} accepts`
+      : other
+        ? `Task for ${to.name}, ${when}. It is on ${msgFirst(to.name)}'s To Do`
+        : `Task for ${made.assignee || "you"}, ${when} — it is on ${made.where}`;
   "function" == typeof crToast ? crToast(say, { label: "Open", run: go }) : toast(say, go);
   return made;
 }
