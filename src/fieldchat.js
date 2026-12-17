@@ -362,6 +362,10 @@ function fcSend() {
     to = document.getElementById("chat-to");
   if (!pt) return void toast("The message box is not ready; try again");
   to && (to.value = "");
+  // the root sendChat signs the line with #chat-name, which only the platform's chat redraw fills;
+  // the field screen never runs that redraw, so after a change of person the box held the last one's name
+  const nm = document.getElementById("chat-name");
+  nm && (nm.value = u.name || "");
   (msgKey = T.key), (msgListMode = !1);
   pt.value = raw;
   tx.value = "";
