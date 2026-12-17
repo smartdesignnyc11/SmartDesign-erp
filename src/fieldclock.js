@@ -700,7 +700,7 @@ function tkStillAnswer(t, how) {
   if ("in" === how) {
     (s.answers = s.answers || []).push({ at: at, by: by, said: "clock in", why: why });
     s.askedAt = "";
-    return void tkPauseEnd(t, at);
+    return void tkBack(t, at);
   }
   if ("stillp" === how) {
     (s.answers = s.answers || []).push({ at: at, by: by, said: "still on " + why, why: why });
@@ -746,12 +746,13 @@ function tkStillAnswer(t, how) {
     },
   );
 }
-function tkStillHtml() {
+function tkStillHtml(noPause) {
   const emp = tkgEmp(),
     t = emp && (DB.time || []).find((x) => x.empId === emp.id && !x.out && x.still && x.still.askedAt);
   if (t) return `<div class="card f-card tkh-card warn" data-tkstill="${esc(t.id)}"><div class="small"><b>${esc(tkStillSay(t))}</b></div><div class="tkh-acts">${tkStillOpts(t).map(([v, l], i) => `<button type="button" class="btn${i ? "" : " primary"}" data-tksa="${v}">${esc(l)}</button>`).join("")}</div></div>`;
-  // on lunch or a break and not asked yet: where he is, and the one way back (Clock In)
-  const o = emp && (DB.time || []).find((x) => x.empId === emp.id && !x.out && tkPauseOpen(x));
+  // on lunch or a break and not asked yet: where he is, and the one way back (Clock In). Where the page's own clock
+  // button is the way back and says since when (the foreman's page in the field app, tkBackMount), no second card.
+  const o = !noPause && emp && (DB.time || []).find((x) => x.empId === emp.id && !x.out && tkPauseOpen(x));
   if (!o) return "";
   const P = tkPauseOpen(o);
   return `<div class="card f-card tkh-card" data-tkpause="${esc(o.id)}"><div class="small"><b>${esc("lunch" === P.kind ? "On lunch" : "On a break")} since ${esc(stampTime(P.from))}</b></div><div class="tkh-acts"><button type="button" class="btn" data-tkpin="${esc(o.id)}">Clock In</button></div></div>`;
@@ -833,14 +834,23 @@ function tkHoldMount() {
   const host = "time" === view ? document.getElementById("clock-card") : "ftoday" === view && "foreman" === role() ? document.querySelector("#ftoday-body .f-hero") : null;
   document.querySelectorAll(".tkh-card").forEach((c) => c.remove());
   if (!host || !host.parentNode) return;
-  const L = (DB.time || []).filter((t) => t.empId === emp.id && timeHeld(t) && !t.payrollId),
-    html = tkStillHtml() + tkHoldHtml(L) + tkSentAskHtml() + tkLateHtml(emp) + tkLunchSelfHtml(emp);
+  // The foreman's page in the field app (the foreman's walk, 12-17, finding 1): a card put after the clock went into
+  // "More for Today" with the rest of the page (PR_PAGE.ftoday keeps a fixed list), 4,000 px down: "Still on lunch?",
+  // a held punch and the lunch question were asked where nobody looks. There they are drawn inside the clock's own
+  // block, under its button, which is the page's one filled button.
+  const inHero = "ftoday" === view && tkFaOn(),
+    L = (DB.time || []).filter((t) => t.empId === emp.id && timeHeld(t) && !t.payrollId),
+    html = tkStillHtml(inHero) + tkHoldHtml(L) + tkSentAskHtml() + tkLateHtml(emp) + tkLunchSelfHtml(emp);
   if (!html) return;
-  "time" === view ? host.insertAdjacentHTML("beforebegin", html) : host.insertAdjacentHTML("afterend", html);
+  if (inHero) {
+    const row = host.querySelector(":scope > .row");
+    row ? row.insertAdjacentHTML("afterend", html) : host.insertAdjacentHTML("beforeend", html);
+    host.querySelectorAll(":scope > .tkh-card .btn.primary").forEach((b) => b.classList.remove("primary"));
+  } else "time" === view ? host.insertAdjacentHTML("beforebegin", html) : host.insertAdjacentHTML("afterend", html);
   document.querySelectorAll("[data-tkhok]").forEach((b) => (b.onclick = () => tkHoldSheet((DB.time || []).find((t) => t.id === b.dataset.tkhok))));
   document.querySelectorAll("[data-tkhsa]").forEach((b) => (b.onclick = () => tkSentAnswer(b.dataset.tkhsa)));
   document.querySelectorAll("[data-tksa]").forEach((b) => (b.onclick = () => tkStillAnswer((DB.time || []).find((t) => t.id === b.closest("[data-tkstill]").dataset.tkstill), b.dataset.tksa)));
-  document.querySelectorAll("[data-tkpin]").forEach((b) => (b.onclick = () => tkPauseEnd((DB.time || []).find((t) => t.id === b.dataset.tkpin))));
+  document.querySelectorAll("[data-tkpin]").forEach((b) => (b.onclick = () => tkBack((DB.time || []).find((t) => t.id === b.dataset.tkpin))));
   document.querySelectorAll("[data-tklate]").forEach((b) => (b.onclick = () => tkLateAnswer((DB.time || []).find((t) => t.id === b.dataset.tklate), b.closest("[data-tklatec]"))));
   document.querySelectorAll("[data-tklsa]").forEach((b) => (b.onclick = () => tkLunchSelf((DB.time || []).find((t) => t.id === b.closest("[data-tklself]").dataset.tklself), b.dataset.tklsa)));
 }
@@ -868,6 +878,7 @@ function tkHoldMount() {
       tkgSwitchMountAll();
       tkOverlapMount();
       tkHoldMount();
+      tkBackMount();
       labPickMount();
     } catch (e) {
       console.warn("field clock", e);
@@ -1762,11 +1773,82 @@ function tkPauseEnd(e, at0) {
   tkPauseSync(e);
   e.still && e.still.askedAt && ["lunch", "break"].includes(e.still.why) && (e.still.askedAt = "");
   try {
-    audit("time", e.id, P.kind + "-end", null, { at: P.to, unpaid: P.unpaid });
+    audit("time", e.id, P.kind + "-end", null, Object.assign({ at: P.to, unpaid: P.unpaid }, P.said ? { saidAt: P.said.at, by: P.said.by } : {}));
   } catch (x) {}
   save(), render();
   const dur = tkMinBetween(P.from, P.to);
   toast(`Clocked in at ${stampTime(P.to)}. ${"lunch" === P.kind ? `Lunch ${dur} min, not paid.` : P.unpaid ? `Break ${dur} min: ${P.unpaid} min not paid.` : `Break ${dur} min, paid.`}`, [{ label: "Open", run: () => setView(tkgHome()) }]);
+}
+// ---- the way back from lunch or a break (the foreman's walk, 12-17, finding 1) ------------------------------------------
+// On a pause the page's clock button is the way back: it reads "Back From Lunch · Since 12:02 PM" where it read Clock
+// Out (tkBackMount), and a tap on it ends the pause (clockEvent below). Before this the foreman's button kept reading
+// Clock Out, its sheet offered Lunch, Break and Done for the Day again, and Done closed the open lunch at the
+// clock-out time, so an afternoon's work was recorded as lunch and not paid.
+// A pause that has run over an hour was most likely never ended: the tap asks when he got back (tkPauseEndAsk), and
+// so does a day ended with a pause still open. The time he gives is his word: it is kept on the pause (said) with the
+// time of the tap, and the foreman reads it on the row (tkNotes) before he approves.
+const TKG_PAUSE_FORGOT_MIN = 60;
+const tkFaOn = () => "function" == typeof faOn && !!faOn();
+function tkBack(e, at0) {
+  const P = tkPauseOpen(e);
+  if (!P) return;
+  return tkMinBetween(P.from, at0 || appNowIso()) > TKG_PAUSE_FORGOT_MIN ? tkPauseEndAsk(e) : tkPauseEnd(e, at0);
+}
+function tkPauseEndAsk(e, done) {
+  const P = tkPauseOpen(e);
+  if (!P) return null;
+  const lunch = "lunch" === P.kind,
+    now = appNowIso(),
+    lim = tkgIsoAt(tkgMs(P.from) + (lunch ? TKG_LUNCH_MIN : TKG_BREAK_MIN) * 6e4),
+    def = String(lim) < String(now) ? lim : now,
+    out = () => clockEvent("out", { done: !0 }),
+    go = (hm, leave) => {
+      const end = appNowIso(),
+        at = `${String(P.from).slice(0, 10)}T${/^\d\d:\d\d$/.test(hm || "") ? hm : String(def).slice(11, 16)}`;
+      if (at < String(P.from).slice(0, 16) || at > String(end).slice(0, 16)) return toast(`The time has to be between ${stampTime(P.from)} and now`), !1;
+      const to = at === String(end).slice(0, 16) ? end : at === String(P.from).slice(0, 16) ? P.from : at + ":00";
+      to < end && tkMinBetween(to, end) >= 1 && (P.said = { at: end, by: tkgMe().name || "" });
+      tkPauseEnd(e, to);
+      leave && setTimeout(out, 0);
+      return !0;
+    },
+    m = mbModal(
+      lunch ? "When Did Lunch End" : "When Did the Break End",
+      `<p class="small" style="margin:0 0 8px"><b>${esc(lunch ? "On lunch" : "On a break")} since ${esc(stampTime(P.from))}</b></p><div class="f"><label>Back At</label><input type="time" data-f="back" value="${esc(String(def).slice(11, 16))}"></div>`,
+      {
+        submit: done ? "Done for the Day" : "Clock In",
+        onSubmit: (f) => go(f.back, !!done),
+        alt: done
+          ? null
+          : {
+              label: "Done for the Day",
+              keep: !0,
+              run: () => {
+                if (!1 !== go(String((document.querySelector('#mbm [data-f="back"]') || {}).value || "").trim(), !0))
+                  try {
+                    mbCloseModal();
+                  } catch (x) {}
+              },
+            },
+      },
+    );
+  try {
+    "function" == typeof esPass && m && esPass(m);
+  } catch (x) {}
+  return m;
+}
+// the clock button of a person on a pause reads the way back, wherever it is drawn (his page's big button with since
+// when; a small one, the words alone)
+function tkBackMount() {
+  const emp = tkgField() ? tkgEmp() : null,
+    e = emp && (DB.time || []).find((t) => t.empId === emp.id && !t.out && tkPauseOpen(t));
+  if (!e) return;
+  const P = tkPauseOpen(e),
+    l = "lunch" === P.kind ? "Back From Lunch" : "Back From Break";
+  document.querySelectorAll('.view.on [data-fclock="out"], .view.on #clock-out, #fm-rclock').forEach((b) => {
+    b.textContent = b.closest(".f-hero") || b.id ? `${l} · Since ${stampTime(P.from)}` : l;
+    b.dataset.tkback = P.kind;
+  });
 }
 // One Clock Out button; it asks which (mock-up 8a)
 function tkOutAsk(e) {
@@ -2072,6 +2154,8 @@ function tkNotes(e) {
     const dur = tkMinBetween(x.from, x.to),
       un = null != x.unpaid ? x.unpaid : tkPauseUnpaid(e, x);
     "lunch" === x.kind ? out.push(`Lunch ${dur} min · not paid`) : un >= dur && dur > 0 ? out.push(`Break ${dur} min · a third break, not paid`) : un > 0 ? out.push(`Break ran ${un} min long · not paid`) : out.push(`Break ${dur} min · paid`);
+    // the end of the pause is his word, given later (tkPauseEndAsk): the foreman reads both times
+    x.said && out.push(`Back at ${stampTime(x.to)} by his word, said at ${stampTime(x.said.at)}`);
   });
   e.fmOk && "approved" !== e.status && out.push(`Approved by ${e.fmOk.by}${e.fmOk.at ? ` ${stampText(e.fmOk.at)}` : ""} · with the PM`);
   return out;
@@ -2090,18 +2174,28 @@ function tkCoordName() {
   return u ? String(u.name || "").split(" ")[0] : "the coordinator";
 }
 // ---- the foreman moves a person's hours between tasks before approving (Alan, 12-17) ---------------------------------
+// The foreman's walk, 12-17 (finding 2): every row opened on the day's first task, because a row logged against
+// something that is not one of the day's tasks (a line with no task, a task of another day) matched no option, and
+// Save then wrote that first task, its cost code and its name over what the person recorded. Now each row opens on
+// what was logged, what was logged stays on offer beside the day's tasks, and Save rewrites only a row whose task
+// he changed: a row left alone keeps its task, code, line and note, and only its hours can differ.
+const tkCodeName = (c) => ((("undefined" != typeof COST_CODES && COST_CODES) || []).find((x) => x[0] === c) || [])[1] || "";
 function tkMoveSheet(t) {
   if (!t || t.payrollId || "approved" === t.status) return null;
   const p = tkgJob(t.projectId);
   let tasks = [];
   try {
-    withProject(p, () => (tasks = (fActive(t.date) || []).map((x) => ({ id: x.id, name: x.name, code: x.trade ? codeForTrade(x.trade) : "" }))));
+    withProject(p, () => (tasks = (fActive(t.date) || []).map((x) => ({ id: x.id, name: x.name, code: x.trade ? codeForTrade(x.trade) : "", line: x.lineRef || "" }))));
   } catch (x) {}
-  (t.work || []).forEach((w) => w.taskId && !tasks.some((x) => x.id === w.taskId) && tasks.push({ id: w.taskId, name: w.note || w.taskId, code: w.code || "" }));
-  if (!tasks.length) return toast("No tasks on this day to move the hours to"), null;
-  const W = (t.work || []).length ? t.work : [{ projectId: t.projectId, taskId: "", code: t.code || "", hours: hoursOf(t), note: "" }];
+  const blank = !(t.work || []).length,
+    W = blank ? [{ projectId: t.projectId, taskId: "", code: t.code || "", hours: hoursOf(t), note: "" }] : t.work,
+    // a row's own choice: the day's task it names, or else the row as it was logged
+    keyOf = (w, i) => (w.taskId && tasks.some((x) => x.id === w.taskId) ? w.taskId : "w:" + i),
+    logged = W.map((w, i) => ({ id: keyOf(w, i), name: w.note || tkCodeName(w.code) || "Not on a Task" })).filter((x) => x.id.startsWith("w:")),
+    opts = tasks.concat(logged);
+  if (opts.length < 2) return toast("No tasks on this day to move the hours to"), null;
   const row = (w, i) =>
-    `<div class="grid2" data-tkmv="${i}"><div class="f"><label>Task</label><select data-tkmvt>${tasks.map((x) => `<option value="${esc(x.id)}" ${x.id === w.taskId ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div><div class="f"><label>Hours</label><input type="number" step="0.25" min="0" inputmode="decimal" data-tkmvh value="${esc(String(r2(+w.hours || 0)))}"></div></div>`;
+    `<div class="grid2" data-tkmv="${i}"><div class="f"><label>Task</label><select data-tkmvt>${opts.map((x) => `<option value="${esc(x.id)}" ${x.id === keyOf(w, i) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div><div class="f"><label>Hours</label><input type="number" step="0.25" min="0" inputmode="decimal" data-tkmvh value="${esc(String(r2(+w.hours || 0)))}"></div></div>`;
   return mbModal(
     `What ${esc(tkFirst2(t))}'s Hours Were For · ${esc(fmt(t.date))}`,
     `<p class="small muted" style="margin:0 0 8px">${esc(tkHm(hoursOf(t)))} on the clock.</p>${W.map(row).join("")}`,
@@ -2109,22 +2203,30 @@ function tkMoveSheet(t) {
       submit: "Save",
       onSubmit: () => {
         const m = document.getElementById("mbm"),
-          rows = [...m.querySelectorAll("[data-tkmv]")].map((r) => ({ id: r.querySelector("[data-tkmvt]").value, h: +r.querySelector("[data-tkmvh]").value || 0 })),
+          rows = [...m.querySelectorAll("[data-tkmv]")].map((r) => ({ i: +r.dataset.tkmv, id: r.querySelector("[data-tkmvt]").value, h: +r.querySelector("[data-tkmvh]").value || 0 })),
           tot = r2(rows.reduce((a, r) => a + r.h, 0));
         if (Math.abs(tot - hoursClock(t)) > 0.26) return toast(`The hours add up to ${tot} h; the clock has ${r2(hoursClock(t))} h`), !1;
-        const before = JSON.parse(JSON.stringify(t.work || []));
+        const same = (r) => r.id === keyOf(W[r.i], r.i);
+        // nothing touched (or only the hours of a day not yet on any task): nothing is written
+        if (rows.every((r) => same(r) && (blank || Math.abs(r.h - r2(+W[r.i].hours || 0)) < 0.005))) return toast("Nothing changed"), !0;
+        const before = JSON.parse(JSON.stringify(t.work || [])),
+          c0 = before[0] ? before[0].code : null;
         t.work = rows
           .filter((r) => r.h > 0)
           .map((r) => {
+            // left on what was logged, or moved onto another logged row: that row as the person recorded it
+            const keep = same(r) ? W[r.i] : r.id.startsWith("w:") ? W[+r.id.slice(2)] : null;
+            if (keep) return Object.assign({}, keep, { hours: r2(r.h) });
             const k = tasks.find((x) => x.id === r.id) || {};
-            return { projectId: t.projectId, taskId: r.id, code: k.code || "", hours: r2(r.h), note: k.name || "" };
+            return { projectId: t.projectId, taskId: r.id, code: k.code || "", line: k.line || "", hours: r2(r.h), note: k.name || "" };
           });
-        t.code = t.work[0] ? t.work[0].code : t.code;
+        // the entry's own code follows its first row only when that row's code changed
+        t.work[0] && t.work[0].code !== c0 && (t.code = t.work[0].code);
         try {
           audit("time", t.id, "hours-moved", before, t.work, tkgMe().name || "");
         } catch (x) {}
         save(), render();
-        toast(`${tkFirst2(t)}'s ${fmt(t.date)} hours: ${t.work.map((w) => `${w.hours} h ${w.note}`).join(", ")}`, [{ label: "Open", run: () => setView("fcrew") }]);
+        toast(`${tkFirst2(t)}'s ${fmt(t.date)} hours: ${t.work.map((w) => `${w.hours} h ${w.note || tkCodeName(w.code)}`).join(", ")}`, [{ label: "Open", run: () => setView("fcrew") }]);
         return !0;
       },
     },
@@ -2139,6 +2241,95 @@ function tkMoveMount() {
     box.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm" data-tkmove="${esc(t.id)}">Move Hours</button>`);
     box.querySelector("[data-tkmove]").onclick = () => tkMoveSheet(t);
   });
+  tkHoursFirst();
+}
+// Hours to Approve in the field app (the foreman's walk, 12-17, finding 5): the To Do row opened Crew at its top, with
+// the hours 1,000 px down. With hours waiting, their card is the first on the page; the rows' layout at 390 px is the
+// style block's (name and hours on one line, the buttons under them).
+function tkHoursFirst() {
+  if ("fcrew" !== view || !tkFaOn()) return;
+  const body = document.getElementById("fcrew-body"),
+    row = body && body.querySelector("[data-fhrs], [data-fjobwait]"),
+    card = row && row.closest(".card");
+  card && card.parentNode === body && body.firstElementChild !== card && body.prepend(card);
+}
+// ---- the Clock page keeps its clock first (the foreman's walk, 12-17, finding 4) ----------------------------------------
+// Made Today (fndPaint, src/app.js) is put at the top of whatever page is on screen. After an hour of chat lines and
+// tasks it pushed the foreman's Clock Out button off the first screen (its top at 851 px of 844). On the field app's
+// Clock page the block goes to the foot of the page; each thing in it still lives in its own list.
+function tkMadeBelow() {
+  if (!tkFaOn() || !tkgField() || view !== ("function" == typeof faClockView ? faClockView() : tkgHome())) return;
+  const card = document.getElementById("fnd-made"),
+    root = card && card.parentNode;
+  root && root.lastElementChild !== card && root.appendChild(card);
+}
+if ("function" == typeof fndPaint) {
+  const base = fndPaint;
+  fndPaint = function () {
+    const r = base.apply(this, arguments);
+    try {
+      tkMadeBelow();
+    } catch (e) {}
+    return r;
+  };
+}
+// ---- Done for the Day does not ask twice (the foreman's walk, 12-17, finding 14) ----------------------------------------
+// A person who picked what he is working on at clock-in (labPickSet: the estimate's line, or Other in his words) was
+// asked again at clock-out, by a sheet of every task of the day. Now the day sheet asks one thing, "Same Task All
+// Day?": Yes puts the day's hours on what he picked and sends the day; Change opens the full sheet as before.
+function tkSameTask(e) {
+  if (!e || !e.out || !e.linePick || !(e.line || e.lineOther) || (e.work || []).some((w) => +w.hours > 0)) return null;
+  if ((tkgEmp() || {}).id !== e.empId || !tkgField()) return null;
+  const p = tkgJob(e.projectId),
+    L = e.line ? labLines(p).find((l) => l.key === e.line) : null;
+  if (e.line && !L) return null;
+  // the one task of the day on that line, when there is exactly one (his own first): the hours carry it
+  let task = null;
+  try {
+    L &&
+      withProject(p, () => {
+        const A = (fActive(e.date) || []).filter((t) => (tpTaskLine(p, t) || {}).key === L.key),
+          mine = A.filter((t) => "function" != typeof f3WorkedOn || f3WorkedOn(t, e, p));
+        task = 1 === mine.length ? mine[0] : 1 === A.length ? A[0] : null;
+      });
+  } catch (x) {}
+  return { p: p, name: L ? L.name : e.lineOther, code: L ? L.code : "", line: L ? L.key : "", task: task };
+}
+function tkSameTaskSheet(e, x, change) {
+  const total = r2(hoursOf(e)),
+    m = mbModal(
+      "Same Task All Day?",
+      `<p style="margin:0 0 6px;font-size:16px"><b data-verbatim data-nocase>${esc(x.name)}</b></p><p class="small muted" style="margin:0"><span>${esc(tkHm(total))}</span> · <span data-nocase>${esc(x.p ? tkgSay(x.p) : "")}</span></p>`,
+      {
+        submit: "Yes, All Day",
+        alt: { label: "Change", run: () => setTimeout(change, 0) },
+        onSubmit: () => {
+          e.work = [{ projectId: e.projectId, taskId: x.task ? x.task.id : "", code: x.code, line: x.line, hours: total, note: x.name }];
+          x.code && (e.code = x.code);
+          e.status = "submitted";
+          try {
+            audit("time", e.id, "day-logged", null, { hours: total, tasks: 1, same: !0 });
+          } catch (y) {}
+          save(), render();
+          toast(`${tkHm(total)} on ${x.name}. Sent for approval.`, [{ label: "Open", run: () => setView(tkgHome()) }]);
+          return !0;
+        },
+      },
+    );
+  try {
+    "function" == typeof esPass && m && esPass(m);
+  } catch (y) {}
+  return m;
+}
+if ("function" == typeof f3DaySheet) {
+  const base = f3DaySheet;
+  f3DaySheet = function (e) {
+    let x = null;
+    try {
+      x = tkSameTask(e);
+    } catch (y) {}
+    return x ? tkSameTaskSheet(e, x, () => base.call(this, e)) : base.apply(this, arguments);
+  };
 }
 // ---- the person's week, Monday to Sunday, one line a day (mock-up 8) ----------------------------------------------------
 const tkHm = (h) => {
@@ -2165,10 +2356,13 @@ if ("function" == typeof clockEvent) {
   const base = clockEvent;
   clockEvent = async function (kind, opts) {
     // One Clock Out button asks Lunch, Break or Done for the Day; Done goes on to the clock-out (and its day sheet)
-    if ("out" === kind && !(opts && opts.done) && tkgField()) {
+    if ("out" === kind && tkgField()) {
       const emp = tkgEmp(),
         e = emp && (DB.time || []).find((t) => t.empId === emp.id && !t.out);
-      if (e) return void tkOutAsk(e);
+      // on lunch or a break the button is the way back (tkBack); a day ended with the pause still open asks when it
+      // ended before anything is closed, so the hours since are not recorded as the pause (tkPauseEndAsk)
+      if (e && tkPauseOpen(e)) return void (opts && opts.done ? tkPauseEndAsk(e, !0) : tkBack(e));
+      if (e && !(opts && opts.done)) return void tkOutAsk(e);
     }
     const emp = "in" === kind ? tkgEmp() : null,
       n0 = (DB.time || []).length,
@@ -2434,6 +2628,14 @@ if ("function" == typeof renderProj) {
 .tkh-acts .btn{min-height:44px}
 .tk-lunchq{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0}
 .tk-lunchq .btn{min-height:44px}
+.f-hero>.tkh-card{flex:1 1 100%;margin:10px 0 0;text-align:left}
+@media (max-width:760px){
+body.fa-on #fcrew-body .f-row[data-fhrs]{flex-wrap:wrap;row-gap:8px}
+body.fa-on #fcrew-body .f-row[data-fhrs]>.grow{flex:1 1 100%;min-width:0}
+body.fa-on #fcrew-body .f-row[data-fhrs]>.row{flex:1 1 100%;flex-wrap:wrap;gap:8px !important;justify-content:flex-start}
+body.fa-on #fcrew-body .f-row[data-fhrs]>.row .btn{min-height:44px}
+body.fa-on #fcrew-body .f-row[data-fhrs] .tk-lunchq{flex:1 1 100%;margin:0}
+}
 .tko-list{display:flex;flex-direction:column;gap:10px}
 .tko-b{min-height:56px;width:100%;justify-content:space-between;display:flex;align-items:center;padding:0 16px;font-size:16px}
 .tkh-card .f{margin:0}

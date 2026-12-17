@@ -1863,3 +1863,21 @@ esAdd({
   "{t} approved": "{t} aprobadas",
   "Your hours show here once the office links you to your employee record.": "Tus horas salen aquí cuando la oficina te conecte con tu ficha de empleado.",
 });
+// Lane CLOCK-FIX (the foreman's walk, 12-17): the way back from lunch or a break on the clock's own button, the
+// question a forgotten pause asks, Same Task All Day at clock-out, and Move Hours opening on what was logged.
+esAdd({
+  "Back From Lunch": "Volver del Almuerzo",
+  "Back From Break": "Volver del Descanso",
+  "Back From Lunch · Since {d}": "Volver del Almuerzo · Desde las {d}",
+  "Back From Break · Since {d}": "Volver del Descanso · Desde las {d}",
+  "When Did Lunch End": "Cuándo Terminó el Almuerzo",
+  "When Did the Break End": "Cuándo Terminó el Descanso",
+  "Back At": "Volví a las",
+  "The time has to be between {d} and now": "La hora tiene que ser entre las {d} y ahora",
+  "Back at {d} by his word, said at {d}": "Volvió a las {d} según él, dicho a las {d}",
+  "Same Task All Day?": "¿La Misma Tarea Todo el Día?",
+  "Yes, All Day": "Sí, Todo el Día",
+  "{x} on {x}. Sent for approval.": "{x} en {x}. Enviadas para aprobar.",
+  "Nothing changed": "No cambió nada",
+  "Not on a Task": "Sin Tarea",
+});
