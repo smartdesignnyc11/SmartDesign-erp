@@ -734,6 +734,47 @@ Written before the code. What exists: a voice note in a chat (two minutes), the 
 - An iPhone's own microphone and camera are not proven: the walk records a tone and a drawn picture, because a test machine has neither. One real walkthrough on a phone before the pilot.
 - Crew and drivers do not get Meeting.
 
+## The RFI and RFQ page (Alan, 12-18: "let's add RFI/RFQ and change order"; 12-16: "They should have the option to create RFQ and RFI's and then send them")
+
+Written before the code. What exists: the Flag page sends a Drawing Question to the PM (a field raise of type `rfi`, which also opens the job's issue); the office's Request for Quote runs from a draft to an award, with prices on every screen. The plus menu has neither, and the field has no way to ask for a price.
+
+**No new store.** An RFI is the field raise the office already answers (`DB.field.raises`, type `rfi`) and the job's issue (`p.issues`, type `rfi`), as the Flag page made it. An RFQ is the office's request (`DB.rfqs`, through `rfqCreate`), so it is on the coordinator's list, levelled and awarded like every other, with the three-quote rule and the stock check unchanged. This page is a way in and a way to read.
+
+**Alan's rules.** Who may make one: "Chen, Jeanette, PM, foreman, designer" (and Alan). "Yes, they should go through a PM first." The field sees no money.
+
+**Who reads it and what they decide**
+- The person asking a question (a foreman at a wall that does not match the sheet): which job, the question, which sheet, where, a photo, what they would do, and whether work is stopped. Then: was it answered, what do I build.
+- The person asking for a price (a foreman who needs a railing sub, a designer who needs stone priced): which job, what it is for, material or a sub, the lines (what, how many, the unit), when it is needed on site. Then: where does it stand. Never a price.
+- The PM: what is waiting on me, is work stopped on it, can I answer it or does the designer have to; for a price: is it in the contract or an extra, is it already bought or in stock, are the quantities sane. Approve, or send it back with a reason.
+- The coordinator: unchanged. An approved request is in Purchasing with the PM's name on it.
+
+**The first screen, top to bottom**
+1. Waiting on You (the PM, the designer once a question is passed on, Alan): questions and price requests that need this person, work-stopped first.
+2. Answers for this person: an answered question (Got It closes it) and a price request sent back (the PM's reason, Edit).
+3. The job.
+4. Two choices: **RFI · Question** and **RFQ · Price**.
+5. The form for the one chosen (below), and one button: Send to the PM by first name.
+6. Waiting: this person's open questions and requests with where each stands. Closed, in one row.
+
+**The question (RFI)**: the question; Sheet (from the job's current sheets, or none); Where; What We Suggest; photos; Work Is Stopped (a switch: the answer is due in 4 working hours in place of 2 working days, and it sorts first for the PM). It goes to the PM only. The PM answers it, or taps Send to Designer and it is the designer's with the PM copied. Nothing reaches the architect or a consultant from here.
+
+**The price (RFQ)**: What Is It For; Material or Subcontractor; lines, each from the job's own estimate and change-order lines (names only, so the request carries its line from the start, as purchasing does) or typed (item, how many, unit); Needed on Site; a note for the PM; photos. It is a draft that waits on the PM (PM Review). Approve moves it to Purchasing for the coordinator. Send Back returns it to the person with the reason. A PM's or Alan's own request needs no second read.
+
+**Where a request stands, in the asker's words:** Waiting on the PM; Sent Back; With the coordinator; Out to Vendors (how many asked, how many answered); Quotes In; Awarded. No price, no budget, no vendor's figure.
+
+**Rules kept**
+- A price request cannot leave the draft or go to a vendor while it waits on the PM: the desk's two buttons and the send refuse it, and the desk's page says who it waits on.
+- The PM's queue at the desk carries it (one count), and the request's own page has Approve and Send Back.
+- One list for a noun: a question is on this page. The Flag page's Drawing Question opens this page; a question sent before stays readable here.
+- Nothing is sent to a vendor, an architect or a client from the phone. People approve.
+
+**Think past the ask**
+- *Not thought about:* a question that stops work costs crew hours every hour it sits, so stopped questions carry the short clock and sort first. A foreman of twenty years sends a question with the answer he expects; What We Suggest turns most answers into "yes".
+- *Better:* the price request starts from the job's lines, so the cost lands on its line without anyone re-keying it.
+- *What goes wrong:* a field request reaching vendors with no PM read (blocked at the writer); a price shown to the field (the page reads no quote, budget or award figure); the same question asked twice (the form shows an open question on the same sheet); an answer that changes the price (it needs a change order: that button is next).
+
+**Not in this round:** RFI numbers and a log an architect would recognise; sending an RFI outside the firm; an answer that starts a change order; the PM changing quantities before approving (they send it back or fix it at the desk); a mark on To Do and a ring when a question is answered or a request approved; the assistant drafting the question from a photo or a voice note.
+
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.

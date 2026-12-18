@@ -9,7 +9,7 @@ The foreman (Angel) presses the plus, then Flag:
 - the flag is the office's own record (a field raise), with the photo filed on the job, and it is on his page, waiting;
 - he opens it: who has it, Call and Message, Talked to Them, Still Waiting;
 - the PM answers (set by script, as the office's Answer does); the answer is first on his page; Got It closes it;
-- Safety goes to the PM with the owner copied and offers Call; a drawing question goes to the PM first;
+- Safety goes to the PM with the owner copied and offers Call; a drawing question opens the RFI and RFQ page;
 - from the job's chat the page opens on that job; in Spanish the page is in Spanish; no money anywhere.
 
 Signing in, the language, the PM's answer and the camera's picture are set by script; every other step is a tap, a typed
@@ -211,16 +211,12 @@ async def main():
         if L['type'] != 'incident': print('  (after Send: toast %r, box %r, kind %r)' % (await pg.evaluate(TOAST), await pg.evaluate("() => (document.getElementById('fg-text') || {}).value"), await pg.evaluate("() => fgKind")), flush=True)
         step(L['type'] == 'incident' and L['to'] == 'pm' and 'owner' in L['cc'], 'foreman: the safety flag is sent to the PM with the owner copied (%r)' % L)
         await pg.wait_for_timeout(1900)
+        # a drawing question has a page of its own (src/fieldrfi.js): the tile opens it on this job, and Flag is where he left it
         await tap(pg, '#fg-page [data-fg-kind="rfi"]')
-        await pg.evaluate("() => document.activeElement && document.activeElement.blur()")
-        goes = await pg.evaluate(GOES)
-        iss0 = await pg.evaluate("() => (DB.projects.find(p => p.id === fgPid).issues || []).length")
-        await pg.locator('#fg-text').tap(timeout=3000); await pg.keyboard.type('Is the soffit in the hall bath 84 or 86 inches? Sheet A-301')
-        await pg.evaluate("() => document.activeElement && document.activeElement.blur()")
-        await tap(pg, '#fg-page [data-fg-send]')
-        L = await pg.evaluate(LAST)
-        step(('Goes to ' + pm) in goes and L['type'] == 'rfi' and L['to'] == 'pm' and await pg.evaluate("(a) => { const I = DB.projects.find(p => p.id === a[0]).issues || []; return I.length === a[1] + 1 && I[I.length - 1].raiseId === a[2]; }", [L['pid'], iss0, L['id']]),
-             'foreman: a drawing question goes to the PM first and opens the job\'s issue (%r, to %r)' % (goes, L['to']))
+        step(await pg.evaluate("() => !!document.getElementById('frq-page') && !document.getElementById('fg-page') && !!document.getElementById('frq-q')") and await pg.evaluate("() => frqPid") == pid,
+             'foreman: Drawing Question opens the RFI and RFQ page on this job (%r)' % await pg.evaluate("() => frqPid"))
+        await tap(pg, '#frq-page [data-frq-back]')
+        await plus(pg)
 
         # ---- another job, when he has more than one
         jobs = await pg.evaluate("() => faJobs(faMe()).map(p => [p.id, msgJobName(p)])")

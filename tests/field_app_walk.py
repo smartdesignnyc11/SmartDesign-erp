@@ -275,6 +275,14 @@ async def main():
                     await tap(pg, '#fmeet-page [data-fmeet-back]')
                     step(not await pg.evaluate("() => !!document.getElementById('fmeet-page')"), f'{who}: Back closes the Meeting page')
                     continue
+                if C[i] == 'RFI / RFQ':
+                    # a question on the drawings or a price request, on a page of its own (src/fieldrfi.js, Alan 12-18);
+                    # both go through the PM first. tests/field_rfi_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('frq-page'), modes: document.querySelectorAll('#frq-page [data-frq-mode]').length, send: document.querySelectorAll('#frq-page .ft-primary').length, sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['modes'] == 2 and own['send'] == 1 and own['sideways'] <= 0, f'{who}: Create > RFI / RFQ opens the field app\'s own page ({own})')
+                    await tap(pg, '#frq-page [data-frq-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('frq-page')"), f'{who}: Back closes the RFI and RFQ page')
+                    continue
                 s = await pg.evaluate(SCREEN)
                 step(s['host'] and bool(s['view']) and s['sideways'] <= 0, f'{who}: Create > {C[i]} opens a real page ({s["view"]})')
             await tap(pg, '#fa-bar [data-fa-tab="chats"]')

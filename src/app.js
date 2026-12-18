@@ -50473,7 +50473,8 @@ function fTick() {
   let changed = fPhaseReportsSettle() > 0;
   for (const r of DB.field.raises) {
     if (!["sent", "seen"].includes(r.status) || r.escalated) continue;
-    const hrs = F_TYPES[r.type]?.hrs || 24;
+    // a question that stops work (src/fieldrfi.js) is on a four-hour clock, not the type's two days
+    const hrs = r.stopped ? 4 : F_TYPES[r.type]?.hrs || 24;
     fWorkHours(r.at) > fAllowHours(hrs) &&
       ((r.escalated = !0),
       (r.escalatedAt = fNow()),
@@ -51612,7 +51613,7 @@ function fOfficeCard(opts = {}) {
         p = DB.projects.find((x) => x.id === r.projectId),
         late = r.dueBy < today(),
         mine = r.to === k;
-      return `<div class="f-row col ${r.escalated || late ? "bad" : "answered" === r.status ? "ok" : ""}"><div class="row" style="gap:6px;align-items:flex-start"><div class="grow"><span class="small muted">${esc(t.n)} · ${esc(shortName ? shortName(p) : p?.project.name || "")} · ${esc(r.by)} · ${fAgo(r.at)} ago · ${r.needBy ? `needs it by <b>${fmt(r.needBy)}</b> · answer by ${fmt(r.dueBy)}` : `needs an answer by <b>${fmt(r.dueBy)}</b>`}${r.taskId ? ` · holds ${esc(p?.tasks.find((x) => x.id === r.taskId)?.name || "")}` : ""}${mine ? "" : ` · to ${esc(fPerson(r.to)?.name || r.to)}`}</span><b>${esc(r.title)}</b>${"function" == typeof plSheetChip ? plSheetChip(r) : r.sheet ? `<span class="small">Sheet ${esc(r.sheet)}</span>` : ""}${r.guess ? `<span class="small">Foreman's take: ${esc(r.guess)}</span>` : ""}${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}${r.photos?.length ? `<div class="f-thumbs">${r.photos.map((s) => `<img src="${s}">`).join("")}</div>` : ""}${r.answer ? `<div class="f-answer">${esc(r.answer)} <span class="small muted">— ${esc(r.answeredBy)}</span></div>` : ""}</div><span class="pill ${"answered" === r.status ? "ok" : r.escalated || late ? "bad" : "warn"}">${"answered" === r.status ? "answered" : r.escalated ? `no answer in ${t.hrs} h` : late ? "past due" : r.status}</span></div>\n      ${
+      return `<div class="f-row col ${r.escalated || late ? "bad" : "answered" === r.status ? "ok" : ""}"><div class="row" style="gap:6px;align-items:flex-start"><div class="grow"><span class="small muted">${esc(t.n)} · ${esc(shortName ? shortName(p) : p?.project.name || "")} · ${esc(r.by)} · ${fAgo(r.at)} ago · ${r.needBy ? `needs it by <b>${fmt(r.needBy)}</b> · answer by ${fmt(r.dueBy)}` : `needs an answer by <b>${fmt(r.dueBy)}</b>`}${r.taskId ? ` · holds ${esc(p?.tasks.find((x) => x.id === r.taskId)?.name || "")}` : ""}${mine ? "" : ` · to ${esc(fPerson(r.to)?.name || r.to)}`}</span><b>${esc(r.title)}</b>${"function" == typeof plSheetChip ? plSheetChip(r) : r.sheet ? `<span class="small">Sheet ${esc(r.sheet)}</span>` : ""}${r.stopped && !["answered", "closed"].includes(r.status) ? `<span class="small"><b>Work is stopped</b></span>` : ""}${r.where ? `<span class="small">Where: ${esc(r.where)}</span>` : ""}${r.guess ? `<span class="small">Foreman's take: ${esc(r.guess)}</span>` : ""}${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}${r.photos?.length ? `<div class="f-thumbs">${r.photos.map((s) => `<img src="${s}">`).join("")}</div>` : ""}${r.answer ? `<div class="f-answer">${esc(r.answer)} <span class="small muted">— ${esc(r.answeredBy)}</span></div>` : ""}</div><span class="pill ${"answered" === r.status ? "ok" : r.escalated || late ? "bad" : "warn"}">${"answered" === r.status ? "answered" : r.escalated ? `no answer in ${t.hrs} h` : late ? "past due" : r.status}</span></div>\n      ${
         "answered" !== r.status
           ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${"extra" === r.type ? `<button class="btn sm primary" data-fans="${r.id}" data-dec="extra">Proceed as extra</button><button class="btn sm" data-fans="${r.id}" data-dec="nocharge">Do it, no charge</button><button class="btn sm" data-fans="${r.id}" data-dec="hold">Hold</button>` : `<button class="btn sm primary" data-fans="${r.id}">${fRaiseVerb(r)}</button>`}${"rfi" === r.type && "designer" !== k ? `<button class="btn sm" data-fhand="${r.id}" data-to="designer">Hand to designer</button>` : ""}${"blocker" === r.type && "coord" !== k ? `<button class="btn sm" data-fhand="${r.id}" data-to="coord">Hand to coordinator</button>` : ""}${(() => {
               const u = DB.users.find((x) => x.name === r.by);
@@ -186428,6 +186429,44 @@ function rfqCreate(o) {
   return save(), r;
 }
 
+// ---- 1b. a request asked for from the field waits on the PM (Alan, 12-16: "they should go through a PM first").
+// r.ask = { by, uid, at, pm, pmUid, note, okAt, okBy, backAt, backNote, photos }. While it holds, the request stays a
+// draft: nothing below moves it to the foreman, to purchasing or to a vendor. A PM's or the owner's own ask is approved
+// as it is made. One writer for the desk and the phone (src/fieldrfi.js).
+const rfqPmHold = (r) => !!(r && r.ask && !r.ask.okAt && "draft" === r.status),
+  rfqPmMay = (r) => {
+    const me = (typeof currentUser == "function" && currentUser()) || {};
+    return ["owner", "pm"].includes(me.role);
+  };
+function rfqPmOk(r, quiet) {
+  if (!rfqPmHold(r)) return !1;
+  if (!rfqPmMay(r)) return toast(`${r.number} waits on ${r.ask.pm || "the PM"}`), !1;
+  if (!(r.lines || []).length) return toast("Add a line first"), !1;
+  const co = rfqUserOf("coord");
+  (r.ask.okAt = appNowIso()), (r.ask.okBy = rfqMe()), (r.ask.backAt = ""), (r.status = "purchasing");
+  rfqHist(r, "approved by the PM", `asked for by ${r.ask.by}; waits on ${co ? co.name : "the coordinator"} to pick the vendors`);
+  try {
+    audit("rfq", r.id, "pm-approved", "draft", "purchasing", r.ask.by || "");
+  } catch (e) {}
+  save(), render();
+  quiet || rcToast(`${r.number} approved — ${co ? co.name : "purchasing"} picks the vendors next`, [{ label: "Open", run: () => rfqOpenFor(r.id) }]);
+  return !0;
+}
+function rfqPmBack(r, note, quiet) {
+  if (!rfqPmHold(r)) return !1;
+  if (!rfqPmMay(r)) return toast(`${r.number} waits on ${r.ask.pm || "the PM"}`), !1;
+  const why = String(note || "").trim();
+  if (!why) return toast("Say what to change"), !1;
+  (r.ask.backAt = appNowIso()), (r.ask.backBy = rfqMe()), (r.ask.backNote = why);
+  rfqHist(r, "sent back by the PM", why);
+  try {
+    audit("rfq", r.id, "pm-sent-back", "", "", why);
+  } catch (e) {}
+  save(), render();
+  quiet || rcToast(`${r.number} sent back to ${r.ask.by}`, [{ label: "Open", run: () => rfqOpenFor(r.id) }]);
+  return !0;
+}
+
 // ---- 2. the foreman's review: the For You card on Today and a sheet built for the phone
 function rfqForemanRows() {
   return rfqInit().filter((r) => "foreman-review" === r.status || ("open" === r.fmBeside && RFQ_OPEN.includes(r.status)));
@@ -186841,6 +186880,7 @@ function rfqAwardThree(r, reason) {
   return rfqReasonOk(why) ? { ok: !0, priced: n, reason: why } : { ok: !1, priced: n, msg: `${r.number}: ${n} priced quote${1 === n ? "" : "s"}${rfqNoBids(r) ? ` (${rfqNoBids(r)} declined, no bid)` : ""} on ${r.sub ? "a subcontract" : "a buy over $2,500"}. ${rfqWhy("quotes3")}. Write why you are awarding on fewer than three${why ? " as a sentence (15 characters or more)" : ""}, or wait for more quotes.` };
 }
 function rfqSend(r, vendorIds, due, opts) {
+  if (rfqPmHold(r)) return toast(`${r.number} is not sent: it waits on ${r.ask.pm || "the PM"}`), !1;
   if ("purchasing" !== r.status) return toast(`${r.number} is ${RFQ_STATUS[r.status] || r.status} — it was sent already`), !1;
   try {
     const g = stockRfqGuard(r);
@@ -187772,6 +187812,7 @@ function rfqStateOf(r) {
     need = Q1.filter((q) => q.unreadable && !q.noBid).length,
     got = Q1.length - need,
     co = (rfqUserOf("coord") || {}).name || "the coordinator";
+  if (rfqPmHold(r)) return r.ask.backAt ? { stage: "draft", label: "Sent Back", actor: "asker", who: r.ask.by, why: `Not sent yet: ${r.ask.backBy || r.ask.pm || "the PM"} sent it back: ${r.ask.backNote}`, act: "Open" } : { stage: "draft", label: "PM Review", actor: "pm", who: r.ask.pm || "the PM", why: `Not sent yet: ${r.ask.pm || "the PM"} reads it first.`, act: "Open" };
   if (["draft", "purchasing"].includes(s)) return { stage: "draft", label: "Draft", actor: "coord", who: co, why: "draft" === s ? "Not sent yet: add the lines." : "Not sent yet: pick the vendors and send it.", act: "Send It" };
   if ("foreman-review" === s) return { stage: "draft", label: "Foreman Review", actor: "foreman", who: r.foreman || "the foreman", why: "Not sent yet: the foreman checks the quantities.", act: "Open" };
   if (["sent", "quoting"].includes(s)) {
@@ -188527,7 +188568,7 @@ predDef("rfqNoOutNyc", { label: "Material Requests, No Vendor Outside NYC", rule
 DELEGATION.rfq = {
   role: "coord",
   rule: "an RFQ waits on the foreman while he checks the quantities (his For You card on Today), then on the coordinator: pick the vendors and send, read a reply nobody could read, negotiate, award",
-  who: (it) => ("foreman-review" === it.stage ? "foreman" : "coord"),
+  who: (it) => ("foreman-review" === it.stage ? "foreman" : "pm-review" === it.stage ? "pm" : "coord"),
 };
 "undefined" != typeof APPR_WHO && (APPR_WHO.foreman = "the foreman");
 APPR_CHIPS.splice(Math.max(0, APPR_CHIPS.findIndex(([k]) => "other" === k)), 0, ["rfq", "Quotes"]);
@@ -188536,7 +188577,8 @@ function rfqQueueItems() {
   rfqInit().forEach((r) => {
     const base = { kind: "rfq", rfqId: r.id, open: { view: "rfq", rfq: r.id }, act: "rfq", n: "" },
       job = rfqJobName(r);
-    if ("purchasing" === r.status) out.push(Object.assign({}, base, { id: `rfq:${r.id}:send`, stage: "purchasing", title: `Pick vendors and send ${r.number}`, detail: `${r.lines.length} lines for ${job} · approved by ${(r.foremanOk || {}).by || r.foreman} · on site by ${fmt(r.needBy)}`, yes: "Pick Vendors" }));
+    rfqPmHold(r) && !r.ask.backAt && out.push(Object.assign({}, base, { id: `rfq:${r.id}:pm`, stage: "pm-review", title: `Read ${r.number} from ${r.ask.by}`, detail: `${r.lines.length} line${1 === r.lines.length ? "" : "s"} for ${job}${r.needBy ? ` · on site by ${fmt(r.needBy)}` : ""}`, yes: "Open" }));
+    if ("purchasing" === r.status) out.push(Object.assign({}, base, { id: `rfq:${r.id}:send`, stage: "purchasing", title: `Pick vendors and send ${r.number}`, detail: `${r.lines.length} lines for ${job} · approved by ${(r.foremanOk || {}).by || (r.ask || {}).okBy || r.foreman} · on site by ${fmt(r.needBy)}`, yes: "Pick Vendors" }));
     (r.quotes || []).filter((q) => q.unreadable && !q.noBid).forEach((q) => RFQ_OPEN.includes(r.status) && out.push(Object.assign({}, base, { id: `rfq:${r.id}:read:${q.vendorId}`, stage: "read", sev: "warn", title: `Read ${q.vendor}'s reply to ${r.number} by hand`, detail: q.flags[0] || "the reply could not be read", yes: "Enter Prices" })));
     const unc = RFQ_OPEN.includes(r.status) ? (r.quotes || []).filter((q) => !q.unreadable && !q.confirmed) : [];
     unc.length && ["leveled", "negotiating"].includes(r.status) && out.push(Object.assign({}, base, { id: `rfq:${r.id}:confirm`, stage: "confirm", sev: "warn", title: `Confirm ${unc.length} quote${1 === unc.length ? "" : "s"} on ${r.number}`, detail: `read by AI, not confirmed: ${unc.map((q) => q.vendor).join(", ")}`, yes: "Confirm" }));
@@ -189066,7 +189108,9 @@ function rfqDetailHtml(r) {
     unread = (r.quotes || []).filter((q) => q.unreadable && !q.noBid),
     canBuy = ["coord", "owner", "pm"].includes(role());
   let act = "";
-  if ("draft" === stage)
+  if (rfqPmHold(r))
+    act = `<div class="card rfq-sec"><h3>${r.ask.backAt ? "Sent Back" : "PM Review"}</h3><p class="small" data-nocase>${esc(r.ask.backAt ? `${r.ask.backBy || r.ask.pm} sent it back to ${r.ask.by}: ${r.ask.backNote}` : `Asked for by ${r.ask.by}. ${r.ask.pm || "The PM"} reads it before it goes to purchasing. Nothing goes to a vendor before that.`)}</p>${r.ask.note ? `<p class="small muted" data-nocase>${esc(r.ask.by)}: ${esc(r.ask.note)}</p>` : ""}${r.lines.map((l) => rfqLineCardHtml(l, !1)).join("") || '<p class="small muted">No lines yet.</p>'}${rfqPmMay(r) && !r.ask.backAt ? `<div class="rfq-row" style="margin-top:10px"><button class="btn primary" id="rfq-pm-ok">Approve</button><button class="btn" id="rfq-pm-back">Send Back</button></div>` : ""}</div>`;
+  else if ("draft" === stage)
     act = `<div class="card rfq-sec"><h3>Lines</h3>${r.lines.map((l) => rfqLineCardHtml(l, !1)).join("") || '<p class="small muted">No lines yet.</p>'}<div class="rfq-add"><input id="rfq-b-item" placeholder="Item" aria-label="Item"><div class="rfq-add-row"><input id="rfq-b-qty" type="number" min="1" placeholder="How many" aria-label="How many"><input id="rfq-b-unit" value="ea" aria-label="Unit"><button class="btn" id="rfq-b-add">Add</button></div></div><div class="rfq-row" style="margin-top:10px"><button class="btn primary" id="rfq-to-fm">Send to the Foreman</button><button class="btn" id="rfq-to-buy">Skip to Purchasing</button></div></div>`;
   else if ("foreman-review" === stage) act = `<div class="note">${esc(r.foreman)} checks the quantities on his phone (his For You card on Today). Nothing goes to a vendor before he approves.</div>`;
   else if ("purchasing" === stage && vprop)
@@ -189137,11 +189181,17 @@ function rfqWireDetail(host, r) {
     r.lines.push({ id: `L${r.lines.length + 1}`, key: "hand", item: item, spec: "", qty: qty, unit: $q("#rfq-b-unit").value.trim() || "ea", needBy: r.needBy, costCode: "", ai: !1, line: "", estimateLineId: "", coLineId: "" });
     save(), renderRfq();
   });
+  on("#rfq-pm-ok", () => rfqPmOk(r));
+  on("#rfq-pm-back", () =>
+    mbModal("Send Back", `<p class="small muted" style="margin:0 0 8px" data-nocase>${esc(r.number)} · ${esc(r.title)}</p>${mbF("What to Change", '<textarea data-f="why" rows="3"></textarea>')}`, { submit: "Send Back", onSubmit: (f) => (rfqPmBack(r, f.why) ? void 0 : !1) }),
+  );
   on("#rfq-to-fm", () => {
+    if (rfqPmHold(r)) return toast(`${r.number} waits on ${r.ask.pm || "the PM"}`);
     if (!r.lines.length) return toast("Add a line first");
     (r.status = "foreman-review"), rfqHist(r, "sent to the foreman", ""), save(), render(), rcToast(`${r.number} sent to ${r.foreman}`, [{ label: "Open", run: () => rfqOpenFor(r.id) }]);
   });
   on("#rfq-to-buy", () => {
+    if (rfqPmHold(r)) return toast(`${r.number} waits on ${r.ask.pm || "the PM"}`);
     if (!r.lines.length) return toast("Add a line first");
     (r.status = "purchasing"), rfqHist(r, "sent to purchasing", "no field review: not field material"), save(), render(), rcToast(`${r.number} is ready for vendors`, [{ label: "Open", run: () => rfqOpenFor(r.id) }]);
   });

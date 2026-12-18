@@ -63,7 +63,8 @@ const fgJobName = (p) => (p ? ("function" == typeof msgJobName ? msgJobName(p) :
 // this person's flags: the raises they sent, on any job (a phase report is the daily report's, not a flag)
 function fgMine() {
   const me = fgMe();
-  return ((DB.field && DB.field.raises) || []).filter((r) => r && r.by === me.name && fgKindOf(r.type) && !("function" == typeof fIsPhaseReport && fIsPhaseReport(r)));
+  const rfiPage = "function" == typeof frqMay && frqMay();
+  return ((DB.field && DB.field.raises) || []).filter((r) => r && r.by === me.name && fgKindOf(r.type) && !(rfiPage && "rfi" === r.type) && !("function" == typeof fIsPhaseReport && fIsPhaseReport(r)));
 }
 const fgOpenOnes = (L) => L.filter((r) => "closed" !== r.status);
 const fgLate = (r) => !["answered", "closed"].includes(r.status) && !!r.dueBy && r.dueBy < today();
@@ -432,6 +433,13 @@ document.addEventListener("click", (e) => {
   if ((b = t.closest("[data-fg-open]"))) return (fgSheet = b.dataset.fgOpen), void fgDraw();
   if ((b = t.closest("[data-fg-job]"))) return (fgPid = b.dataset.fgJob), (fgSheet = ""), void fgDraw();
   if ((b = t.closest("[data-fg-kind]"))) {
+    // a drawing question has its own page now (src/fieldrfi.js): one list for a question
+    if ("rfi" === b.dataset.fgKind && "function" == typeof frqOpen && frqMay()) {
+      const pid = fgPid,
+        ta0 = document.getElementById("fg-text"),
+        words = String(ta0 ? ta0.value : fgText).trim();
+      return (fgText = ""), fgClose(), void frqOpen({ pid: pid, mode: "rfi", text: words });
+    }
     fgKind = b.dataset.fgKind === fgKind ? "" : b.dataset.fgKind;
     fgDraw();
     const ta = document.getElementById("fg-text");
