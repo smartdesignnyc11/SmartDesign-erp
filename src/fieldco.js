@@ -224,8 +224,8 @@ function fcoOpen(o) {
   (fcoOn = !0), (fcoUid = me.id), (fcoAt = O.at || ""), (fcoSheet = ""), (fcoPick = ""), (fcoDec = ""), (fcoScroll = 0);
   const want = O.pid || ("function" == typeof fgHere ? fgHere() : "") || (S && S.id) || "";
   fcoPid = jobs.some((p) => p.id === want) ? want : jobs.some((p) => p.id === fcoPid) ? fcoPid : (jobs[0] || {}).id || "";
-  // started from a walkthrough's moment or an answered question: its words, and the link back
-  O.text && ((fcoWhat = String(O.text)), (fcoWhy = O.why || ""), (fcoWhere = O.where || ""), (fcoHours = ""), (fcoStop = !1), (fcoShots = []), (fcoSrc = O.src || null));
+  // started from a walkthrough's moment, an answered question or the Camera page: its words, its pictures, the link back
+  (O.text || O.shots) && ((fcoWhat = String(O.text || "")), (fcoWhy = O.why || ""), (fcoWhere = O.where || ""), (fcoHours = ""), (fcoStop = !1), (fcoShots = (O.shots || []).slice(0, 6)), (fcoSrc = O.src || null));
   fcoFresh = !0;
   ftCss(), fgCss(), "function" == typeof fdocCss && fdocCss(), "function" == typeof frqCss && frqCss(), fcoCss();
   fcoToastDown();

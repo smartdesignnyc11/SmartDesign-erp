@@ -173,7 +173,8 @@ function fgOpen(o) {
     const want = O.pid || fgHere() || (S && S.id) || "";
     fgPid = jobs.some((p) => p.id === want) ? want : jobs.some((p) => p.id === fgPid) ? fgPid : (jobs[0] || {}).id || "";
     O.kind && fgKindOf(O.kind) && (fgKind = O.kind);
-    O.text && ((fgText = String(O.text)), (fgShots = []));
+    // opened with words or pictures from another page (the RFI page, the Camera page): they are on the form
+    (O.text || O.shots) && ((fgText = String(O.text || "")), (fgShots = (O.shots || []).slice(0, 6)));
   }
   ftCss(), fgCss();
   try {

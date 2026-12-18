@@ -283,6 +283,14 @@ async def main():
                     await tap(pg, '#frq-page [data-frq-back]')
                     step(not await pg.evaluate("() => !!document.getElementById('frq-page')"), f'{who}: Back closes the RFI and RFQ page')
                     continue
+                if C[i] == 'Camera':
+                    # Camera has a page of its own (src/fieldcam.js, 12-18); it opened the office's Files page inside the
+                    # frame. The phone's camera opens with it. tests/field_camera_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('fcam-page'), take: !!document.querySelector('#fcam-page [data-fcam-take]'), send: document.querySelectorAll('#fcam-page .ft-primary').length, sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['take'] and own['send'] == 1 and own['sideways'] <= 0, f'{who}: Create > Camera opens the field app\'s own Camera page ({own})')
+                    await tap(pg, '#fcam-page [data-fcam-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('fcam-page')"), f'{who}: Back closes the Camera page')
+                    continue
                 if C[i] == 'Change Order':
                     # extra work, asked of the PM before it is built, on a page of its own (src/fieldco.js, Alan 12-18);
                     # nothing is priced or sent to a client from the phone. tests/field_co_walk.py walks it.

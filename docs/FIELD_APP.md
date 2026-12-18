@@ -806,6 +806,31 @@ Written before the code. What exists: the Flag page's Hidden Condition and Clien
 
 **Not in this round:** pricing and sending from the phone; the client's signature on site; a punch item from a walkthrough moment; a mark on To Do and a ring when the PM decides or the client approves; the assistant proposing an extra from a chat message or a daily report.
 
+## The Camera page (12-18; the plus walk found Camera still opening the office's Files page)
+
+Written before the code. What exists: the plus menu's Camera opens the office's Files page inside the frame and presses its camera button; the picture lands in the job's files with no job shown, no words, and the person is left on an office page. In a chat, Camera posts the picture in the chat; that stays as it is.
+
+**No new store.** A picture is a photo on the job's photo stream (`DB.photos` through `pstAddFile`, source From the Field), the same stream the project page's Photos tab, the office's Photos page and the client reports read. It is made smaller on the way in (1600 px), so a phone's 12-megapixel picture never sits in the records.
+
+**Who reads it and what they decide**
+- The person on site with something in front of them worth a picture: progress, a condition before it is covered (the Standard: "nothing is covered until the foreman has checked and photographed it"), damage, a delivery. Which job is known. They decide what it shows in a few words (or nothing), where, and whether the job needs to hear about it now or it is really a problem or extra work.
+- The PM, the designer or Alan later: what is this a picture of, where, who took it and when. So the words and the place are asked for at the moment the person knows them, never required.
+
+**The first screen, top to bottom.** The phone's camera opens with the page, so the shutter is one tap from the plus.
+1. The job.
+2. The pictures taken, each removable, with Take Photo and From Phone.
+3. What It Shows (one line, optional). Where (optional).
+4. Tell the Job Chat (off unless switched on; the pictures are on the line).
+5. One button: Save Photos. Under the switch, once there is a picture, for the people who have those pages: Flag a Problem (opens Flag with the pictures and the words) and Extra Work (opens Change Order with them). Back with pictures not yet saved asks before dropping them.
+6. Today on This Job: the pictures taken today on this job, newest first; a tap opens one full size.
+
+**Think past the ask**
+- *Not thought about:* pictures with no words are useless to the office a month later and to a client report; the page asks at the moment it costs five seconds. A full-size phone picture kept in a record slows the whole app; every picture is made smaller before it is kept.
+- *Better:* a picture that is really a problem or extra work goes straight to Flag or Change Order with the pictures on it, so nobody takes it twice. Today's pictures on the job are on the page, so the foreman sees what is already recorded before the wall is closed.
+- *What goes wrong:* a picture saved to the wrong job (the job is at the top, from where the person was); a client's home shared (nothing here goes to a client; the Standard's "no photos or posts of a client's home" is unchanged); a picker left open by a redraw (the camera's input lives outside the page).
+
+**Not in this round:** video. Alan asked for it ("Camera should be able to give the option for pictures and video... the video should be transcribing what they say"). It waits on two of his calls: the clip cap, and the speech-to-text account for the transcript. The Meeting page already records sound with pictures and marked moments. Also not here: drawing on a picture; picking the schedule phase a picture belongs to.
+
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.

@@ -15,11 +15,10 @@ plus and then every button on it, one at a time, and reads where the person land
 - who has which button follows Alan's rules: crew and drivers have no Meeting, RFI / RFQ or Change Order; the people
   he named for RFI and RFQ (the coordinator, billing and the controller, PMs, foremen, designers) have it.
 
-Two buttons are owed a page of their own and are printed as OWED, not passed, each with why:
+One button is owed a page of its own and is printed as OWED, not passed, with why:
 - Request Material opens the office's Material Requests page. Alan is asking Alberto and Angel how it should flow.
-- Camera opens the office's Files page and starts the camera. Its own page (photo and video, as Alan described on
-  page 2 of the mock-ups) is not built.
-An OWED button still has to open something and must not share its page with another button.
+An OWED button still has to open something and must not share its page with another button. (Camera was the second:
+it opened the office's Files page until src/fieldcam.js, 12-18.)
 
 Signing in is by script; every other step is a tap or a read of the screen.
 
@@ -36,11 +35,10 @@ PEOPLE = [('u_owner', 'owner'), ('u_alan', 'PM'), ('u_chen', 'coordinator'), ('u
           ('u_sarah', 'designer'), ('u_billing', 'billing'), ('u_controller', 'controller')]
 OWED = {
     'request': 'opens the office\'s Material Requests page; waits on what Alberto and Angel tell Alan',
-    'camera': 'opens the office\'s Files page and starts the camera; its own page (photo and video) is not built',
 }
 FIELD_ONLY = ('meeting', 'rfi', 'co')            # never for crew or drivers
 RFI_PEOPLE = ('owner', 'PM', 'coordinator', 'foreman', 'designer', 'billing', 'controller')
-PAGES = ['fco-page', 'frq-page', 'fmeet-page', 'fdl-page', 'fdoc-page', 'fg-page', 'ft-page']
+PAGES = ['fcam-page', 'fco-page', 'frq-page', 'fmeet-page', 'fdl-page', 'fdoc-page', 'fg-page', 'ft-page']
 
 def step(ok, msg):
     N[0] += 1

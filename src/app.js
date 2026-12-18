@@ -91413,10 +91413,22 @@ function mReadPhoto(cb, facing) {
       const f = inp.files && inp.files[0];
       if (!f) return;
       const rd = new FileReader();
-      (rd.onload = () => cb(rd.result, f)), rd.readAsDataURL(f);
+      // a phone's full-size picture (3 to 5 MB as text) is never handed on as it is: callers keep what they are given
+      // inside their records (a flag, a question, a task), and a few of those slow every save. Past M_PHOTO_KEEP it is
+      // made smaller the way an uploaded picture already is (compressImage: 1600 px, JPEG).
+      (rd.onload = () => {
+        const url = rd.result;
+        if (String(url).length <= M_PHOTO_KEEP || !/^image\//.test(f.type || "") || "function" != typeof compressImage) return cb(url, f);
+        compressImage(f).then(
+          (r) => cb(r && r.dataUrl ? r.dataUrl : url, f),
+          () => cb(url, f),
+        );
+      }),
+        rd.readAsDataURL(f);
     }),
     inp.click();
 }
+const M_PHOTO_KEEP = 7e5;
 function mSavePhoto(dataUrl, f, note) {
   if (!S) return;
   const id = uid("f"),

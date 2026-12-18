@@ -175,7 +175,7 @@ const FA_MENU = [
 ];
 // what the plus creates (mock-up 5b's Create), only what exists and works today for the person
 const FA_CREATE = [
-  { k: "camera", t: "Camera", s: "A photo on the job", ic: "camera", may: () => faMay("files") || faInChat(), go: () => faOpenView("files", "Camera", null, () => faPress('[data-fm-shoot="photo"]', "#file-cam")), chat: () => faChatFile(!0) },
+  { k: "camera", t: "Camera", s: "A photo on the job", ic: "camera", may: () => faMay("files") || faInChat(), go: () => ("function" == typeof fcamOpen ? fcamOpen({ shoot: !0 }) : faOpenView("files", "Camera", null, () => faPress('[data-fm-shoot="photo"]', "#file-cam"))), chat: () => faChatFile(!0) }, // the field app's own Camera page (src/fieldcam.js)
   // in a chat only (mock-up 5b): a photo already on the phone, posted in the chat
   { k: "photos", t: "Photos", s: "From this phone", ic: "camera", only: "chat", may: () => faInChat(), chat: () => faChatFile(!1) },
   { k: "request", t: "Request Material", s: "Say what you need", ic: "request", may: () => faMay("req"), go: () => faOpenView("req", "Material Requests") },
