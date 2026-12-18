@@ -9,8 +9,8 @@ The crew member (Alberto) writes a line in the job chat. The foreman (Angel) hol
 - Due takes a tap on a time in site words and refuses a time that has passed;
 - one tap on a face and "Send to Alberto" hands it over with a note; until he accepts, the page says so and the
   button is Remind, with Take It Back beside it.
-The crew member opens it in Spanish: who gave it, the note, when, the steps. He cannot change what the foreman set.
-Got It makes it his; Mark Done with steps open asks once; Problem sends the foreman a task.
+The crew member opens it in Spanish: who gave it, the note, when, the sub tasks (Alan, 12-18: "Let's call it sub task"). He cannot change what the foreman set.
+Got It makes it his; Mark Done with sub tasks open asks once; Problem sends the foreman a task.
 
 Signing in, the language and the switch are set by script; one record is aged by script to show Late; every other step
 is a tap, a typed key or a read of the screen. Records are read only to know what the screen must show.
@@ -149,7 +149,9 @@ async def main():
             await typ(pg, '#ft-step', s_)
         keeps = await pg.evaluate("() => (document.activeElement || {}).id === 'ft-step'")
         r = await pg.evaluate(REC)
-        step(len(r['steps']) == 3 and keeps, f"foreman: three steps are three lines and three taps of Enter; the box keeps the keyboard ({len(r['steps'])} steps)")
+        step(len(r['steps']) == 3 and keeps, f"foreman: three sub tasks are three lines and three taps of Enter; the box keeps the keyboard ({len(r['steps'])})")
+        names = await pg.evaluate("() => ({ heads: [...document.querySelectorAll('#ft-page .ft-h > span:first-child')].map(h => h.innerText.trim()), box: (document.getElementById('ft-step') || {}).placeholder || '', x: (document.querySelector('#ft-page [data-ft-stepx]') || { getAttribute: () => '' }).getAttribute('aria-label') })")
+        step(names['heads'][:1] == ['Sub Tasks'] and names['box'] == 'Add a sub task' and names['x'] == 'Remove Sub Task' and 'Steps' not in names['heads'], f"foreman: they are called Sub Tasks, in the heading, the box and the remove button ({names})")
         kept = await pg.evaluate("() => (document.getElementById('ft-who-note') || {}).value || ''")
         step(kept == NOTE, f'foreman: the note for Alberto is still there after adding steps ({kept!r})')
         await pg.evaluate("() => document.activeElement && document.activeElement.blur()")
@@ -204,7 +206,8 @@ async def main():
         lock = await pg.evaluate("() => ({ title: !!document.querySelector('#ft-page #ft-title'), sw: document.querySelectorAll('#ft-page .ft-sw').length, stepx: document.querySelectorAll('#ft-page [data-ft-stepx]').length, more: !!document.querySelector('#ft-page [data-ft-more]'), open: document.querySelectorAll('#ft-page .ft-card [data-ft-open]').length, add: !!document.querySelector('#ft-page #ft-step'), code: (document.querySelector('#ft-page .ft-code') || {}).innerText || '' })")
         step(not any(lock.values()), f'crew: nothing the foreman set can be changed here: no rename, no switches, no remove, no add, no menu, no task number ({lock})')
         step('Foto Obligatoria' in txt and 'Vence' in txt, 'crew: it says when it is due and that a photo is required, as plain lines')
-        eng = [w for w in ('Assigned To', 'Due', 'Steps', 'Notes and Photos', 'Photo Required', "Can't Do It", 'Got It', 'gave you this task') if re.search(r'(^|\n|\s)' + re.escape(w) + r'(\n|\s|$)', txt)]
+        step('Subtareas' in txt and 'Pasos' not in txt, 'crew: the list inside the task is headed Subtareas')
+        eng = [w for w in ('Assigned To', 'Due', 'Steps', 'Sub Tasks', 'Notes and Photos', 'Photo Required', "Can't Do It", 'Got It', 'gave you this task') if re.search(r'(^|\n|\s)' + re.escape(w) + r'(\n|\s|$)', txt)]
         step(not eng, f'crew: the page\'s own words are in Spanish ({eng})')
         step(await pg.evaluate(SIDEWAYS) <= 0, 'crew: the page does not scroll sideways')
         money.append(txt); await shot(pg, '5_crew_offered')
@@ -221,11 +224,11 @@ async def main():
         await pg.evaluate(HUSH)
         await tap(pg, '#ft-page [data-ft-step="0"]')
         r = await pg.evaluate(REC)
-        step(r['steps'] == [True, False, False], f"crew: he ticks a step ({r['steps']})")
+        step(r['steps'] == [True, False, False], f"crew: he ticks a sub task ({r['steps']})")
         await tap(pg, '#ft-page [data-ft-go]')
         ask = await pg.evaluate("() => ({ head: (document.querySelector('#ft-page .ft-st') || {}).innerText || '', btn: [...document.querySelectorAll('#ft-page .ft-sheet button')].map(b => b.innerText.trim()) })")
         r = await pg.evaluate(REC)
-        step('2' in ask['head'] and ask['btn'] == ['Volver', 'Terminar Igual'] and not r['done'], f"crew: finishing with two steps open asks once, and nothing is closed yet ({ask})")
+        step(ask['head'].replace('\n', ' ') == '2 Subtareas sin Terminar' and ask['btn'] == ['Volver', 'Terminar Igual'] and not r['done'], f"crew: finishing with two sub tasks open asks once, in his words, and nothing is closed yet ({ask})")
         await shot(pg, '7_crew_steps_open')
         await tap(pg, '#ft-page [data-ft-scrimx]')
         step(not await pg.evaluate(SHEET) and not (await pg.evaluate(REC))['done'], 'crew: Volver goes back to the task, still open')

@@ -32,7 +32,10 @@
    - while it waits on the other person the row says so in full-size words and the button is Remind, not Mark Done.
    - Due: time chips in site words, a past time is refused, a late task says Late in red.
    - Mark Done with steps open asks once; a required photo opens the camera first.
-   - Problem (the list the platform's Blocked sheet uses) makes a task for whoever gave it, as that sheet does. */
+   - Problem (the list the platform's Blocked sheet uses) makes a task for whoever gave it, as that sheet does.
+
+   The smaller things inside a task are Sub Tasks on this page (Alan, 12-18: "Let's call it sub task"; he asked what
+   "Steps" was). They are the record's checklist, the same one the platform's sheet shows under Checklist. */
 let ftKey = "",
   ftFresh = !1,
   ftSheet = "",
@@ -342,7 +345,7 @@ function ftSheetHtml(S) {
   // Mark Done with steps still open asks once
   if ("open" === ftSheet) {
     const n = (rec.checklist || []).filter((q) => !q.done).length;
-    return `${head(`<span data-nocase>${n}</span> ${1 === n ? "Step Open" : "Steps Open"}`)}<div class="ft-people">${(rec.checklist || []).filter((q) => !q.done).map((q) => `<div class="ft-p ro"><span class="ft-box"></span><span class="ft-pn wrap" data-nocase>${ftE(q.t)}</span></div>`).join("")}</div>
+    return `${head(`<span data-nocase>${n}</span> ${1 === n ? "Sub Task Open" : "Sub Tasks Open"}`)}<div class="ft-people">${(rec.checklist || []).filter((q) => !q.done).map((q) => `<div class="ft-p ro"><span class="ft-box"></span><span class="ft-pn wrap" data-nocase>${ftE(q.t)}</span></div>`).join("")}</div>
 <div class="ft-two"><button type="button" class="ft-second" data-ft-scrimx>Go Back</button><button type="button" class="ft-primary" data-ft-finish>Finish Anyway</button></div>`;
   }
   if ("shot" === ftSheet) return `<img class="ft-big" src="${ftE(ftPick)}" alt="Photo on the task">`;
@@ -379,7 +382,7 @@ function ftDraw() {
     stuck = S.stuck ? `<div class="ft-banner bad">${ftSvg("flag", 18)}<span><span>Problem</span>${S.stuck.key ? `<span data-nocase>: </span><span>${ftE(S.stuck.key)}</span>` : ""}${S.stuck.note || !S.stuck.key ? `<span data-nocase>: ${ftE(S.stuck.key ? S.stuck.note : S.stuck.why)}</span>` : ""}</span><span class="ft-bn"><span data-nocase>${ftE(tkFirst(S.stuck.to))}</span> <span>has it</span></span></div>` : "",
     stepsHtml = (edit) =>
       steps
-        .map((s, i) => `<div class="ft-step${s.done ? " on" : ""}"><button type="button" class="ft-tick" data-ft-step="${i}" role="checkbox" aria-checked="${!!s.done}" aria-label="${ftE(s.t)}"${S.done || S.offeredToMe ? " disabled" : ""}><span class="ft-box">${s.done ? ftSvg("check", 16, 2.4) : ""}</span><span class="ft-stt" data-nocase>${ftE(s.t)}</span></button>${edit && !s.done ? `<button type="button" class="ft-ib sm" data-ft-stepx="${i}" aria-label="Remove Step">${ftSvg("x", 16)}</button>` : ""}</div>`)
+        .map((s, i) => `<div class="ft-step${s.done ? " on" : ""}"><button type="button" class="ft-tick" data-ft-step="${i}" role="checkbox" aria-checked="${!!s.done}" aria-label="${ftE(s.t)}"${S.done || S.offeredToMe ? " disabled" : ""}><span class="ft-box">${s.done ? ftSvg("check", 16, 2.4) : ""}</span><span class="ft-stt" data-nocase>${ftE(s.t)}</span></button>${edit && !s.done ? `<button type="button" class="ft-ib sm" data-ft-stepx="${i}" aria-label="Remove Sub Task">${ftSvg("x", 16)}</button>` : ""}</div>`)
         .join(""),
     notes = `${T.shots ? `<div class="ft-shots">${T.shots}</div>` : ""}${T.notes ? `<div class="ft-notes">${T.notes}</div>` : ""}${needShot ? `<div class="ft-need">${ftSvg("photo", 16)}<span>Add a photo to finish</span></div>` : ""}${S.offeredToMe ? "" : `<div class="ft-comp"><input class="ft-compin" id="ft-note" placeholder="Add a note" aria-label="Add a note" enterkeyhint="send"><button type="button" class="ft-ib fill" data-ft-noteadd aria-label="Add the Note">${ftSvg("send", 20)}</button></div>`}`;
   let body;
@@ -396,7 +399,7 @@ function ftDraw() {
     ${photoOn && !S.done ? ftRow("photo", "Photo Required", "", "") : ""}
     ${"high" === rec.priority ? ftRow("flag", "Urgent", "", "") : ""}
   </div>
-  ${steps.length ? `<div class="ft-h"><span>Steps</span><span class="ft-hn" data-nocase>${nDone}/${steps.length}</span></div><div class="ft-card">${stepsHtml(!1)}</div>` : ""}
+  ${steps.length ? `<div class="ft-h"><span>Sub Tasks</span><span class="ft-hn" data-nocase>${nDone}/${steps.length}</span></div><div class="ft-card">${stepsHtml(!1)}</div>` : ""}
   <div class="ft-h"><span>Notes and Photos</span></div>
   ${notes}`;
   } else {
@@ -426,8 +429,8 @@ function ftDraw() {
     ${rec.followWith ? ftRow("person", "Follow Up With", ftE(rec.followWith), "", { data: !0 }) : ""}
     ${S.p && (S.canSched || S.sched) ? ftRow("sched", "Schedule", S.sched ? ftE(S.sched.name) : "Not on the Schedule", S.canSched ? "data-ft-open=sched" : "", { data: !!S.sched, empty: !S.sched, wrap: !0 }) : ""}
   </div>
-  <div class="ft-h"><span>Steps</span>${steps.length ? `<span class="ft-hn" data-nocase>${nDone}/${steps.length}</span>` : ""}</div>
-  <div class="ft-card">${stepsHtml(S.canEdit)}${S.done || !S.canEdit ? (steps.length ? "" : `<div class="ft-none">No steps</div>`) : `<div class="ft-add"><span class="ft-ri">${ftSvg("plus", 20)}</span><input class="ft-addin" id="ft-step" placeholder="Add a step" aria-label="Add a step" enterkeyhint="done"></div>`}</div>
+  <div class="ft-h"><span>Sub Tasks</span>${steps.length ? `<span class="ft-hn" data-nocase>${nDone}/${steps.length}</span>` : ""}</div>
+  <div class="ft-card">${stepsHtml(S.canEdit)}${S.done || !S.canEdit ? (steps.length ? "" : `<div class="ft-none">No sub tasks</div>`) : `<div class="ft-add"><span class="ft-ri">${ftSvg("plus", 20)}</span><input class="ft-addin" id="ft-step" placeholder="Add a sub task" aria-label="Add a sub task" enterkeyhint="done"></div>`}</div>
   <div class="ft-h"><span>Notes and Photos</span></div>
   ${notes}
   ${hist ? `<div class="ft-h"><span>History</span></div><ul class="ft-hist" data-nocase>${hist}</ul>` : ""}`;
@@ -593,7 +596,7 @@ document.addEventListener("click", (e) => {
       s = (S.rec.checklist || [])[i];
     if (!s) return;
     S.rec.checklist.splice(i, 1), tkLog(S.rec, { ev: "stepRemove", t: s.t }), save(), ftDraw();
-    return void toast(`Step removed: ${tdWords(s.t, 8)}`, [{ label: "Undo", run: () => (S.rec.checklist.splice(i, 0, s), save(), ftDraw()) }]);
+    return void toast(`Sub task removed: ${tdWords(s.t, 8)}`, [{ label: "Undo", run: () => (S.rec.checklist.splice(i, 0, s), save(), ftDraw()) }]);
   }
   if ((b = t.closest("[data-ft-step]"))) {
     const s = (S.rec.checklist || [])[+b.dataset.ftStep];
