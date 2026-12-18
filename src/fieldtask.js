@@ -38,6 +38,15 @@
    to that task with an option to edit. Any edits show up in history"). The form is for making a task and for Edit;
    every change made in it, here or at the desk, is a line in History with who and when.
 
+   The read page is the task's state, not the form with its boxes shut (Alan, 12-18: "You just gave me the same page
+   uneditable. What would someone need to see there? Sub tasks should also have their information and be able to assign
+   to someone else"). It answers, in this order: where it stands (Not Started, In Progress, Waiting on a person,
+   Blocked, Done), who gave it to whom and whether they have seen and accepted it, when it is due and how long is left
+   or how late it is, what proof it needs and whether it has it, how far along it is, and what was said and done last.
+   A sub task has its own person, due time and state. One given to somebody else is a task of its own on that person's
+   To Do (the one task list, crCreateTask, tied to its parent), so it is found, rung, accepted and finished like any
+   other, and the parent shows it with the person's name and where it stands.
+
    The smaller things inside a task are Sub Tasks on this page (Alan, 12-18: "Let's call it sub task"; he asked what
    "Steps" was). They are the record's checklist, the same one the platform's sheet shows under Checklist. */
 let ftKey = "",
@@ -48,6 +57,10 @@ let ftKey = "",
   ftDay = "",
   ftEdit = !1,
   ftEditN = 0,
+  ftSub = -1,
+  ftSubTo = "",
+  ftDueSub = -1,
+  ftBackTo = "",
   ftHistAll = !1,
   ftScroll = 0,
   ftSay = "";
@@ -225,7 +238,12 @@ function ftProblem(S, why, note) {
 function ftOpen(key, o) {
   const R = tkResolve(key);
   if (!R) return toast("That task is no longer here"), null;
-  (ftKey = R.key), (ftFresh = !!(o && o.fresh)), (ftSay = (o && o.say) || ""), (ftSheet = ""), (ftPick = ""), (ftTo = ""), (ftDay = ""), (ftEdit = !1), (ftHistAll = !1), (ftScroll = 0);
+  (ftKey = R.key), (ftFresh = !!(o && o.fresh)), (ftSay = (o && o.say) || ""), (ftSheet = ""), (ftPick = ""), (ftTo = ""), (ftDay = ""), (ftEdit = !1), (ftHistAll = !1), (ftScroll = 0), (ftSub = -1), (ftSubTo = ""), (ftDueSub = -1), (ftBackTo = (o && o.back) || "");
+  // when this person first saw it: the one who gave it reads "Seen" beside their name
+  try {
+    const me0 = tdyMe();
+    R.rec && ftMine(R) && me0.id && !((R.rec.seenAt = R.rec.seenAt || {})[me0.id]) && ((R.rec.seenAt[me0.id] = appNowIso()), save());
+  } catch (e) {}
   // a new task on a job starts under the schedule line its own words name, when one line plainly fits
   if (ftFresh)
     try {
@@ -240,25 +258,34 @@ function ftOpen(key, o) {
   ftDraw();
   return el;
 }
+// leaving a task's page: what the maker set while making it is the task, not a change to it; and this person has now
+// seen everything on it up to here
+function ftLeave(key, fresh) {
+  try {
+    const R = key ? tkResolve(key) : null,
+      me = tdyMe();
+    if (R && R.rec && ftMine(R) && me.id) {
+      const T = R.rec.thread || [],
+        last = T.length ? T[T.length - 1].id || "" : "",
+        M = (R.rec.sawEdit = R.rec.sawEdit || {});
+      fresh && T.forEach((e) => e.ev && (e.setup = !0));
+      (M[me.id] !== last || fresh) && ((M[me.id] = last), save());
+    }
+  } catch (e) {}
+}
+// from one task's page to another's (a sub task and the task it is part of), with the way back
+function ftGo(key, back) {
+  ftLeave(ftKey, ftFresh);
+  return ftOpen(key, back ? { back: back } : null);
+}
 function ftClose(quiet) {
   const el = document.getElementById("ft-page");
   el && el.remove();
   document.body.classList.remove("ft-open");
   const was = ftKey,
     fresh = ftFresh;
-  try {
-    const R = was ? tkResolve(was) : null,
-      me = tdyMe();
-    if (R && R.rec && ftMine(R) && me.id) {
-      const T = R.rec.thread || [],
-        last = T.length ? T[T.length - 1].id || "" : "",
-        M = (R.rec.sawEdit = R.rec.sawEdit || {});
-      // what the maker set while making the task is the task, not a change to it
-      fresh && T.forEach((e) => e.ev && (e.setup = !0));
-      (M[me.id] !== last || fresh) && ((M[me.id] = last), save());
-    }
-  } catch (e) {}
-  (ftKey = ""), (ftSheet = ""), (ftFresh = !1), (ftTo = ""), (ftEdit = !1);
+  ftLeave(was, fresh);
+  (ftKey = ""), (ftSheet = ""), (ftFresh = !1), (ftTo = ""), (ftEdit = !1), (ftBackTo = "");
   try {
     render();
   } catch (e) {}
@@ -280,13 +307,20 @@ function ftSaidAt(rec) {
   const hit = [rec.notes].concat((rec.thread || []).map((e) => e.text)).map((t) => FT_AUTO.exec(String(t || ""))).find(Boolean);
   return hit ? { time: hit[1], text: hit[2] } : null;
 }
-function ftThread(S) {
+function ftAskOf(S) {
+  const rec = S.rec,
+    H = S.H,
+    act = !!(H && /^(offered|accepted)$/.test(H.state || "")),
+    auto = rec.source && rec.source.chat && FT_AUTO.test(String(rec.notes || ""));
+  return (act && H.note) || (!auto && !rec.notesMoved && rec.notes) || "";
+}
+function ftThread(S, top) {
   const rec = S.rec,
     out = [],
     shots = [];
   // the note the chat wrote when it made the task repeats the message; the line under the title already says it
   const auto = rec.source && rec.source.chat && FT_AUTO.test(String(rec.notes || ""));
-  rec.notes && !rec.notesMoved && !auto && out.push(`<div class="ft-n"><span class="ft-nw" data-nocase>${ftE(tkFirst(rec.createdBy) || "Note")}</span><div class="ft-nt" data-nocase>${ftE(rec.notes)}</div></div>`);
+  rec.notes && !rec.notesMoved && !auto && String(rec.notes).trim() !== String(top || "").trim() && out.push(`<div class="ft-n"><span class="ft-nw" data-nocase>${ftE(tkFirst(rec.createdBy) || "Note")}</span><div class="ft-nt" data-nocase>${ftE(rec.notes)}</div></div>`);
   (rec.thread || []).forEach((e) => {
     const who = `${ftE(tkFirst(e.by) || "Someone")} · ${ftE(ftWhen(e.at))}`;
     if (e.text && FT_AUTO.test(e.text) && rec.source && rec.source.chat) return;
@@ -296,12 +330,112 @@ function ftThread(S) {
   });
   return { notes: out.join(""), shots: shots.join(""), n: shots.length };
 }
+// ---- sub tasks ------------------------------------------------------------------------------------------------------
+// A sub task is a line of the task's checklist. Kept by the task's own person it is a light line: a name, a due time,
+// who ticked it and when. Given to somebody else it is a task of its own (q.taskId), and the line reads that task.
+function ftKid(q) {
+  if (!q || !q.taskId) return null;
+  const pid = q.taskPid || "",
+    L = "action" === q.taskKind ? ((DB.projects || []).find((p) => p.id === pid) || {}).actions || [] : asFirmTasks(),
+    rec = L.find((a) => a.id === q.taskId);
+  return rec ? { rec: rec, key: `${q.taskKind}:${rec.id}:${pid}` } : null;
+}
+function ftSubInfo(q) {
+  const K = ftKid(q);
+  if (K) {
+    const r = K.rec,
+      H = r.handoff || null,
+      wait = !!(H && "offered" === H.state),
+      done = "done" === r.status;
+    return { kid: K, done: done, who: wait ? H.to : r.assignee || "", wait: wait, seen: wait && H.toUid ? (r.seenAt || {})[H.toUid] || "" : "", due: r.due || "", time: r.dueTime || "", at: done ? q.at || "" : "", late: !done && ftLate({ due: r.due || "" }, r) };
+  }
+  return { kid: null, done: !!q.done, who: q.done ? q.by || "" : "", wait: !1, seen: "", due: q.due || "", time: q.dueTime || "", at: q.done ? q.at || "" : "", late: !q.done && ftLate({ due: q.due || "" }, { dueTime: q.dueTime || "" }) };
+}
+// the task a sub task is part of, from the sub task's own record
+function ftParentOf(rec) {
+  const so = rec && rec.source && rec.source.subOf;
+  if (!so) return null;
+  const pid = rec.source.subPid || "",
+    kind = rec.source.subKind || "action",
+    L = "action" === kind ? ((DB.projects || []).find((p) => p.id === pid) || {}).actions || [] : asFirmTasks(),
+    par = L.find((a) => a.id === so);
+  return par ? { rec: par, key: `${kind}:${par.id}:${pid}` } : null;
+}
+// give a sub task to a person: it becomes their task, tied to this one
+function ftSubSend(S, i, to, note) {
+  const q = (S.rec.checklist || [])[i];
+  if (!q || q.taskId || !to) return null;
+  const made = crCreateTask({ title: q.t, for: S.p ? `p:${S.p.id}` : "firm", assignee: to, due: q.due || S.x.due || "", priority: S.rec.priority || "", notes: note || "", source: { field: !0, subOf: S.rec.id, subKind: S.x.kind, subPid: S.x.projectId || "" } });
+  if (!made || !made.rec) return null;
+  const t = q.due ? q.dueTime || "" : S.rec.dueTime || "";
+  t && (made.rec.dueTime = t);
+  S.sched && tkAddLink(made.rec, { kind: "sched", id: S.sched.id });
+  (made.rec.thread || []).forEach((e) => e.ev && (e.setup = !0));
+  Object.assign(q, { taskId: made.rec.id, taskKind: made.kind || S.x.kind, taskPid: made.projectId || "" });
+  tkLog(S.rec, { ev: "stepTo", t: q.t, to: to });
+  try {
+    audit("task", S.x.id, "sub-task", "", to, q.t);
+  } catch (e) {}
+  save();
+  return made;
+}
+// a sub task that is its own task is finished from its own page, its To Do row or the desk: whichever door, the line on
+// the task it is part of follows (tkToggle is the one door for done)
+{
+  const base = tkToggle;
+  tkToggle = function (kind, id, pid) {
+    const r = base.apply(this, arguments);
+    try {
+      const L = "action" === kind ? ((DB.projects || []).find((p) => p.id === pid) || {}).actions || [] : "firm" === kind ? asFirmTasks() : [],
+        c = L.find((a) => a.id === id),
+        P = c ? ftParentOf(c) : null,
+        q = P ? (P.rec.checklist || []).find((y) => y.taskId === id) : null,
+        done = !!c && "done" === c.status;
+      q && !!q.done !== done && ((q.done = done), (q.by = tdyMe().name || ""), (q.at = appNowIso()), tkLog(P.rec, { ev: "step", t: q.t, done: done }));
+    } catch (e) {}
+    return r;
+  };
+}
+// ---- where it stands ------------------------------------------------------------------------------------------------
+// how long is left today, or how late it is: a number a person can act on, beside the due time
+function ftLeft(x, rec, done) {
+  if (done || !x.due) return null;
+  const td = today();
+  if (x.due > td) return null;
+  if (x.due < td) {
+    const n = Math.round((parse(td) - parse(x.due)) / 864e5);
+    return { late: !0, say: 1 === n ? "Late by 1 day" : `Late by ${n} days` };
+  }
+  if (!rec.dueTime) return null;
+  const mins = (hm) => 60 * +hm.slice(0, 2) + +hm.slice(3, 5),
+    d = mins(rec.dueTime) - mins(ftNow()),
+    a = Math.abs(d),
+    n = a < 60 ? `${a} min` : `${Math.floor(a / 60)} h`;
+  return d >= 0 ? { late: !1, say: `${n} left` } : { late: !0, say: `Late by ${n}` };
+}
+function ftStatus(S) {
+  const rec = S.rec,
+    own = S.owner || "",
+    started = (rec.checklist || []).some((q) => ftSubInfo(q).done) || (rec.thread || []).some((e) => (e.img || (e.text && !FT_AUTO.test(e.text))) && e.by === own && !e.setup);
+  return S.done
+    ? { k: "ok", html: "Done" }
+    : S.stuck
+      ? { k: "bad", html: "Blocked" }
+      : S.offeredToMe
+        ? { k: "warn", html: "Waiting on You" }
+        : S.waiting
+          ? { k: "warn", html: `<span>Waiting on</span> <span data-nocase>${ftE(tkFirst(S.H.to))}</span>` }
+          : started
+            ? { k: "go", html: "In Progress" }
+            : { k: "", html: "Not Started" };
+}
 // The form: a task being made, or one its maker (or a lead) chose to edit. Everything else reads.
 const ftForm = (S) => !!((ftFresh || ftEdit) && S && S.canEdit);
 const ftEvCount = (rec) => ((rec && rec.thread) || []).length + ((rec && rec.handoffs) || []).length;
 // History: who did what to the task and when, newest first. It reads the two logs the platform keeps on a task (the
 // hand-offs and the thread's events), so a change made at the desk shows here as one made on the phone does.
-const FT_EDIT_EV = /^(title|due|dueTime|sched|needsPhoto|priority|stepAdd|stepRemove|owner|status)$/;
+const FT_EDIT_EV = /^(title|due|dueTime|sched|needsPhoto|priority|stepAdd|stepRemove|stepTo|stepDue|owner|status)$/;
+const ftDueHtml = (d, t) => (d ? `<span${ftDaySay(d) !== fmtL(d) ? "" : " data-nocase"}>${ftE(ftDaySay(d) !== fmtL(d) ? ftDaySay(d) : fmt(d))}</span>${t ? `<span data-nocase>, ${ftE(ftClock(d, t))}</span>` : ""}` : "");
 const ftDueSay = (d, t) => (d ? `${fmt(d)}${t ? ", " + ftClock(d, t) : ""}` : "");
 function ftHistory(S) {
   const rec = S.rec,
@@ -360,6 +494,10 @@ function ftHistory(S) {
         return A("added a sub task", { detail: e.t });
       case "stepRemove":
         return A("removed a sub task", { detail: e.t });
+      case "stepTo":
+        return A("gave a sub task to", { to: e.to, detail: e.t });
+      case "stepDue":
+        return A(e.to ? "set a sub task's due date" : "removed a sub task's due date", { detail: `${e.t}${e.to ? `: ${ftDueSay(e.to, e.toTime)}` : ""}`, was: ftDueSay(e.from, e.fromTime) });
       case "step":
         return A(e.done ? "finished a sub task" : "reopened a sub task", { detail: e.t });
       case "owner":
@@ -392,7 +530,9 @@ function ftSheetHtml(S) {
     head = (t) => `<div class="ft-sg" aria-hidden="true"></div><div class="ft-st">${t}</div>`;
   if ("due" === ftSheet) {
     const H = ftHours(S.p),
-      day = ftDay || x.due || td,
+      sq = ftDueSub >= 0 ? (rec.checklist || [])[ftDueSub] || {} : null,
+      cur = sq ? { due: sq.due || "", time: sq.dueTime || "" } : { due: x.due || "", time: rec.dueTime || "" },
+      day = ftDay || cur.due || td,
       now = ftNow(),
       days = [
         ["Today", td],
@@ -406,17 +546,18 @@ function ftSheetHtml(S) {
         ["End of Day", H.end],
         ["Any Time", ""],
       ];
-    return `${head("Due")}<div class="ft-gh">Day</div><div class="ft-chips" role="radiogroup" aria-label="Day">${days.map(([n, d]) => `<button type="button" class="ft-chip${day === d ? " on" : ""}" role="radio" aria-checked="${day === d}" data-ft-day="${d}"><b>${n}</b><span data-nocase>${ftE(fmt(d))}</span></button>`).join("")}</div>
-<div class="ft-gh">Time</div><div class="ft-chips four">${times.map(([n, t]) => `<button type="button" class="ft-chip${x.due === day && (rec.dueTime || "") === t && x.due ? " on" : ""}" data-ft-time="${t}"${t && day === td && t < now ? " disabled" : ""}><b>${n}</b>${t ? `<span data-nocase>${ftE(ftClock(day, t))}</span>` : ""}</button>`).join("")}</div>
-<div class="ft-f2"><label class="ft-f"><span class="ft-fl">Other Day</span><input type="date" id="ft-due-day" value="${ftE(day)}" min="${td}"></label><label class="ft-f"><span class="ft-fl">Other Time</span><input type="time" id="ft-due-time" value="${ftE(x.due === day ? rec.dueTime || "" : "")}" step="300"></label></div>
-<button type="button" class="ft-primary" data-ft-dueset>Set Due Date</button>${x.due ? `<button type="button" class="ft-quiet" data-ft-due="">No Due Date</button>` : ""}`;
+    return `${head("Due")}${sq ? `<div class="ft-subn" data-nocase>${ftE(sq.t || "")}</div>` : ""}<div class="ft-gh">Day</div><div class="ft-chips" role="radiogroup" aria-label="Day">${days.map(([n, d]) => `<button type="button" class="ft-chip${day === d ? " on" : ""}" role="radio" aria-checked="${day === d}" data-ft-day="${d}"><b>${n}</b><span data-nocase>${ftE(fmt(d))}</span></button>`).join("")}</div>
+<div class="ft-gh">Time</div><div class="ft-chips four">${times.map(([n, t]) => `<button type="button" class="ft-chip${cur.due === day && cur.time === t && cur.due ? " on" : ""}" data-ft-time="${t}"${t && day === td && t < now ? " disabled" : ""}><b>${n}</b>${t ? `<span data-nocase>${ftE(ftClock(day, t))}</span>` : ""}</button>`).join("")}</div>
+<div class="ft-f2"><label class="ft-f"><span class="ft-fl">Other Day</span><input type="date" id="ft-due-day" value="${ftE(day)}" min="${td}"></label><label class="ft-f"><span class="ft-fl">Other Time</span><input type="time" id="ft-due-time" value="${ftE(cur.due === day ? cur.time : "")}" step="300"></label></div>
+<button type="button" class="ft-primary" data-ft-dueset>Set Due Date</button>${cur.due ? `<button type="button" class="ft-quiet" data-ft-due="">No Due Date</button>` : ""}`;
   }
   if ("who" === ftSheet) {
     const P = tkPeopleFor(S.R),
       names = P.map((u) => u.name),
       on = "function" == typeof tkCrewOnJob && S.p ? tkCrewOnJob(S.p.id) : new Set(),
       field = (u) => /^(foreman|crew|driver|lead|plumber|electrician|asst_foreman)$/.test(u.role || ""),
-      one = (u) => `<button type="button" class="ft-p${ftTo === u.name ? " on" : ""}" role="radio" aria-checked="${ftTo === u.name}" data-ft-who="${ftE(u.name)}"><span class="ft-av" aria-hidden="true" data-nocase>${ftE(ftIni(u.name, names))}</span><span class="ft-pn" data-nocase>${ftE(u.name)}</span><span class="ft-pr">${ftE(TK_ROLE_SAY[u.role] || "")}</span><span class="ft-dot" aria-hidden="true"></span></button>`,
+      pick = ftSub >= 0 ? ftSubTo : ftTo,
+      one = (u) => `<button type="button" class="ft-p${pick === u.name ? " on" : ""}" role="radio" aria-checked="${pick === u.name}" data-ft-who="${ftE(u.name)}"><span class="ft-av" aria-hidden="true" data-nocase>${ftE(ftIni(u.name, names))}</span><span class="ft-pn" data-nocase>${ftE(u.name)}</span><span class="ft-pr">${ftE(TK_ROLE_SAY[u.role] || "")}</span><span class="ft-dot" aria-hidden="true"></span></button>`,
       grp = (t, L) => (L.length ? `<div class="ft-gh">${t}</div><div class="ft-people">${L.map(one).join("")}</div>` : ""),
       A = P.filter((u) => on.has(u.id)),
       B = P.filter((u) => !on.has(u.id) && field(u)),
@@ -432,6 +573,31 @@ function ftSheetHtml(S) {
       live = L.filter((s) => !s.start || s.start <= td).sort((a, b) => (a.id === sug ? -1 : b.id === sug ? 1 : 0)),
       later = L.filter((s) => s.start && s.start > td);
     return `${head("Schedule")}<div class="ft-sc" role="radiogroup" aria-label="Schedule">${live.length ? `<div class="ft-gh">Under Way</div><div class="ft-people">${live.map(one).join("")}</div>` : ""}${later.length ? `<div class="ft-gh">Later</div><div class="ft-people">${later.map(one).join("")}</div>` : ""}<div class="ft-people">${row("", "Not on the Schedule", "", !1)}</div></div>`;
+  }
+  if ("sub" === ftSheet) {
+    const q = (rec.checklist || [])[ftSub];
+    if (!q) return "";
+    const I = ftSubInfo(q),
+      may = S.canEdit && !S.done && !I.done && !I.kid,
+      P = may ? tkPeopleFor(S.R) : [],
+      on = may && "function" == typeof tkCrewOnJob && S.p ? tkCrewOnJob(S.p.id) : new Set(),
+      own = S.waiting ? S.H.to : S.owner,
+      crew = P.filter((u) => on.has(u.id) && u.name !== own).slice(0, 4),
+      names = crew.map((u) => u.name).concat(own ? [own] : [], ftSubTo ? [ftSubTo] : []),
+      face = (name, label, sel) => `<button type="button" class="ft-face${sel ? " on" : ""}" role="radio" aria-checked="${!!sel}" data-ft-subface="${ftE(name)}"><span class="ft-av" aria-hidden="true" data-nocase>${ftE(ftIni(name || own || "?", names))}</span><span data-nocase>${ftE(label)}</span></button>`,
+      dueSay = I.due ? ftDueHtml(I.due, I.time) : "No Due Date",
+      state = I.done
+        ? `<span class="ft-chipst ok">${ftSvg("check", 14, 2.4)}<span>Done</span></span>${I.who || I.at ? `<span class="ft-subw" data-nocase>${ftE([tkFirst(I.who), ftWhen(I.at)].filter(Boolean).join(" · "))}</span>` : ""}`
+        : I.wait
+          ? `<span class="ft-chipst warn"><span>Waiting on</span> <span data-nocase>${ftE(tkFirst(I.who))}</span></span><span class="ft-subw">${I.seen ? `<span>Seen</span> <span data-nocase>${ftE(ftWhen(I.seen))}</span>` : "Not seen yet"}</span>`
+          : `<span class="ft-chipst">Not Done</span>${I.late ? `<span class="ft-late">Late</span>` : ""}`;
+    return `${head("Sub Task")}<div class="ft-subn" data-nocase>${ftE(q.t)}</div><div class="ft-substate">${state}</div>
+<div class="ft-card">${
+      may
+        ? `${ftRow("person", "Assigned To", ftE(tkFirst(ftSubTo || own) || "Nobody Yet"), "", { data: !0, sub: ftSubTo ? `<span class="ft-wait">Not sent yet</span>` : "" })}<div class="ft-faces" role="radiogroup" aria-label="Assigned To">${face("", tkFirst(own) || "Me", !ftSubTo)}${crew.map((u) => face(u.name, tkFirst(u.name), ftSubTo === u.name)).join("")}${ftSubTo && !crew.some((u) => u.name === ftSubTo) ? face(ftSubTo, tkFirst(ftSubTo), !0) : ""}<button type="button" class="ft-face" data-ft-subwho><span class="ft-av" aria-hidden="true">${ftSvg("more", 18)}</span><span>More</span></button></div>${ftSubTo ? `<input class="ft-in ft-whonote" id="ft-sub-note" placeholder="Add a note" aria-label="Add a note" value="${ftE((document.getElementById("ft-sub-note") || {}).value || "")}">` : ""}`
+        : ftRow("person", "Assigned To", ftE(tkFirst(I.who || own) || "Nobody Yet"), "", { data: !0 })
+    }${ftRow("day", "Due", dueSay, may ? "data-ft-subdue" : "", { empty: !I.due })}</div>
+${I.kid ? `<button type="button" class="ft-primary" data-ft-kid="${ftE(I.kid.key)}">Open Sub Task</button>` : ftSubTo ? `<button type="button" class="ft-primary" data-ft-subsend>Send to <span data-nocase>${ftE(tkFirst(ftSubTo))}</span></button>` : ""}${S.canEdit && !S.done && !I.kid ? `<button type="button" class="ft-quiet bad" data-ft-stepx="${ftSub}">Remove Sub Task</button>` : ""}`;
   }
   if ("more" === ftSheet) {
     const mine = S.rec.createdBy === S.me.name;
@@ -451,8 +617,8 @@ function ftSheetHtml(S) {
   }
   // Mark Done with steps still open asks once
   if ("open" === ftSheet) {
-    const n = (rec.checklist || []).filter((q) => !q.done).length;
-    return `${head(`<span data-nocase>${n}</span> ${1 === n ? "Sub Task Open" : "Sub Tasks Open"}`)}<div class="ft-people">${(rec.checklist || []).filter((q) => !q.done).map((q) => `<div class="ft-p ro"><span class="ft-box"></span><span class="ft-pn wrap" data-nocase>${ftE(q.t)}</span></div>`).join("")}</div>
+    const n = (rec.checklist || []).filter((q) => !ftSubInfo(q).done).length;
+    return `${head(`<span data-nocase>${n}</span> ${1 === n ? "Sub Task Open" : "Sub Tasks Open"}`)}<div class="ft-people">${(rec.checklist || []).filter((q) => !ftSubInfo(q).done).map((q) => `<div class="ft-p ro"><span class="ft-box"></span><span class="ft-pn wrap" data-nocase>${ftE(q.t)}</span></div>`).join("")}</div>
 <div class="ft-two"><button type="button" class="ft-second" data-ft-scrimx>Go Back</button><button type="button" class="ft-primary" data-ft-finish>Finish Anyway</button></div>`;
   }
   if ("shot" === ftSheet) return `<img class="ft-big" src="${ftE(ftPick)}" alt="Photo on the task">`;
@@ -471,8 +637,12 @@ function ftDraw() {
     me = S.me,
     src = tkSourceOf(S.R),
     steps = rec.checklist || [],
-    nDone = steps.filter((s) => s.done).length,
-    T = ftThread(S),
+    SI = steps.map(ftSubInfo),
+    nDone = SI.filter((I) => I.done).length,
+    left = ftLeft(x, rec, S.done),
+    form = ftForm(S),
+    ask = form ? "" : ftAskOf(S),
+    T = ftThread(S, ask),
     said = ftSaidAt(rec),
     code = rec.code || x.code || "",
     late = !S.done && ftLate(x, rec),
@@ -481,7 +651,7 @@ function ftDraw() {
     lateTag = late ? `<span class="ft-late">Late</span>` : "",
     photoOn = tkNeedsPhoto(x, rec),
     needShot = !!(S.proofNeed && "photos" === S.proofNeed.kind && !S.proofMet),
-    form = ftForm(S),
+    wantShot = tkNeedsPhoto(x, rec) || !!(S.proofNeed && "photos" === S.proofNeed.kind),
     HL = form ? [] : ftHistory(S),
     chg = form ? [] : ftChanged(S, HL),
     toFirst = tkFirst(ftTo || (S.waiting ? H.to : "")),
@@ -506,38 +676,73 @@ function ftDraw() {
     second = form ? "" : S.offeredToMe ? `<button type="button" class="ft-second" data-ft-open="decline">Can't Do It</button>` : S.waiting ? `<button type="button" class="ft-second" data-ft-back2>Take It Back</button>` : S.doer && !S.done ? `<button type="button" class="ft-second" data-ft-open="problem">Problem</button>` : "",
     cam = S.done || S.offeredToMe || S.waiting || (form && !ftFresh) ? "" : `<button type="button" class="ft-ib ring" data-ft-cam aria-label="Add a Photo">${ftSvg("photo", 24)}</button>`,
     stuck = S.stuck ? `<div class="ft-banner bad">${ftSvg("flag", 18)}<span><span>Problem</span>${S.stuck.key ? `<span data-nocase>: </span><span>${ftE(S.stuck.key)}</span>` : ""}${S.stuck.note || !S.stuck.key ? `<span data-nocase>: ${ftE(S.stuck.key ? S.stuck.note : S.stuck.why)}</span>` : ""}</span><span class="ft-bn"><span data-nocase>${ftE(tkFirst(S.stuck.to))}</span> <span>has it</span></span></div>` : "",
+    // a sub task: the box ticks it, its words open what there is to know about it (who, when, where it stands)
+    subLine = (I) => {
+      const bits = [];
+      I.kid && bits.push(`<span class="ft-kidw"><span class="ft-av xs" aria-hidden="true" data-nocase>${ftE(ftIni(I.who))}</span><span data-nocase>${ftE(tkFirst(I.who))}</span></span>`);
+      const fin = [I.kid ? "" : tkFirst(I.who), ftWhen(I.at)].filter(Boolean).join(" · ");
+      I.done ? fin && bits.push(`<span data-nocase>${ftE(fin)}</span>`) : I.due && bits.push(`<span${I.late ? ' class="bad"' : ""}>${ftDueHtml(I.due, I.time)}</span>`);
+      !I.done && I.wait && bits.push(`<span class="warn">Not accepted yet</span>`);
+      !I.done && I.late && bits.push(`<span class="bad">Late</span>`);
+      return bits.map((b) => `<span class="ft-bit">${b}</span>`).join("");
+    },
     stepsHtml = (edit) =>
       steps
-        .map((s, i) => `<div class="ft-step${s.done ? " on" : ""}"><button type="button" class="ft-tick" data-ft-step="${i}" role="checkbox" aria-checked="${!!s.done}" aria-label="${ftE(s.t)}"${S.done || S.offeredToMe ? " disabled" : ""}><span class="ft-box">${s.done ? ftSvg("check", 16, 2.4) : ""}</span><span class="ft-stt" data-nocase>${ftE(s.t)}</span></button>${edit && !s.done ? `<button type="button" class="ft-ib sm" data-ft-stepx="${i}" aria-label="Remove Sub Task">${ftSvg("x", 16)}</button>` : ""}</div>`)
+        .map((q, i) => {
+          const I = SI[i],
+            line = subLine(I),
+            lock = S.done || S.offeredToMe;
+          return `<div class="ft-step${I.done ? " on" : ""}"><button type="button" class="ft-tick" ${I.kid ? `data-ft-sub="${i}"` : `data-ft-step="${i}"`} role="checkbox" aria-checked="${I.done}" aria-label="${ftE(q.t)}"${lock && !I.kid ? " disabled" : ""}><span class="ft-box">${I.done ? ftSvg("check", 16, 2.4) : ""}</span></button><button type="button" class="ft-stb" data-ft-sub="${i}"><span class="ft-stt" data-nocase>${ftE(q.t)}</span>${line ? `<span class="ft-sti">${line}</span>` : ""}</button>${edit && !I.done && !I.kid ? `<button type="button" class="ft-ib sm" data-ft-stepx="${i}" aria-label="Remove Sub Task">${ftSvg("x", 16)}</button>` : `<span class="ft-rc" aria-hidden="true">${ftSvg("chev", 16)}</span>`}</div>`;
+        })
         .join(""),
+    bar2 = steps.length ? `<div class="ft-prog" aria-hidden="true"><i style="width:${Math.round((100 * nDone) / steps.length)}%"></i></div>` : "",
     notes = `${T.shots ? `<div class="ft-shots">${T.shots}</div>` : ""}${T.notes ? `<div class="ft-notes">${T.notes}</div>` : ""}${needShot ? `<div class="ft-need">${ftSvg("photo", 16)}<span>Add a photo to finish</span></div>` : ""}${S.offeredToMe ? "" : `<div class="ft-comp"><input class="ft-compin" id="ft-note" placeholder="Add a note" aria-label="Add a note" enterkeyhint="send"><button type="button" class="ft-ib fill" data-ft-noteadd aria-label="Add the Note">${ftSvg("send", 20)}</button></div>`}`;
   let body;
   if (!form) {
     // A task that exists, read: who gave it, what it says, who has it, when, the sub tasks, the proof, what changed.
     // The person it was given to sees it plainer still (no number, no schedule, no source), and nobody reshapes it here.
-    const gv = S.giver ? tdyUserOf(S.giver) : null,
-      toMe = !!(H && H.note && /^(offered|accepted)$/.test(H.state || "") && (H.by || H.from) !== me.name),
-      whoVal = S.waiting ? ftE(tkFirst(H.to)) : ftE(tkFirst(S.owner) || "Nobody Yet"),
-      whoSub = S.waiting ? `<span class="ft-wait">${H.nudgedAt ? `<span>Reminded</span> <span data-nocase>${ftE(ftWhen(H.nudgedAt))}</span>` : "Not accepted yet"}</span>` : "",
+    const St = ftStatus(S),
+      act = !!(H && /^(offered|accepted)$/.test(H.state || "")),
+      from = act ? H.by || H.from || "" : rec.createdBy || "",
+      to = S.waiting || S.offeredToMe ? H.to : S.owner || "",
+      toU = to ? tdyUserOf(to) : null,
+      fromU = from ? tdyUserOf(from) : null,
+      toMe = !!(H && H.note && act && (H.by || H.from) !== me.name),
+      par = ftParentOf(rec),
+      seen = toU ? (rec.seenAt || {})[toU.id] || "" : "",
+      you = (n) => (n === me.name ? `<span>You</span>` : `<span data-nocase>${ftE(tkFirst(n) || "Nobody Yet")}</span>`),
+      msgTo = S.doer || S.offeredToMe ? fromU : toU && toU.id !== me.id ? toU : fromU && fromU.id !== me.id ? fromU : null,
+      // what the other side has done with it: seen, accepted, reminded, finished
+      fin = S.done ? (rec.thread || []).filter((e) => "done" === e.ev).pop() : null,
+      bits = S.done
+        ? [`<span><span>Finished</span> <span data-nocase>${ftE(fin ? ftWhen(fin.at) : rec.completedAt ? fmt(rec.completedAt) : "")}</span></span>`]
+        : H && "offered" === H.state
+          ? [`<span class="warn">Not accepted yet</span>`, S.offeredToMe ? "" : seen ? `<span><span>Seen</span> <span data-nocase>${ftE(ftWhen(seen))}</span></span>` : `<span>Not seen yet</span>`, H.nudgedAt ? `<span><span>Reminded</span> <span data-nocase>${ftE(ftWhen(H.nudgedAt))}</span></span>` : ""]
+          : H && "accepted" === H.state && H.decidedAt
+            ? [`<span><span>Accepted</span> <span data-nocase>${ftE(ftWhen(H.decidedAt))}</span></span>`]
+            : [],
+      toSay = bits.filter(Boolean).map((b) => `<span class="ft-bit">${b}</span>`).join(""),
+      one = (label, n) => `<div class="ft-wp"><span class="ft-av" aria-hidden="true" data-nocase>${ftE(ftIni(n || "?"))}</span><span class="ft-wt"><span class="ft-wl">${label}</span><span class="ft-wn">${you(n)}</span></span></div>`,
+      who = `<div class="ft-who"><div class="ft-wr">${from && from !== to ? `${one("From", from)}<span class="ft-arrow" aria-hidden="true">${ftSvg("send", 18)}</span>` : ""}${one("Assigned To", to)}${msgTo && msgTo.id !== me.id ? `<button type="button" class="ft-ib ring" data-ft-msg="${ftE(msgTo.name)}" aria-label="Message">${ftSvg("chat", 22)}</button>` : ""}</div>${toSay ? `<div class="ft-ws">${toSay}</div>` : ""}</div>`,
+      camFrom = !S.doer && src && !par ? (S.p ? String(src.label).replace(` in ${shortName(S.p)}`, "") : String(src.label)) : "",
       shown = ftHistAll ? HL : HL.slice(0, 4);
-    body = `${S.done ? `<div class="ft-banner ok">${ftSvg("check", 18)}<span>Done</span></div>` : ""}
+    body = `<div class="ft-chipsrow"><span class="ft-chipst ${St.k}">${"ok" === St.k ? ftSvg("check", 14, 2.4) : ""}<span>${St.html}</span></span>${late ? `<span class="ft-chipst bad">Late</span>` : ""}${"high" === rec.priority && !S.done ? `<span class="ft-chipst ink">${ftSvg("flag", 13)}<span>Urgent</span></span>` : ""}</div>
   ${chg.length ? `<div class="ft-banner ft-changed"><span class="ft-chgh">${ftSvg("pen", 16)}<span>Changed since you last looked</span></span><ul class="ft-hist ft-hin">${chg.slice(0, 3).map((l) => l.html).join("")}</ul></div>` : ""}
-  ${S.giver ? `<div class="ft-from"><span class="ft-av" aria-hidden="true" data-nocase>${ftE(ftIni(S.giver))}</span><span class="ft-fromt">${S.offeredToMe ? `<span data-nocase>${ftE(tkFirst(S.giver))}</span> <span>gave you this task</span>` : `<span>From</span> <span data-nocase>${ftE(tkFirst(S.giver))}</span>`}</span>${gv && gv.id !== me.id ? `<button type="button" class="ft-ib ring" data-ft-msg aria-label="Message">${ftSvg("chat", 22)}</button>` : ""}</div>` : ""}
   <div class="ft-title ro" data-nocase>${ftE(x.title || "")}</div>
-  ${toMe ? `<div class="ft-say" data-nocase>${ftE(H.note)}</div>` : ""}
-  ${!S.doer && src ? `<button type="button" class="ft-src" data-ft-src>${ftSvg("link", 16)}<span><span data-nocase>${ftE(S.p ? String(src.label).replace(` in ${shortName(S.p)}`, "") : src.label)}</span>${said ? `<span data-nocase> · ${ftE(said.time)}</span>` : ""}</span></button>` : ""}
-  ${!S.doer && said && said.text && said.text.trim() !== String(x.title || "").trim() ? `<div class="ft-quote" data-nocase>${ftE(said.text)}</div>` : ""}
+  ${S.offeredToMe && S.giver ? `<div class="ft-gave"><span data-nocase>${ftE(tkFirst(S.giver))}</span> <span>gave you this task</span></div>` : ""}
+  ${ask ? `<div class="ft-say${toMe || S.doer ? "" : " mine"}" data-nocase>${ftE(ask)}</div>` : ""}
   ${stuck}
+  ${who}
   <div class="ft-card">
-    ${S.doer ? "" : ftRow("person", "Assigned To", whoVal, "", { data: !0, sub: whoSub })}
-    ${S.waiting && H.note ? `<div class="ft-sent" data-nocase>${ftE(H.note)}</div>` : ""}
-    ${ftRow("day", "Due", dueSay + lateTag, "", { empty: !x.due })}
-    ${photoOn && !S.done ? ftRow("photo", "Photo Required", "", "") : ""}
-    ${"high" === rec.priority && !S.done ? ftRow("flag", "Urgent", "", "") : ""}
+    ${ftRow("day", "Due", dueSay, "", { empty: !x.due, sub: left ? `<span class="${left.late ? "bad" : "warn"}">${ftE(left.say)}</span>` : "" })}
+    ${wantShot && !S.done ? ftRow("photo", "Photo Required", T.n ? `<span data-nocase>${T.n}</span> <span>${1 === T.n ? "photo" : "photos"}</span>` : `<span class="warn">None yet</span>`, "") : ""}
     ${rec.followWith ? ftRow("person", "Follow Up With", ftE(rec.followWith), "", { data: !0 }) : ""}
     ${!S.doer && S.sched ? ftRow("sched", "Schedule", ftE(S.sched.name), "", { data: !0, wrap: !0 }) : ""}
+    ${par ? ftRow("link", "Part Of", ftE(par.rec.title || ""), `data-ft-parent="${ftE(par.key)}"`, { data: !0, wrap: !0 }) : ""}
+    ${camFrom && !(S.p && [shortName(S.p), S.p.name].includes(camFrom)) ? ftRow("link", "Came From", `${ftE(camFrom)}${said ? ` · ${ftE(said.time)}` : ""}`, "data-ft-src", { data: !0, wrap: !0 }) : ""}
   </div>
-  ${steps.length ? `<div class="ft-h"><span>Sub Tasks</span><span class="ft-hn" data-nocase>${nDone}/${steps.length}</span></div><div class="ft-card">${stepsHtml(!1)}</div>` : ""}
+  ${!S.doer && said && said.text && said.text.trim() !== String(x.title || "").trim() ? `<div class="ft-quote" data-nocase>${ftE(said.text)}</div>` : ""}
+  ${steps.length ? `<div class="ft-h"><span>Sub Tasks</span><span class="ft-hn" data-nocase>${nDone}/${steps.length}</span></div>${bar2}<div class="ft-card">${stepsHtml(!1)}</div>` : ""}
   <div class="ft-h"><span>Notes and Photos</span></div>
   ${notes}
   ${HL.length ? `<div class="ft-h"><span>History</span>${HL.length > 4 ? `<button type="button" class="ft-hmore" data-ft-histall>${ftHistAll ? "Show Less" : "Show All"}</button>` : ""}</div><ul class="ft-hist">${shown.map((l) => l.html).join("")}</ul>` : ""}`;
@@ -626,6 +831,18 @@ function ftSetDue(day, time) {
   time = day && /^\d\d:\d\d$/.test(String(time || "")) ? time : "";
   if (day && day < today()) return void ftSaid("That day has passed");
   if (day === today() && time && time < ftNow()) return void ftSaid("That time has passed");
+  if (ftDueSub >= 0) {
+    const q = (rec.checklist || [])[ftDueSub],
+      wd = (q && q.due) || "",
+      wt = (q && q.dueTime) || "";
+    if (!q) return;
+    if (day !== wd || time !== wt) {
+      day ? ((q.due = day), time ? (q.dueTime = time) : delete q.dueTime) : (delete q.due, delete q.dueTime);
+      tkLog(rec, { ev: "stepDue", t: q.t, from: wd, fromTime: wt, to: day, toTime: time });
+    }
+    (ftSheet = "sub"), (ftDueSub = -1), (ftDay = ""), save(), ftDraw();
+    return void ftSaid(day ? `Due ${ftDaySay(day) === fmtL(day) ? fmtL(day) : ftDaySay(day).toLowerCase()}${time ? ` at ${ftClock(day, time)}` : ""}` : "No due date");
+  }
   const wasD = S.x.due || "";
   if (day !== wasD) {
     if (!tkSetDue(S.R, day)) return;
@@ -696,9 +913,24 @@ document.addEventListener("click", (e) => {
     S = ftState();
   if (!S) return;
   let b;
-  if (t.matches("[data-ft-scrim]")) return (ftSheet = ""), void ftDraw();
+  if (t.matches("[data-ft-scrim]")) return (ftSheet = ""), (ftSub = -1), (ftSubTo = ""), (ftDueSub = -1), void ftDraw();
   // Back from Edit is back to the task; what was changed is already kept
-  if (t.closest("[data-ft-back]")) return ftEdit && !ftFresh ? ((ftEdit = !1), (ftTo = ""), void ftDraw()) : void ftClose();
+  if (t.closest("[data-ft-back]")) return ftEdit && !ftFresh ? ((ftEdit = !1), (ftTo = ""), void ftDraw()) : ftBackTo && tkResolve(ftBackTo) ? void ftGo(ftBackTo) : void ftClose();
+  // a sub task: its own sheet, its own person, its own due time
+  if ((b = t.closest("[data-ft-stepx]")) && "sub" === ftSheet) (ftSheet = ""), (ftSub = -1), (ftSubTo = "");
+  else if ((b = t.closest("[data-ft-sub]"))) return (ftSub = +b.dataset.ftSub), (ftSubTo = ""), (ftDueSub = -1), (ftSheet = "sub"), void ftDraw();
+  if ((b = t.closest("[data-ft-subface]"))) return (ftSubTo = b.dataset.ftSubface), void ftDraw();
+  if (t.closest("[data-ft-subwho]")) return (ftSheet = "who"), void ftDraw();
+  if (t.closest("[data-ft-subdue]")) return (ftDueSub = ftSub), (ftDay = ""), (ftSheet = "due"), void ftDraw();
+  if (t.closest("[data-ft-subsend]")) {
+    const to = ftSubTo,
+      note = ((document.getElementById("ft-sub-note") || {}).value || "").trim();
+    if (!ftSubSend(S, ftSub, to, note)) return;
+    (ftSheet = ""), (ftSub = -1), (ftSubTo = ""), ftDraw();
+    return void ftSaid(`Sent to ${tkFirst(to)}`);
+  }
+  if ((b = t.closest("[data-ft-kid]"))) return void ftGo(b.dataset.ftKid, ftKey);
+  if ((b = t.closest("[data-ft-parent]"))) return void ftGo(b.dataset.ftParent, ftKey);
   if (t.closest("[data-ft-edit]")) return S.canEdit ? ((ftEdit = !0), (ftEditN = ftEvCount(S.rec)), (ftScroll = 0), void ftDraw()) : void 0;
   if (t.closest("[data-ft-histall]")) return (ftHistAll = !ftHistAll), void ftDraw();
   if (t.closest("[data-ft-rename]")) {
@@ -706,10 +938,10 @@ document.addEventListener("click", (e) => {
     return void (ta && (ta.focus(), ta.setSelectionRange(ta.value.length, ta.value.length)));
   }
   if (t.closest("[data-ft-more]")) return (ftSheet = "more"), void ftDraw();
-  if ((b = t.closest("[data-ft-open]"))) return (ftSheet = b.dataset.ftOpen), (ftPick = ""), (ftDay = ""), void ftDraw();
+  if ((b = t.closest("[data-ft-open]"))) return (ftSheet = b.dataset.ftOpen), (ftPick = ""), (ftDay = ""), (ftSub = -1), (ftSubTo = ""), (ftDueSub = -1), void ftDraw();
   if (t.closest("[data-ft-scrimx]")) return (ftSheet = ""), void ftDraw();
   if ((b = t.closest("[data-ft-day]"))) return (ftDay = b.dataset.ftDay), void ftDraw();
-  if ((b = t.closest("[data-ft-time]"))) return void ftSetDue(ftDay || S.x.due || today(), b.dataset.ftTime);
+  if ((b = t.closest("[data-ft-time]"))) return void ftSetDue(ftDay || (ftDueSub >= 0 ? ((S.rec.checklist || [])[ftDueSub] || {}).due : S.x.due) || today(), b.dataset.ftTime);
   if ((b = t.closest("[data-ft-face]"))) {
     ftTo = b.dataset.ftFace;
     ftDraw();
@@ -718,8 +950,8 @@ document.addEventListener("click", (e) => {
   if ((b = t.closest("[data-ft-why]"))) return (ftPick = b.dataset.ftWhy), void ftDraw();
   if (t.closest("[data-ft-finish]")) return (ftSheet = ""), void ftFinish(S, !0);
   if (t.closest("[data-ft-back2]")) return void ftTakeBack(S);
-  if (t.closest("[data-ft-msg]")) {
-    const u = S.giver ? tdyUserOf(S.giver) : null,
+  if ((b = t.closest("[data-ft-msg]"))) {
+    const u = tdyUserOf(b.dataset.ftMsg || S.giver || ""),
       T = u && "function" == typeof msgDirectWith ? msgDirectWith(u.id, !0) : null,
       k = T && (T.key || T.id);
     return void (k && (save(), ftClose(!0), faOpenChat(k, u.name)));
@@ -734,7 +966,7 @@ document.addEventListener("click", (e) => {
       tm = ((document.getElementById("ft-due-time") || {}).value || "").slice(0, 5);
     return d ? void ftSetDue(d, tm) : void ftSaid("Pick a day");
   }
-  if ((b = t.closest("[data-ft-who]"))) return (ftTo = b.dataset.ftWho), (ftSheet = ""), void ftDraw();
+  if ((b = t.closest("[data-ft-who]"))) return ftSub >= 0 ? ((ftSubTo = b.dataset.ftWho === (S.waiting ? S.H.to : S.owner) ? "" : b.dataset.ftWho), (ftSheet = "sub"), void ftDraw()) : ((ftTo = b.dataset.ftWho), (ftSheet = ""), void ftDraw());
   if ((b = t.closest("[data-ft-sched]"))) {
     const now = ftSetSched(S, b.dataset.ftSched);
     (ftSheet = ""), ftDraw();
@@ -800,7 +1032,7 @@ document.addEventListener("click", (e) => {
 // door as everywhere (tdyDone and its proof gate)
 function ftFinish(S, sure) {
   const k = ftKey,
-    open = (S.rec.checklist || []).filter((q) => !q.done).length,
+    open = (S.rec.checklist || []).filter((q) => !ftSubInfo(q).done).length,
     go = () => {
       const R = tkResolve(k),
         St = ftKey === k ? ftState() : null;
@@ -968,7 +1200,40 @@ button.ft-row{cursor:pointer}
 .ft-h{display:flex;align-items:baseline;justify-content:space-between;font-size:13px;font-weight:700;color:var(--fa-ink2);padding:8px 2px 0;letter-spacing:.02em}
 .ft-hn{font-weight:600;color:var(--fa-ink3)}
 .ft-step{display:flex;align-items:center;border-bottom:1px solid var(--fa-rule);min-height:52px}
-.ft-tick{flex:1;min-width:0;min-height:52px;border:0;background:none;color:var(--fa-ink);font:inherit;font-size:16px;display:flex;align-items:center;gap:12px;text-align:left;padding:8px 0;cursor:pointer}
+.ft-tick{flex:none;width:44px;margin-right:-4px;min-height:52px;border:0;background:none;color:var(--fa-ink);font:inherit;display:flex;align-items:center;padding:8px 0;cursor:pointer}
+.ft-stb{flex:1;min-width:0;min-height:52px;border:0;background:none;color:var(--fa-ink);font:inherit;font-size:16px;text-align:left;padding:8px 0;display:flex;flex-direction:column;justify-content:center;gap:4px;cursor:pointer}
+.ft-sti{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;font-size:13px;color:var(--fa-ink2)}
+.ft-step.on .ft-sti{color:var(--fa-ink3)}
+.ft-bit+.ft-bit::before{content:"\\00b7";color:var(--fa-ink3);margin-right:6px;font-weight:400}
+.ft-kidw{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
+.ft-av.xs{width:20px;height:20px;border-radius:10px;font-size:9px}
+.ft-card>.ft-step:last-child{border-bottom:0}
+.ft-prog{height:6px;border-radius:3px;background:var(--fa-rule);overflow:hidden;margin:-4px 2px 0}
+.ft-prog i{display:block;height:100%;background:var(--fa-primary);border-radius:3px}
+.ft-subn{font-size:19px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.ft-substate{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ft-subw{font-size:14px;color:var(--fa-ink2)}
+.ft-quiet.bad{color:var(--fa-bad,#B3261E)}
+.ft-chipsrow{display:flex;flex-wrap:wrap;gap:6px}
+.ft-chipst{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:3px 11px;border-radius:14px;font-size:13px;font-weight:700;background:var(--fa-tint);color:var(--fa-ink2);border:1px solid transparent}
+.ft-chipst.go{background:var(--fa-primary);color:var(--fa-on-primary)}
+.ft-chipst.ok{background:var(--fa-card);color:var(--fa-ok,#1E7F4E);border-color:var(--fa-ok,#1E7F4E)}
+.ft-chipst.warn{background:var(--fa-card);color:var(--fa-warn,#A85F00);border-color:var(--fa-warn,#A85F00)}
+.ft-chipst.bad{background:var(--fa-bad,#B3261E);color:#fff}
+.ft-chipst.ink{background:var(--fa-card);color:var(--fa-ink);border-color:var(--fa-ink)}
+.ft-gave{font-size:16px;font-weight:600;color:var(--fa-ink2);margin-top:-6px}
+.ft-who{display:flex;flex-direction:column;gap:10px;background:var(--fa-card);border-radius:14px;padding:12px 14px}
+.ft-wr{display:flex;align-items:center;gap:10px}
+.ft-wp{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 0}
+.ft-wt{display:flex;flex-direction:column;min-width:0;gap:1px}
+.ft-wl{font-size:12px;color:var(--fa-ink3)}
+.ft-wn{font-size:16px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ft-ws{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:14px;color:var(--fa-ink2);border-top:1px solid var(--fa-rule);padding-top:10px}
+.ft-arrow{flex:none;display:flex;color:var(--fa-ink3)}
+.ft-who .ft-ib.ring{width:44px;height:44px;border-radius:22px}
+.ft-rs .warn,.ft-sti .warn,.ft-ws .warn,.ft-rv .warn{color:var(--fa-warn,#A85F00);font-weight:600}
+.ft-sti .bad{color:var(--fa-bad,#B3261E);font-weight:600}
+div.ft-row .ft-rs{padding-right:0}
 .ft-box{flex:none;width:24px;height:24px;border-radius:7px;border:1.8px solid var(--fa-ink3);display:flex;align-items:center;justify-content:center;color:var(--fa-on-primary)}
 .ft-step.on .ft-box{background:var(--fa-primary);border-color:var(--fa-primary)}
 .ft-step.on .ft-stt{color:var(--fa-ink3);text-decoration:line-through}
@@ -1062,6 +1327,7 @@ button.ft-row{cursor:pointer}
 .ft-sent{padding:0 0 12px 32px;font-size:15px;color:var(--fa-ink2);border-bottom:1px solid var(--fa-rule);overflow-wrap:anywhere}
 .ft-from{display:flex;align-items:center;gap:10px;min-height:44px}
 .ft-fromt{flex:1;min-width:0;font-size:16px;font-weight:600}
+.ft-say.mine{border-left-color:var(--fa-rule);font-size:16px;font-weight:500;color:var(--fa-ink2)}
 .ft-say{background:var(--fa-card);border-left:4px solid var(--fa-primary);border-radius:4px 14px 14px 4px;padding:12px 14px;font-size:19px;line-height:1.3;font-weight:600;overflow-wrap:anywhere}
 .ft-ib.ring{border:1px solid var(--fa-rule);background:var(--fa-card);width:52px;height:52px;border-radius:14px}
 .ft-from .ft-ib.ring{width:44px;height:44px;border-radius:22px}

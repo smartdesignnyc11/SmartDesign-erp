@@ -533,16 +533,30 @@ Known limits, said plainly:
 - Mark Done has no Undo.
 - Nothing rings on a closed phone until the installed app exists.
 
-### An existing task reads, with Edit and History (Alan, 12-18)
+### An existing task reads as its state, with Edit, History and sub tasks (Alan, 12-18)
 
-"Once a task is created, you should see the information that relevant to that task with an option to edit. Any edits show up in history."
+"Once a task is created, you should see the information that relevant to that task with an option to edit. Any edits show up in history." Then, on the first attempt: "You just gave me the same page uneditable. What would someone need to see there? Sub tasks should also have their information and be able to assign to someone else."
 
-- **Two pages in one.** The form is for making a task and for Edit (`ftForm(S)`: fresh or `ftEdit`, and the person may edit). Everything else is the read page: the From line, the name, the giver's note, the problem banner, plain lines (Assigned To, Due with Late, Photo Required and Urgent only when on, Follow Up With, Schedule), sub tasks to tick, notes and photos, History. The person it was given to sees it plainer still: no task number, no schedule line, no source link, no Edit.
+- **Two pages in one.** The form is for making a task and for Edit (`ftForm(S)`). Everything else is the read page, and the read page is designed from what its reader has to decide, not from the form.
+- **The read page, top to bottom.**
+  - Where it stands (`ftStatus`): Not Started, In Progress (a sub task done, or a note or photo from the person who has it), Waiting on a person, Waiting on You, Blocked, Done; Late and Urgent beside it.
+  - Changed since you last looked (`ftChanged`), when someone else edited it.
+  - The name, then what was asked (`ftAskOf`: the words sent with it, else the note written when it was made). Shown once, not again under Notes.
+  - The problem banner.
+  - Who (`.ft-who`): From and Assigned To, "You" for the reader, a Message button to the other person, and what the other side has done: Not accepted yet, Not seen yet or Seen with the time (`rec.seenAt[userId]`, set the first time a person opens the page), Accepted with the time, Reminded, Finished.
+  - Facts: Due with "N min left", "N h left", "Late by N h" or "Late by N days" (`ftLeft`); Photo Required with None yet or the count on file; Follow Up With; Schedule; Part Of (a sub task's parent); Came From (the message it was made from).
+  - Sub Tasks with a bar and n/m; Notes and Photos; History.
+  - The person it was given to sees no task number, schedule line, source or Edit.
+- **Sub tasks** (`rec.checklist`). Each line shows who has it, its due time and where it stands. The box ticks a line; the words open its sheet (`ftSheet === "sub"`): name, state, Assigned To with the job's people, Due (the task's Due sheet, pointed at the line by `ftDueSub`).
+  - Kept by the task's own person, a sub task is a light line: `{t, done, by, at, due, dueTime}`.
+  - Given to somebody else (`ftSubSend`) it becomes a task of its own through `crCreateTask`, with `source.subOf`, `subKind` and `subPid` pointing at the parent, and the line keeps `taskId`, `taskKind`, `taskPid`. It is on that person's To Do, offered and accepted like any hand-off, with its own notes, photos and History, and its page says Part Of. The parent's line reads the child (`ftSubInfo`). No new store.
+  - Finishing the child from any door ticks the parent's line under that person's name: a wrapper on `tkToggle`, the one door for done.
+  - Only the maker and leads give a sub task away. A sub task that is somebody's task cannot be removed from the parent.
+  - From a sub task's sheet, Open Sub Task goes to its page; Back returns to the parent (`ftGo`, `ftBackTo`).
 - **Edit.** Top right, for the maker and for leads (`S.canEdit`). The form is headed Edit Task and has one button: Save Changes, or Send to a person when a face is picked. Each change is kept as it is made; Save Changes and Back both return to the read page.
-- **History** (`ftHistory`). Reads the two logs the platform keeps on a task, `rec.handoffs` and the events in `rec.thread`, so a change at the desk shows here. Newest first, four lines then Show All. Each line: who, what, the new value, "was" the old one, the time. Events it has words for: `title`, `due` (with `fromTime` and `toTime`), `dueTime`, `sched`, `needsPhoto`, `priority`, `stepAdd`, `stepRemove`, `step`, `owner`, `done`, and the hand-off events; any other event with a from or a to reads "changed <field>". Events logged while the task was being made are marked `setup` when the fresh page closes and are not listed. The desk's `tkHistoryLines` shows the same events.
-- **Changed since you last looked** (`ftChanged`). `rec.sawEdit[userId]` holds the last thread event the person had seen when they closed the page. Edits by someone else after it are said at the top of the read page, three at most, once.
+- **History** (`ftHistory`). Reads the two logs the platform keeps on a task, `rec.handoffs` and the events in `rec.thread`, so a change at the desk shows here. Newest first, four lines then Show All. Each line: who, what, the new value, "was" the old one, the time. Events it has words for: `title`, `due` (with `fromTime` and `toTime`), `dueTime`, `sched`, `needsPhoto`, `priority`, `stepAdd`, `stepRemove`, `step`, `stepTo`, `stepDue`, `owner`, `done`, and the hand-off events; any other event with a from or a to reads "changed <field>". Events logged while the task was being made are marked `setup` when the fresh page closes and are not listed. The desk's `tkHistoryLines` shows the same events.
 - **Finishing.** Mark Done from this page logs a `done` event with who and when; a task finished elsewhere reads "Finished" with its day.
-- **Not built, raised with Alan:** a mark on the To Do row and a ring when a task someone holds is changed.
+- **Not built, raised with Alan:** a mark on the To Do row and a ring when a task someone holds is changed; whose each sub task is, on the desk's task sheet; renaming a sub task in place.
 
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
