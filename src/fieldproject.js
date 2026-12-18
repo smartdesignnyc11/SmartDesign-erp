@@ -522,7 +522,7 @@ function fpFolderHtml(p) {
         return `<button type="button" class="fp-row fp-sheet" data-fp-sheet="${fpE(s.id)}"><span class="fp-num" data-nocase>${fpE(s.number)}</span><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(String(s.title || "").replace(/\s*\u2014\s*/g, ", "))}</span><span class="fp-rs"><span>Rev</span> <span data-nocase>${fpE(s.rev)}</span> · <span>${s.issuedOn === td ? "" : fpE(fpShort(s.issuedOn))}</span>${s.issuedOn === td ? "<span>today</span>" : ""}</span></span>${s.issuedOn === td ? `<span class="fp-tag warn">Revised</span>` : ""}<span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
       }
       const f = x.f;
-      return `<button type="button" class="fp-row fp-sheet" data-fp-file="${fpE(f.id)}"><span class="fp-num">${fpSvg("sheet", 20)}</span><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(f.name)}</span><span class="fp-rs" data-nocase>${fpE((f.fromField && f.by ? String(f.by).split(" ")[0] + " · " : "") + fmt(f.date))}</span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
+      return `<button type="button" class="fp-row fp-sheet" data-fp-file="${fpE(f.id)}"><span class="fp-num">${fpSvg("sheet", 20)}</span><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(f.name)}</span><span class="fp-rs" data-nocase>${fpE((f.fromField && f.by ? String(f.by).split(" ")[0] + " · " : "") + fpShort(f.date))}</span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
     }).join(""),
   );
 }

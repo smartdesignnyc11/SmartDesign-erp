@@ -318,7 +318,7 @@ function fdocDraw() {
       ? `<div class="ft-h"><span>Added by You</span></div><div class="ft-card fg-rows" data-fdoc-mine>${mine
           .map(
             (x) =>
-              `<button type="button" class="fg-row" data-fdoc-row="${fdocE(x.f.id)}" data-pid="${fdocE(x.p.id)}" data-k="${fdocE(x.k)}"><span class="fg-ri">${fdocSvg("file", 20)}</span><span class="fg-rm"><span class="fg-rt" data-nocase>${fdocE(String(x.f.name || "").replace(/\.[a-z0-9]{1,5}$/i, ""))}</span><span class="fg-rs"><span>${fdocFolderName(x.k)}</span><span data-nocase>${fdocE(fdocJobName(x.p))}</span><span data-nocase>${fdocE(fmt(x.f.date))}</span></span></span><span class="fg-rc">${ftSvg("chev", 16)}</span></button>`,
+              `<button type="button" class="fg-row" data-fdoc-row="${fdocE(x.f.id)}" data-pid="${fdocE(x.p.id)}" data-k="${fdocE(x.k)}"><span class="fg-ri">${fdocSvg("file", 20)}</span><span class="fg-rm"><span class="fg-rt" data-nocase>${fdocE(String(x.f.name || "").replace(/\.[a-z0-9]{1,5}$/i, ""))}</span><span class="fg-rs"><span>${fdocFolderName(x.k)}</span><span data-nocase>${fdocE(fdocJobName(x.p))}</span><span data-nocase>${fdocE("function" == typeof fpShort ? fpShort(x.f.date) : fmt(x.f.date))}</span></span></span><span class="fg-rc">${ftSvg("chev", 16)}</span></button>`,
           )
           .join("")}</div>`
       : ""
