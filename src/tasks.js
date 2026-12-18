@@ -641,9 +641,20 @@ function tkHistoryLines(R) {
   (rec.handoffs || []).forEach((h) =>
     L.push([h.at, "offered" === h.ev ? `${h.by || h.from} offered it to ${h.to}${h.note ? `: ${h.note}` : ""}` : "accepted" === h.ev ? `${h.by} accepted it` : "declined" === h.ev ? `${h.by} declined: ${h.reason || ""}` : `${h.ev} by ${h.by || ""}`]),
   );
+  // every edit is a line (Alan, 12-18: "Any edits show up in history"): the ones made on the phone's task page are
+  // logged with the same events, so they read here too. What the maker set while making the task is not an edit.
   (rec.thread || []).forEach((e) => {
-    "due" === e.ev && L.push([e.at, `${tkFirst(e.by)} set the due date to ${e.to ? fmtL(e.to) : "none"}${e.from ? ` (was ${fmtL(e.from)})` : ""}`]);
-    "step" === e.ev && L.push([e.at, `${tkFirst(e.by)} ${e.done ? "ticked" : "unticked"} “${e.t}”`]);
+    if (e.setup) return;
+    const who = tkFirst(e.by) || "Someone";
+    "due" === e.ev && L.push([e.at, `${who} set the due date to ${e.to ? fmtL(e.to) : "none"}${e.from ? ` (was ${fmtL(e.from)})` : ""}`]);
+    "step" === e.ev && L.push([e.at, `${who} ${e.done ? "ticked" : "unticked"} “${e.t}”`]);
+    "title" === e.ev && L.push([e.at, `${who} renamed it${e.from ? ` (was “${e.from}”)` : ""}`]);
+    "dueTime" === e.ev && L.push([e.at, `${who} ${e.to ? `set the due time to ${e.to}` : "removed the due time"}`]);
+    "sched" === e.ev && L.push([e.at, e.to ? `${who} put it on the schedule under ${e.to}` : `${who} took it off the schedule`]);
+    "needsPhoto" === e.ev && L.push([e.at, `${who} ${e.to ? "asked for a photo" : "no longer asks for a photo"}`]);
+    "priority" === e.ev && L.push([e.at, `${who} ${"high" === e.to ? "marked it urgent" : "high" === e.from ? "removed urgent" : `set the priority to ${e.to || "none"}`}`]);
+    "stepAdd" === e.ev && L.push([e.at, `${who} added “${e.t}”`]);
+    "stepRemove" === e.ev && L.push([e.at, `${who} removed “${e.t}”`]);
   });
   return L.sort((a, b) => String(a[0]).localeCompare(String(b[0])))
     .slice(-8)
