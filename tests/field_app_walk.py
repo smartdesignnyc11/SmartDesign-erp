@@ -251,6 +251,14 @@ async def main():
                     await tap(pg, '#fg-page [data-fg-back]')
                     step(not await pg.evaluate("() => !!document.getElementById('fg-page')"), f'{who}: Back closes the Flag page')
                     continue
+                if C[i] == 'Document':
+                    # Document has a page of its own too (src/fielddoc.js, Alan 12-18); it opened the office's Files page,
+                    # the same page Delivery opened. tests/field_document_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('fdoc-page'), folders: document.querySelectorAll('#fdoc-page [data-fdoc-folder]').length, sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['folders'] == 10 and own['sideways'] <= 0, f'{who}: Create > Document opens the field app\'s own Document page ({own})')
+                    await tap(pg, '#fdoc-page [data-fdoc-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('fdoc-page')"), f'{who}: Back closes the Document page')
+                    continue
                 s = await pg.evaluate(SCREEN)
                 step(s['host'] and bool(s['view']) and s['sideways'] <= 0, f'{who}: Create > {C[i]} opens a real page ({s["view"]})')
             await tap(pg, '#fa-bar [data-fa-tab="chats"]')

@@ -186,7 +186,7 @@ const FA_CREATE = [
     go: () => (faFieldRole() && faMay("files") ? faOpenView("files", "Delivery", null, () => faPress('[data-fm-shoot="ticket"]')) : faMay("recv") ? faOpenView("recv", "Deliveries") : faOpenView("files", "Delivery", null, () => faPress("#file-cam"))),
   },
   { k: "flag", t: "Flag", s: "A problem or a question", ic: "flag", may: () => faMay("fraise"), go: () => ("function" == typeof fgOpen ? fgOpen() : faOpenView("fraise", "Flag")) }, // the field app's own Flag page (src/fieldflag.js)
-  { k: "document", t: "Document", s: "A file from this phone", ic: "document", may: () => faMay("files") || faInChat(), go: () => faOpenView("files", "Document", null, () => faPress("#file-up")), chat: () => faChatFile(!1) },
+  { k: "document", t: "Document", s: "A file from this phone", ic: "document", may: () => faMay("files") || faInChat(), go: () => ("function" == typeof fdocOpen ? fdocOpen() : faOpenView("files", "Document", null, () => faPress("#file-up"))), chat: () => ("function" == typeof fdocOpen && fdocHere() ? fdocOpen() : faChatFile(!1)) }, // the field app's own Document page (src/fielddoc.js); in a chat with no job the file is posted in the chat
 ];
 // the plus inside a chat (src/fieldchat.js): the same list; a photo or a file is posted in the chat, the rest open their
 // page on the chat's job

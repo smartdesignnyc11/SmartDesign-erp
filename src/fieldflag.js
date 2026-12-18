@@ -192,6 +192,11 @@ function fgClose() {
   el && el.remove();
   document.getElementById("ft-page") || document.body.classList.remove("ft-open");
   (fgOn = !1), (fgAt = ""), (fgSheet = "");
+  // the page's own short line leaves with the page
+  try {
+    const tt = document.getElementById("toast");
+    tt && tt.getAttribute("data-plain") && (DOMTokenList.prototype.remove.call(tt.classList, "on", "act", "toast-up"), clearTimeout(tt._t));
+  } catch (e) {}
   try {
     render();
   } catch (e) {}

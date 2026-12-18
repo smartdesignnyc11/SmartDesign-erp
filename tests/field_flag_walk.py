@@ -158,7 +158,14 @@ async def main():
         await pg.locator('#fg-talk').tap(timeout=3000); await pg.keyboard.type('He is coming at two to look')
         await tap(pg, '#fg-page [data-fg-talkset]')
         step((await pg.evaluate(LAST))['calls'] == 1 and 'He is coming at two to look' in await pg.evaluate(PAGE), 'foreman: what was said on the phone is kept on the flag and shows on it')
-        await pg.wait_for_timeout(1900)
+        # "Saved" is held back until the write has landed; it came up late with Open and stayed six seconds (12-18)
+        seen = ''
+        for _ in range(12):
+            seen = await pg.evaluate(TOAST)
+            if seen: break
+            await pg.wait_for_timeout(100)
+        await pg.wait_for_timeout(2400)
+        step('Saved' in seen and 'Open' not in seen and not await pg.evaluate(TOAST), 'foreman: the Saved line has no Open and is gone in a moment (%r, then %r)' % (seen, await pg.evaluate(TOAST)))
         await tap(pg, '#fg-page [data-fg-bump]')
         L = await pg.evaluate(LAST)
         t = await pg.evaluate(TOAST)

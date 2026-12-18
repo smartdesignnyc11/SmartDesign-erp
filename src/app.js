@@ -4031,6 +4031,7 @@ function toastPlace(t) {
 function toast(msg, go, ms) {
   const t = $("#toast");
   t.removeAttribute("data-plain"); // a short line that hides its link (the field app's task page) does not hide the next toast's
+  t._msg = String(null == msg ? "" : msg); // the line as it was raised, before translation: a short line knows when it is the one showing
   (t.textContent = msg), t.classList.remove("act"), t.classList.add("on"), clearTimeout(t._t);
   t.onclick ||
     (t.onclick = (e) => {

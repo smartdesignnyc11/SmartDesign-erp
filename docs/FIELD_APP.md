@@ -615,6 +615,38 @@ Written before the code. What the button opened: the office's Raise page (materi
 - Drawing Question moves to the RFI button and Delivery Problem also shows on the Delivery page when those are built.
 - A flag is not yet on the person's To Do row or rung when it is answered.
 
+## The Document page (Alan, 12-18: "when you press document, it takes you to the delivery page... That page needs a lot of work")
+
+Written before the code. What the button opened: the office's Files page (a drop zone, a type filter and a grid of every file on the job), and Delivery opened the same page. Document is replaced in the field app by a page of its own; the office page stays on the platform. Delivery gets its own page next.
+
+**No new store.** A document is a file on the job (`p.files`, saved through `uploadFiles`, the door the office uses). One field is added to the file, `folder`, which says which of Alan's nine folders it is in; until now the folder was guessed from the file's name each time it was shown. The project page's Documents tab reads `folder` first and guesses only when it is empty.
+
+**Who reads it and what they decide**
+- The person on site holding a paper or a file on the phone (a permit, an inspection sign-off, a sub's sketch, a spec sheet, a signed form) decides which job, which file, what to call it and which folder. They want to know it is saved, where it will be found, and that the job knows.
+- The same person, later: where is the thing I added.
+
+**The page, top to bottom**
+1. The job (the chat's or project's job when it was opened from one, else the job last open; a tap changes it).
+2. The file: Take Photo or Choose File. Once chosen it shows as itself (the photo, or the file's name and size), with a way to take it off and to add another page.
+3. Name: filled in from the file's own name when it has a real one; a camera photo has none, so the box asks.
+4. Folder: Alan's nine and Other. The page picks one from the name as it is typed (the same word list the Documents tab uses) until the person picks by hand.
+5. Tell the Job Chat, on to start: one line in the job's chat with the file on it, so the PM and the foreman know without being called. A switch, because not every paper is the whole crew's business.
+6. One button: Save Document. After it, one short line says the folder it went to.
+7. Added by You: this person's documents on their jobs, newest first. Each opens the job's folder it is in, which is the one list of documents.
+
+**Rules kept**
+- A file from the field never reads as an issued sheet. An issued sheet has a number and a revision and comes only through New Revision and the confirm chain; a field file shows its name, who added it and the day.
+- No money: a receipt or a vendor's invoice is not a document here (the Documents tab already leaves them out), and the page has no money folder.
+- Not shared with the client. Sharing is the office's choice on the file.
+- A photo of a paper is a document, not a job photo: it is not added to the job's photo stream.
+- Two or three word buttons, no notes on the screen, one primary button, Spanish labels.
+
+**Not in this round**
+- A file over 4 MB is refused with the size in plain words (the platform's limit). Large plan sets come from Drive through New Revision.
+- Scanning several pages into one PDF. Each photo is its own file, numbered under one name.
+- Filing a file that was posted loose in a chat into a folder afterwards.
+- The office's Files page does not show the folder yet.
+
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.
