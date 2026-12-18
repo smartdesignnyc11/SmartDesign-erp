@@ -462,7 +462,7 @@ function fcActions(T, u, m) {
     ev ? L.push({ k: "event", t: "Open Event", ic: "cal", run: () => fcEventOpen(ev.id) }) : L.push({ k: "event", t: "Calendar Event", ic: "cal", run: () => ((fcSheetStep = "event"), fcSheetDraw()) });
     const C = fcCreateKinds(T, u);
     C.length && L.push({ k: "create", t: "Create", ic: "create", kinds: C });
-    T.p && faMay("fraise") && L.push({ k: "flag", t: "Flag", ic: "flag", sub: "Safety, damage, delay", run: () => (fcSheetClose(), fcFlag(T)) });
+    T.p && faMay("fraise") && L.push({ k: "flag", t: "Flag", ic: "flag", sub: "Safety, damage, delay", run: () => (fcSheetClose(), fcFlag(T, m)) });
     L.push({ k: "reply", t: "Reply", ic: "reply", run: () => (fcSheetClose(), msgReplyStart(key, mid), fcReplyDraw(T), document.getElementById("fc-text")?.focus()) });
   }
   // a translation is on the line: the reader can see the words as they were written, and back
@@ -483,9 +483,10 @@ function fcCreateKinds(T, u) {
   return out;
 }
 const fcAtJob = (T) => T.pid && (!S || S.id !== T.pid) && "function" == typeof setCurrent && (setCurrent(T.pid), (msgKey = T.key));
-function fcFlag(T) {
+function fcFlag(T, m) {
   fcAtJob(T);
-  faOpenView("fraise", "Flag");
+  // the field app's own Flag page, on the chat's job, with the held message as its words (src/fieldflag.js)
+  "function" == typeof fgOpen ? fgOpen({ pid: T.pid, text: (m && "string" == typeof m.text && m.text.trim()) || "" }) : faOpenView("fraise", "Flag");
 }
 // ---- Follow Up, Remind Me, Calendar Event (Alan 12-17) ---------------------------------------------------------------------
 // Design gate (BACKLOG §1.16): no new store. A follow-up and a reminder are tasks in the one task list (crCreateTask);

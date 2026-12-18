@@ -998,10 +998,17 @@ const ftGrow = (ta) => ((ta.style.height = "auto"), (ta.style.height = `${ta.scr
 // deleted, done) toasts as everywhere, with the way back.
 // The app adds an Open link to a toast raised soon after a record was made (the Recently Made rule); on this page that
 // link opens the page the person is already on, so the short line is marked plain and the link is not shown.
+let ftSaidT = 0;
 const ftSaid = (msg) => {
   toast(msg, null, 1800);
   const t = document.getElementById("toast");
-  t && t.setAttribute("data-plain", "1");
+  if (!t) return;
+  t.setAttribute("data-plain", "1");
+  // the Recently Made rule makes this a toast with a link, and such a toast holds itself up for six seconds, over the
+  // rows under it (a tap on a row only dismissed the line): a short line comes down when its time is up. The next
+  // toast clears the mark, so only this line is taken down.
+  clearTimeout(ftSaidT);
+  ftSaidT = setTimeout(() => t.getAttribute("data-plain") && DOMTokenList.prototype.remove.call(t.classList, "on", "act", "toast-up"), 1900);
 };
 function ftSaveTitle(ta) {
   const S = ftState(),

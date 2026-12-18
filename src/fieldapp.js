@@ -185,7 +185,7 @@ const FA_CREATE = [
     may: () => faMay("files") || faMay("recv"),
     go: () => (faFieldRole() && faMay("files") ? faOpenView("files", "Delivery", null, () => faPress('[data-fm-shoot="ticket"]')) : faMay("recv") ? faOpenView("recv", "Deliveries") : faOpenView("files", "Delivery", null, () => faPress("#file-cam"))),
   },
-  { k: "flag", t: "Flag", s: "A problem or a question", ic: "flag", may: () => faMay("fraise"), go: () => faOpenView("fraise", "Flag") },
+  { k: "flag", t: "Flag", s: "A problem or a question", ic: "flag", may: () => faMay("fraise"), go: () => ("function" == typeof fgOpen ? fgOpen() : faOpenView("fraise", "Flag")) }, // the field app's own Flag page (src/fieldflag.js)
   { k: "document", t: "Document", s: "A file from this phone", ic: "document", may: () => faMay("files") || faInChat(), go: () => faOpenView("files", "Document", null, () => faPress("#file-up")), chat: () => faChatFile(!1) },
 ];
 // the plus inside a chat (src/fieldchat.js): the same list; a photo or a file is posted in the chat, the rest open their

@@ -243,6 +243,14 @@ async def main():
                     await tap(pg, '#fa-bar [data-fa-tab="plus"]')
                 pg.once('filechooser', lambda fc: None)
                 await tap(pg, f'#fa-sheet [data-fa-create]:nth-child({i + 1})')
+                if C[i] == 'Flag':
+                    # Flag has a page of its own in the field app (src/fieldflag.js, Alan 12-18); it opened the office's
+                    # Raise page, and this step passed on whatever page happened to be up. tests/field_flag_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('fg-page'), kinds: document.querySelectorAll('#fg-page [data-fg-kind]').length, sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['kinds'] >= 5 and own['sideways'] <= 0, f'{who}: Create > Flag opens the field app\'s own Flag page ({own})')
+                    await tap(pg, '#fg-page [data-fg-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('fg-page')"), f'{who}: Back closes the Flag page')
+                    continue
                 s = await pg.evaluate(SCREEN)
                 step(s['host'] and bool(s['view']) and s['sideways'] <= 0, f'{who}: Create > {C[i]} opens a real page ({s["view"]})')
             await tap(pg, '#fa-bar [data-fa-tab="chats"]')

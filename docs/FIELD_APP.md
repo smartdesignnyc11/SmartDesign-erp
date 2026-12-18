@@ -588,6 +588,33 @@ Alan: "Ask a PM or a foreman with 20 years of experience working in construction
 
 **Not in this round.** A drawing sheet with its revision on a task; a task rewritten as an instruction by the assistant; phone numbers for people (Call opens the dialler when a number is on file, the chat when not); the same four lines on the desk's task sheet.
 
+## The Flag page (Alan, 12-18: "Flag also takes you to a random page that I have no idea what that page is for exactly")
+
+Written before the code. What the button opened: the office's Raise page (material, dump run and problems on one page, a blue Say It over the bottom bar). It is replaced in the field app by a page of its own; the office page stays on the platform.
+
+**No new store.** A flag is a field raise (`DB.field.raises`, sent through `fSend`), the record the office already answers. The page is a new way in and a new way to read the same list.
+
+**Who reads it and what they decide**
+- The person on site with a problem decides what kind it is (that sets who gets it and how fast), which job, the words and a photo. They want to know who it goes to and when to expect an answer.
+- The same person later decides what to do next: was it answered, what were they told, who do they call, is it late.
+
+**The page, top to bottom**
+1. Answers waiting for this person, first: who answered, the decision in plain words ("Hold. Do not go on"), what they wrote, and Got It. An answer that stops work is the most important thing on the page, so it is above the form.
+2. The job (the chat's or project's job when it was opened from one, else the person's first job; a tap changes it).
+3. What it is: Safety, Work Is Blocked, Hidden Condition, Sub No-Show, Delivery Problem, Inspection, Client Asked, Drawing Question. Safety first, then what stops work, in the Standard's order. Under the choice, one line: who it goes to, who is copied, and how soon an answer is due.
+4. The words, with a prompt that fits the kind.
+5. Add Photo, with the photo shown, not an icon.
+6. One button: Send to the person by name. Safety also offers Call.
+7. Waiting: this person's open flags on every job, late ones first. Each opens to its words, photos, who has it (Call, Message), when the answer is due, calls already logged, Talked to Them and Still Waiting.
+
+**Rules kept**: no money (the price a PM puts on an answer never shows); two or three word buttons; no notes on the screen; one primary button; Spanish labels; what the other person wrote goes through the same translator as chat and tasks.
+
+**Not in this round**
+- Crew and drivers have no Flag today (only the foreman's role has it). Recommended for Alan's call: give them Safety and Work Is Blocked, sent to their foreman, with the PM and owner copied on Safety.
+- The PM's phone list of what the field sent, and answering from the phone.
+- Drawing Question moves to the RFI button and Delivery Problem also shows on the Delivery page when those are built.
+- A flag is not yet on the person's To Do row or rung when it is answered.
+
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.

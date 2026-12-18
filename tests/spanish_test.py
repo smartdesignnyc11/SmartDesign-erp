@@ -99,6 +99,7 @@ DATA = r"""() => { const out = new Set(); const seen = new Set();
   walk(DB, 0); return [...out]; }"""
 
 # English words that are also Spanish words, or the trade's own words the crew says in English, or names of things
+TYPED = ['tape', 'rolls of tape', '2 rolls of tape', 'screws', '3 inch screws', 'a box of 3 inch screws', '2x4x8', '40 2x4x8']
 SAME = set('''a no me se son local total normal final general plan plans chat material real error central ideal idea radio
  hotel taxi actual similar regular popular formal mil pdf po pos lpc dob sd ok id nyc ny am pm wifi email gmail google kit kits
  sheetrock smartdesign mercer bond app online gps sms ea sf lf ls hr hrs h min km mi in ft lbs gal pcs box studs kd gwb led
@@ -306,6 +307,11 @@ async def main():
     async with async_playwright() as p:
         b, pg, errs = await open_app(p, True)
         data = await pg.evaluate(DATA)
+        # What the walk itself types is a person's own words, as a record's are: the request step types "2 rolls of
+        # tape", and when the stock check then asks about it the screen reads "Chen está revisando si lo que hay en
+        # bodega sirve para tape". That line appeared on some runs and not others (12-17 and 12-18, two screens) and
+        # failed the suite on a word nobody should translate.
+        data = list(data) + TYPED
         data_es = await pg.evaluate("L => L.map(s => esT(s)).filter((s, i) => s !== L[i])", data)
         names = set(await pg.evaluate(NAMES))
         R = Records(data, data_es, names)
