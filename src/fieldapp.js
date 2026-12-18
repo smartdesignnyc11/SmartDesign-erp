@@ -194,6 +194,7 @@ const FA_CREATE = [
   { k: "meeting", t: "Meeting", s: "Record a walkthrough", ic: "meeting", may: () => "function" == typeof fmeetMay && fmeetMay(), go: () => fmeetOpen() },
   // a question on the drawings or a price request, both through the PM first (src/fieldrfi.js)
   { k: "rfi", t: "RFI / RFQ", s: "A question or a price", ic: "rfi", may: () => "function" == typeof frqMay && frqMay(), go: () => frqOpen() },
+  { k: "co", t: "Change Order", s: "Extra work, before it is built", ic: "co", may: () => "function" == typeof fcoMay && fcoMay(), go: () => fcoOpen() },
 ];
 // the plus inside a chat (src/fieldchat.js): the same list; a photo or a file is posted in the chat, the rest open their
 // page on the chat's job

@@ -150,8 +150,8 @@ function fmeetOpen(o) {
     fmeetPid = jobs.some((p) => p.id === want) ? want : jobs.some((p) => p.id === fmeetPid) ? fmeetPid : (jobs[0] || {}).id || "";
     fmeetFormClear();
     fmeetSweep();
-    if (O.meeting) {
-      const m = fmeetOf(O.meeting);
+    if (O.meeting || O.at) {
+      const m = fmeetOf(O.meeting || O.at);
       m && fmeetCan(m) && ((fmeetAt = m.id), (fmeetPid = m.projectId || fmeetPid));
     }
   }
@@ -643,6 +643,21 @@ function fmeetTaskOpen(mid, kid) {
   } catch (e) {}
   "function" == typeof faOn && faOn() && "function" == typeof ftOpen ? ftOpen(R.key) : "function" == typeof crOpenTask && crOpenTask({ kind: k.task.kind, id: k.task.id, projectId: k.task.pid, rec: R.rec });
 }
+// ---- a change order ask from a moment ----------------------------------------------------------------------------------
+// a moment marked Change Order opens the Change Order page with its words; the ask keeps the link back (r.src) and the
+// moment keeps the ask (k.co), so one moment makes one ask
+const fmeetCoRec = (k) => (k && k.co ? ((DB.field && DB.field.raises) || []).find((r) => r.id === k.co) || null : null);
+function fmeetCo(mid, kid) {
+  const m = fmeetOf(mid),
+    k = m && (m.rec.marks || []).find((x) => x.id === kid);
+  if (!m || !k || !fmeetCan(m) || "function" != typeof fcoOpen) return;
+  try {
+    fmeetP.audio && fmeetP.audio.pause();
+  } catch (e) {}
+  const r = fmeetCoRec(k);
+  if (r) return void fcoOpen({ pid: m.projectId, at: r.id });
+  fcoOpen({ pid: m.projectId, text: String(k.text || "").trim() || `Change from the walkthrough at ${fmeetDur(k.t)}`, src: { meeting: m.id, mark: k.id, at: k.t } });
+}
 // ---- the page ----------------------------------------------------------------------------------------------------------------
 // one moment's row: while recording a tap adds words; afterward it plays, and it can become a task
 function fmeetMarkHtml(m, k, live) {
@@ -653,7 +668,7 @@ function fmeetMarkHtml(m, k, live) {
   if (live) return `<button type="button" class="fmeet-m" data-fmeet-m="${fmeetE(k.id)}"><span class="fg-ri">${fmeetKindIc(k.kind, 20)}</span><span class="fmeet-mm">${main}</span>${ph}</button>`;
   return `<div class="fmeet-m" data-fmeet-m="${fmeetE(k.id)}"><button type="button" class="fmeet-pl" data-fmeet-mplay="${fmeetE(k.id)}" aria-label="Play">${fmeetSvg("play", 20)}</button><span class="fmeet-mm">${main}${
     R ? `<button type="button" class="fmeet-tk" data-fmeet-mopen="${fmeetE(k.id)}">${ftSvg("check", 16)}<span>Open Task</span></button>` : `<button type="button" class="fmeet-tk mk" data-fmeet-mtask="${fmeetE(k.id)}">${ftSvg("plus", 16)}<span>Make Task</span></button>`
-  }</span>${k.photoId ? `<button type="button" class="fmeet-phb" data-fmeet-big="${fmeetE(k.photoId)}" aria-label="Photo">${ph}</button>` : ""}</div>`;
+  }${"change" === k.kind && "function" == typeof fcoMay && fcoMay() ? (fmeetCoRec(k) ? `<button type="button" class="fmeet-tk" data-fmeet-mco="${fmeetE(k.id)}">${ftSvg("check", 16)}<span>Open Change Order</span></button>` : `<button type="button" class="fmeet-tk mk" data-fmeet-mco="${fmeetE(k.id)}">${ftSvg("plus", 16)}<span>Make Change Order</span></button>`) : ""}</span>${k.photoId ? `<button type="button" class="fmeet-phb" data-fmeet-big="${fmeetE(k.photoId)}" aria-label="Photo">${ph}</button>` : ""}</div>`;
 }
 const fmeetWhoLine = (m) => (m.attendees || []).map((n) => `<span data-nocase>${fmeetE(n)}</span>`).join("");
 function fmeetDraw() {
@@ -796,6 +811,7 @@ document.addEventListener("click", (e) => {
     return void (k && fmeetSeek(fmeetAt, Math.max(0, k.t - fmeetLead()), !0));
   }
   if ((b = t.closest("[data-fmeet-mtask]"))) return void fmeetTask(fmeetAt, b.dataset.fmeetMtask);
+  if ((b = t.closest("[data-fmeet-mco]"))) return void fmeetCo(fmeetAt, b.dataset.fmeetMco);
   if ((b = t.closest("[data-fmeet-mopen]"))) return void fmeetTaskOpen(fmeetAt, b.dataset.fmeetMopen);
   if ((b = t.closest("[data-fmeet-big]"))) return (fmeetBig = b.dataset.fmeetBig), (fmeetSheet = "big"), void fmeetDraw();
   // while recording, a tap on a moment adds words

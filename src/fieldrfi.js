@@ -176,6 +176,16 @@ function frqFwd(id) {
   ftSaid(`Sent to ${frqFirst(d.name)}`);
   return !0;
 }
+// an answer that changes the work becomes a change order ask on the Change Order page (src/fieldco.js): the ask keeps
+// the question it came from (r.src.rfi) and the question keeps the ask (coRef), so one answer makes one ask
+const frqCoOf = (r) => (r && r.coRef ? ((DB.field && DB.field.raises) || []).find((x) => x.id === r.coRef) || null : null);
+function frqMco(id) {
+  const r = ((DB.field && DB.field.raises) || []).find((x) => x.id === id);
+  if (!r || "function" != typeof fcoOpen) return;
+  const c = frqCoOf(r);
+  if (c) return void fcoOpen({ pid: r.projectId, at: c.id });
+  fcoOpen({ pid: r.projectId, text: String(r.answer || r.title || "").trim(), why: "plans", where: r.where || "", src: { rfi: r.id } });
+}
 function frqGotIt(id) {
   fgGotIt(id);
   (frqAt = ""), frqDraw();
@@ -350,7 +360,7 @@ function frqToastDown() {
 function frqClose() {
   const el = document.getElementById("frq-page");
   el && el.remove();
-  document.getElementById("ft-page") || document.body.classList.remove("ft-open");
+  document.querySelector("#ft-page,#fco-page") || document.body.classList.remove("ft-open");
   (frqOn = !1), (frqAt = ""), (frqSheet = "");
   try {
     const tt = document.getElementById("toast");
@@ -453,6 +463,7 @@ function frqRfiDetail(r) {
   <div class="fg-title" data-nocase>${frqE(r.title)}</div>
   <div class="ft-where">${ftSvg("pin", 18)}<span class="ft-bit" data-nocase>${frqE(frqJobName(p))}</span></div>
   ${"answered" === r.status || ("closed" === r.status && r.answer) ? frqAnswerHtml(r, !0) : ""}
+  ${("answered" === r.status || ("closed" === r.status && r.answer)) && "function" == typeof fcoMay && fcoMay() ? `<div class="frq-mco"><button type="button" class="ft-pillb" data-frq-mco="${frqE(r.id)}">${frqSvg("sheet", 18)}<span>${frqCoOf(r) ? "Open Change Order" : "Make Change Order"}</span></button></div>` : ""}
   ${r.note ? `<div class="ft-say mine" data-nocase>${frqE(r.note)}</div>` : ""}
   ${facts.length ? `<div class="ft-card">${facts.map((f) => `<div class="ft-row"><span class="ft-ri">${frqSvg(f[0], 20)}</span><span class="ft-rl">${f[1]}</span><span class="ft-rv" data-nocase>${frqE(f[2])}</span></div>`).join("")}</div>` : ""}
   ${r.guess ? `<div class="ft-h"><span>What We Suggest</span></div><div class="ft-say mine" data-nocase>${frqE(r.guess)}</div>` : ""}
@@ -631,6 +642,7 @@ document.addEventListener("click", (e) => {
       frqOn && frqDraw();
     }, "environment");
   if (t.closest("[data-frq-send]")) return void ("rfq" === frqMode ? frqSendRfq() : frqSendRfi());
+  if ((b = t.closest("[data-frq-mco]"))) return void frqMco(b.dataset.frqMco);
   if ((b = t.closest("[data-frq-gotit]"))) return void frqGotIt(b.dataset.frqGotit);
   if ((b = t.closest("[data-frq-bump]"))) return fgBump(b.dataset.frqBump), void frqDraw();
   if ((b = t.closest("[data-frq-edit]"))) return void frqEditLoad(b.dataset.frqEdit);
@@ -692,6 +704,7 @@ button.frq-line{cursor:pointer}
 #frq-page .bad{color:var(--fa-bad,#B3261E);font-weight:700}
 #frq-page .ok{color:var(--fa-ok,#1B6B3A);font-weight:700}
 #frq-page .fdoc-sw.on.bad{background:var(--fa-bad,#B3261E)}
+.frq-mco{display:flex}
 #frq-page .frq-got{flex:none;width:100%;min-height:46px}
 #frq-page .ft-bar .ft-second{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 #frq-page .ft-rv.bad{color:var(--fa-bad,#B3261E)}

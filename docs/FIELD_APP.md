@@ -775,6 +775,37 @@ Written before the code. What exists: the Flag page sends a Drawing Question to 
 
 **Not in this round:** RFI numbers and a log an architect would recognise; sending an RFI outside the firm; an answer that starts a change order; the PM changing quantities before approving (they send it back or fix it at the desk); a mark on To Do and a ring when a question is answered or a request approved; the assistant drafting the question from a photo or a voice note.
 
+## The Change Order page (Alan, 12-18: "let's add RFI/RFQ and change order")
+
+Written before the code. What exists: the Flag page's Hidden Condition and Client Asked go to the PM, whose answer at the desk can be "proceed as an extra"; the desk then lists it under Needs a Change Order, drafts the change order from it with the photos as exhibits, prices it and sends it to the client. The field has no button for extra work and cannot see whether a change was approved.
+
+**No new store.** An ask is the field raise the office already answers (`DB.field.raises`, type `extra` or `clientq`), marked as asked from this page (`coAsk`). The PM's "go ahead as an extra" puts it on the desk's Needs a Change Order list through the rule that is already there, and the desk's Write the Change Order drafts the client's document (`client.changeOrders`) from it. The page reads that document's status and never its amount.
+
+**Alan's rules kept.** The field sees no money ("The field sees that one was started, never the amount"). Nothing reaches a client from the phone: a change order is priced and sent at the desk, by a person. Crew do not see change orders.
+
+**Who reads it and what they decide**
+- The person on site when extra work shows up (the client asks for an outlet, a joist is rotten, the plans changed): stop and tell the PM before building it, with proof. Then: may I build it, and has the client approved it.
+- The foreman any morning: which changes on this job are approved to build, and which are not.
+- The PM: what is claimed, who asked for it, the photo, how many crew hours it adds, is work waiting on it. Decide: go ahead as an extra, do it at no charge, hold, or call me. Then price it and send it at the desk within the Standard's 48 hours.
+
+**The first screen, top to bottom**
+1. Waiting on You (the PM, Alan): extra work that needs a decision, stopped work first.
+2. Answers for this person: the PM's decision in big words, Got It.
+3. The job.
+4. The form: What Changed; Why (Client Asked, Hidden Condition, Plans Changed); Where; Hours It Adds (crew hours, optional); photos; Work Is Stopped. One button: Send to the PM by first name.
+5. On This Job: every change on the job and where it stands: Waiting on the PM; Hold; No Charge; Do Not Start with Being Priced or With the Client; Start Now (safety work); Approved; Not Approved. No amount.
+
+**The PM's decision on the phone** follows the Standard (Money: "No extra work without a signed change order before the work starts. Emergency safety work is the only exception, documented the same day"): Price It First (it is an extra; the field reads "Do not start until the client signs", and the row says Do Not Start until the client has approved it), Safety, Start Now (the one exception; the field reads "Start now. Safety work", the use is on the audit trail, and the desk still owes the change order), No Charge, Hold or Call Me, each with words for the field. The first cut said "Go Ahead as an Extra", which read against the Standard; changed before it shipped. A PM's or Alan's own ask is an extra as it is made, and waits for the signature like any other. The amount is entered at the desk, where the document, its exhibits and the send to the client are.
+
+**Think past the ask**
+- *Not thought about:* the money leaks when extra work is built before anyone writes it down. The page is for the minute the extra shows up, so the photo is taken before the wall is closed and the hours are named while they are known.
+- *Better:* the foreman's list answers "can I build this" without a call. A moment marked Change Order in a recorded walkthrough opens this form with its words, and so does an answered question on the RFI page (Make Change Order under the answer, with the answer, where, and Plans Changed filled in). Each keeps the link both ways, so one moment or one answer makes one ask and the button then reads Open Change Order.
+- *What goes wrong:* extra work built with no approval (the row reads Waiting or Hold until the PM decides, and Approved only when the client has approved); an amount shown to the field (never read here); the same extra asked twice (the job's list is on the page, under the form); a client told a price from the phone (not possible from here).
+
+**As built (12-18):** `src/fieldco.js`, page `#fco-page`, on the plus menu for the owner, PMs, the coordinator, billing, the controller, foremen and designers; not crew or drivers. The desk's row for the ask says it was asked as a change order, why, and the crew hours it adds. The Flag page's list leaves these asks out, so a change has one list. `tests/field_co_walk.py` is the check.
+
+**Not in this round:** pricing and sending from the phone; the client's signature on site; a punch item from a walkthrough moment; a mark on To Do and a ring when the PM decides or the client approves; the assistant proposing an extra from a chat message or a daily report.
+
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.

@@ -283,6 +283,14 @@ async def main():
                     await tap(pg, '#frq-page [data-frq-back]')
                     step(not await pg.evaluate("() => !!document.getElementById('frq-page')"), f'{who}: Back closes the RFI and RFQ page')
                     continue
+                if C[i] == 'Change Order':
+                    # extra work, asked of the PM before it is built, on a page of its own (src/fieldco.js, Alan 12-18);
+                    # nothing is priced or sent to a client from the phone. tests/field_co_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('fco-page'), whys: document.querySelectorAll('#fco-page [data-fco-why]').length, send: document.querySelectorAll('#fco-page .ft-primary').length, sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['whys'] == 3 and own['send'] == 1 and own['sideways'] <= 0, f'{who}: Create > Change Order opens the field app\'s own page ({own})')
+                    await tap(pg, '#fco-page [data-fco-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('fco-page')"), f'{who}: Back closes the Change Order page')
+                    continue
                 s = await pg.evaluate(SCREEN)
                 step(s['host'] and bool(s['view']) and s['sideways'] <= 0, f'{who}: Create > {C[i]} opens a real page ({s["view"]})')
             await tap(pg, '#fa-bar [data-fa-tab="chats"]')

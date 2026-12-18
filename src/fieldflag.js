@@ -63,8 +63,9 @@ const fgJobName = (p) => (p ? ("function" == typeof msgJobName ? msgJobName(p) :
 // this person's flags: the raises they sent, on any job (a phase report is the daily report's, not a flag)
 function fgMine() {
   const me = fgMe();
+  // a question made on the RFI page and an ask made on the Change Order page each have their own list
   const rfiPage = "function" == typeof frqMay && frqMay();
-  return ((DB.field && DB.field.raises) || []).filter((r) => r && r.by === me.name && fgKindOf(r.type) && !(rfiPage && "rfi" === r.type) && !("function" == typeof fIsPhaseReport && fIsPhaseReport(r)));
+  return ((DB.field && DB.field.raises) || []).filter((r) => r && r.by === me.name && fgKindOf(r.type) && !(rfiPage && "rfi" === r.type) && !(r.coAsk && "function" == typeof fcoMay && fcoMay()) && !("function" == typeof fIsPhaseReport && fIsPhaseReport(r)));
 }
 const fgOpenOnes = (L) => L.filter((r) => "closed" !== r.status);
 const fgLate = (r) => !["answered", "closed"].includes(r.status) && !!r.dueBy && r.dueBy < today();
