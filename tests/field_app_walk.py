@@ -267,6 +267,14 @@ async def main():
                     await tap(pg, '#fdoc-page [data-fdoc-back]')
                     step(not await pg.evaluate("() => !!document.getElementById('fdoc-page')"), f'{who}: Back closes the Document page')
                     continue
+                if C[i] == 'Meeting':
+                    # Meeting records a walkthrough on a page of its own (src/fieldmeet.js, Alan 12-18); nothing records
+                    # until the person starts it. tests/field_meeting_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('fmeet-page'), start: !!document.querySelector('#fmeet-page [data-fmeet-start]'), live: typeof fmeetLive !== 'undefined' && !!fmeetLive, sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['start'] and not own['live'] and own['sideways'] <= 0, f'{who}: Create > Meeting opens the field app\'s own Meeting page, not recording ({own})')
+                    await tap(pg, '#fmeet-page [data-fmeet-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('fmeet-page')"), f'{who}: Back closes the Meeting page')
+                    continue
                 s = await pg.evaluate(SCREEN)
                 step(s['host'] and bool(s['view']) and s['sideways'] <= 0, f'{who}: Create > {C[i]} opens a real page ({s["view"]})')
             await tap(pg, '#fa-bar [data-fa-tab="chats"]')

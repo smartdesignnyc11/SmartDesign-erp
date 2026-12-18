@@ -129,6 +129,7 @@ const FA_IC = {
   document: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
   request: '<path d="M3 7h18l-2 12H5z"/><path d="M8 7V5a4 4 0 018 0v2"/>',
   flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
+  meeting: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3"/>',
   chev: '<path d="M9 5l7 7-7 7"/>',
   check: '<path d="M5 12.5l4.2 4.2L19 7"/>',
 };
@@ -188,6 +189,8 @@ const FA_CREATE = [
   },
   { k: "flag", t: "Flag", s: "A problem or a question", ic: "flag", may: () => faMay("fraise"), go: () => ("function" == typeof fgOpen ? fgOpen() : faOpenView("fraise", "Flag")) }, // the field app's own Flag page (src/fieldflag.js)
   { k: "document", t: "Document", s: "A file from this phone", ic: "document", may: () => faMay("files") || faInChat(), go: () => ("function" == typeof fdocOpen ? fdocOpen() : faOpenView("files", "Document", null, () => faPress("#file-up"))), chat: () => ("function" == typeof fdocOpen && fdocHere() ? fdocOpen() : faChatFile(!1)) }, // the field app's own Document page (src/fielddoc.js); in a chat with no job the file is posted in the chat
+  // the field app's own Meeting page (src/fieldmeet.js): it records a walkthrough (Alan, 12-18)
+  { k: "meeting", t: "Meeting", s: "Record a walkthrough", ic: "meeting", may: () => "function" == typeof fmeetMay && fmeetMay(), go: () => fmeetOpen() },
 ];
 // the plus inside a chat (src/fieldchat.js): the same list; a photo or a file is posted in the chat, the rest open their
 // page on the chat's job

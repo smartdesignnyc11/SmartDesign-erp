@@ -684,6 +684,56 @@ Written before the code. What the button opened: for a foreman, the office's Fil
 - Naming who takes a delivery that is coming.
 - Telling the person who asked for the material that it is here.
 
+## The Meeting page (Alan, 12-18: "I want to add meeting to the plus sign menu. The menu triggers the recording feature")
+
+Written before the code. What exists: a voice note in a chat (two minutes), the office's Meeting Mode (a walk of the task board on a desk) and the Meeting Review (a transcript turned into proposals a person approves). Nothing records a walkthrough on site, and the plus menu has no Meeting.
+
+**No new store.** A recorded walkthrough is a meeting (`DB.meetings`, kind `walk`, source `field-recording`), so it is on the office's Meetings list under its job with every other meeting. The sound is kept where voice notes and files are kept (the blob store), in five-minute parts, each saved as it closes. A photo taken during it is a job photo tied to the meeting. A transcript, when there is one, is the meeting's own transcript record (`DB.meetText`) and the Meeting Review reads it into proposals, as it does for any other meeting.
+
+**Who reads it and what they decide**
+- The person starting it (Alan, a PM, a foreman, the coordinator, a designer): which job, who is here, start. Nothing else stands between them and the recording.
+- Everyone in the room: is this being recorded. Alan: "everyone knows it's recording when present."
+- The person walking, eyes up and one-handed: is it still recording; a photo of what is being discussed; one tap when something is agreed that has to become a task, a change or a punch item.
+- The PM or Alan afterward: where is it, what was agreed and when in the recording, hear that moment, make the task. Alan: "The PM or I can then create reports, tasks, change orders, and punch lists from these recorded meetings."
+
+**Before it starts, top to bottom**
+1. The job.
+2. Who Is Here: the job's people (a tap each, the person recording always on), the client, and Add Name for anyone else (an architect, an inspector, a sub).
+3. Everyone Knows: a switch. Recording does not start until it is on.
+4. One button: Start Recording.
+5. Recorded: this job's recordings this person may open.
+
+**While it records**
+1. Recording, in red, with the time running. Paused says Paused.
+2. Four big buttons: Photo, Task, Change, Punch Item. Photo opens the camera inside the page, so the recording keeps going. The other three mark the moment with one tap and no typing.
+3. The moments so far, newest first: the time, what it is, the photo. A tap adds a few words.
+4. Pause, and one button: End Meeting.
+
+**The recording afterward**
+1. The job, the day, how long, who was here.
+2. Play, with the time and a bar to move along it.
+3. Moments: each one plays from ten seconds before it was marked. Make Task opens the task page on this job with the moment's words, and the task keeps the link back to the moment. A moment that became a task shows the task.
+
+**Rules kept**
+- Everyone knows: no start without the switch; who was there is on the record; the screen says Recording in red for as long as it runs.
+- Who may open a recording: the staff who were there, the job's PM and Alan. Nobody else, the rest of the crew included. This is the transcript's rule.
+- Nobody is voice-printed. Names come from the taps.
+- A dead phone loses at most the last five minutes: each part is saved as it closes, and the meeting is on the record from the first second.
+- No signal is fine. The sound is kept on the phone.
+- The screen stays on while it records. Leaving the page asks first.
+- No money. Nothing reaches a client.
+- The assistant makes nothing by itself: a moment is a person's tap, a task is a person's tap.
+- Two or three word buttons, no notes on the screen, one primary button, Spanish labels.
+
+**Not in this round**
+- The transcript, and the speakers by name. They need the speech-to-text account. When it is connected the transcript lands on this same meeting and the Meeting Review proposes the tasks, decisions and changes.
+- A change order or a punch item from a moment: with the Change Order page, which is next but one.
+- Recording with the screen off or behind another app: the link cannot, the App Store app can.
+- Sound recorded with no signal reaching the office by itself when signal returns. The sound is safe on the phone; on the hosted copy a part that could not upload is not sent again (voice notes and files have the same gap). It needs a retry before the pilot in a cellar.
+- Telling the job's PM that a walkthrough was recorded on their job.
+- An iPhone's own microphone and camera are not proven: the walk records a tone and a drawn picture, because a test machine has neither. One real walkthrough on a phone before the pilot.
+- Crew and drivers do not get Meeting.
+
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.

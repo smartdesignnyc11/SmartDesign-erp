@@ -395,7 +395,7 @@ function ydMsgRows(chip) {
       .map((m) => {
         const p = (DB.projects || []).find((x) => x.id === m.projectId),
           open = (m.proposals || []).filter((x) => !x.applied && !x.skipped).length;
-        return { id: m.id, at: String(m.date || ""), title: `Notes: ${m.title}`, meta: [p ? shortName(p) : "", open ? `${open} next steps to review` : "reviewed"].filter(Boolean).join(" · "), when: ydWhen(m.date), act: "Open", run: () => ((mtTab = "meetings"), (mtOpen = m.id), (ydMsgKeep = !0), setView("meetings")) };
+        return { id: m.id, at: String(m.date || ""), title: m.rec ? m.title : `Notes: ${m.title}`, meta: [p ? shortName(p) : "", open ? `${open} next steps to review` : m.rec ? ("function" == typeof fmeetDur ? `${fmeetDur(m.rec.dur)} recorded` : "recorded") : "reviewed"].filter(Boolean).join(" · "), when: ydWhen(m.date), act: "Open", run: () => ((mtTab = "meetings"), (mtOpen = m.id), (ydMsgKeep = !0), setView("meetings")) };
       });
   // All: every conversation, newest first: mail, texts, calls, meeting notes, and the team threads that hold a message
   const me = currentUser() || {},
