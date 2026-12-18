@@ -55,6 +55,20 @@ async def open_app(p, phone=False, scale=None):
     if got != want: raise SystemExit(f'layout width {got}, expected {want}: is the viewport meta missing?')
     return b, pg, errs
 
+# The demo's clock is the real day scaled into 07:30 to 17:30 (appClock in src/app.js), so a walk that taps "End of Day"
+# or reads "a time that has passed" gave another answer late at night than in the afternoon (field_task_walk failed two
+# steps at 23:10 New York time on 12-18: every time of day had passed). A suite whose steps depend on the hour sets the
+# clock first. The clock keeps running from there; only the starting hour is fixed. Returns what the app's clock reads.
+SET_CLOCK = """(hm) => { const R = Date, s = (c) => { const p = String(c).split(':').map(Number); return 3600 * p[0] + 60 * p[1] + (p[2] || 0); },
+  off = Math.round((s(hm) - s(appClock())) * 2.4 * 1000);
+  function D(...a) { if (!new.target) return new R(R.now() + off).toString(); return Reflect.construct(R, a.length ? a : [R.now() + off], new.target); }
+  D.prototype = R.prototype; D.now = () => R.now() + off; D.parse = R.parse; D.UTC = R.UTC; window.Date = D; return String(appClock()).slice(0, 5); }"""
+
+async def set_clock(pg, hm):
+    got = await pg.evaluate(SET_CLOCK, hm)
+    if abs((int(got[:2]) * 60 + int(got[3:5])) - (int(hm[:2]) * 60 + int(hm[3:5]))) > 1: raise SystemExit(f'set_clock({hm}): the app clock reads {got}')
+    return got
+
 async def sign_in(pg, uid, first_day=True):
     await pg.evaluate("u => { signIn(u); render(); }", uid)
     await pg.wait_for_timeout(150)

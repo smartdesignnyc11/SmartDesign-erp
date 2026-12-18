@@ -20,7 +20,7 @@ is a tap, a typed key or a read of the screen. Records are read only to know wha
 """
 import asyncio, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness import async_playwright, open_app, sign_in  # noqa: E402
+from harness import async_playwright, open_app, set_clock, sign_in  # noqa: E402
 
 SHOTS = os.environ.get('FT_SHOTS', '')
 MONEY = re.compile(r'\$\s?\d')
@@ -38,8 +38,8 @@ def step(ok, msg):
 async def tap(pg, sel, nth=0):
     try:
         await pg.locator(sel).nth(nth).tap(timeout=3000)
-    except Exception:
-        print('  (could not tap ' + sel + ')', flush=True)
+    except Exception as e:
+        print('  (could not tap ' + sel + ': ' + str(e).split('\n')[0][:160] + ')', flush=True)
         return False
     await pg.wait_for_timeout(300)
     return True
@@ -56,9 +56,26 @@ HUSH = "() => { const t = document.getElementById('toast'); t && t.classList.rem
 PAGE = "() => (document.getElementById('ft-page') || {}).innerText || ''"
 OPEN = "() => !!document.getElementById('ft-page')"
 SHEET = "() => !!document.querySelector('#ft-page .ft-sheet')"
-HIST = "() => [...document.querySelectorAll('#ft-page ul.ft-hist:not(.ft-hin) .ft-hl')].map(l => l.innerText.replace(/\\s+/g, ' ').trim())"
+HIST = "() => [...document.querySelectorAll('#ft-page .ft-sheet ul.ft-hist .ft-hl')].map(l => l.innerText.replace(/\\s+/g, ' ').trim())"
 FORM = "() => ({ title: !!document.querySelector('#ft-page #ft-title'), sw: document.querySelectorAll('#ft-page .ft-sw').length, faces: document.querySelectorAll('#ft-page [data-ft-face]').length, add: !!document.querySelector('#ft-page #ft-step'), tap: document.querySelectorAll('#ft-page .ft-card [data-ft-open]').length, edit: !!document.querySelector('#ft-page [data-ft-edit]'), name: ((document.querySelector('#ft-page .ft-title.ro') || {}).innerText || '').trim(), head: ((document.querySelector('#ft-page .ft-mode') || {}).innerText || '').trim() })"
-WHO = "() => [...document.querySelectorAll('#ft-page .ft-who .ft-wt, #ft-page .ft-who .ft-ws')].map(x => x.innerText).join(' ').replace(/\\s+/g, ' ').trim()"
+WHO = "() => ((document.querySelector('#ft-page .ft-who2 .ft-w2t') || {}).innerText || '').replace(/\\s+/g, ' ').trim()"
+WHERE = "() => ((document.querySelector('#ft-page .ft-where') || {}).innerText || '').replace(/\\s+/g, ' ').trim()"
+FACTS = "() => [...document.querySelectorAll('#ft-page .ft-body .ft-fact')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())"
+PLACE = '3rd floor, rear room'
+NEED = 'Two boxes of 3-inch deck screws, from the yard at Lenox'
+CARE = 'Do not block the stair'
+
+async def read_hist(pg, shot_as=''):
+    """History is one row on the page; a tap opens it. Returns its lines, newest first, and their times."""
+    if not await pg.locator('#ft-page [data-ft-open="hist"]').count(): return [], []
+    await pg.evaluate("() => document.querySelector('#ft-page [data-ft-open=hist]').scrollIntoView({ block: 'center' })")
+    if not await tap(pg, '#ft-page [data-ft-open="hist"]'):
+        print('  (over the History row: ' + await pg.evaluate("() => { const r = document.querySelector('#ft-page [data-ft-open=hist]').getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e ? e.tagName + '#' + e.id + '.' + e.className + ' | row ' + Math.round(r.top) + '-' + Math.round(r.bottom) + ' of ' + innerHeight : 'nothing'; }") + ')', flush=True)
+    lines = await pg.evaluate(HIST)
+    when = await pg.evaluate("() => [...document.querySelectorAll('#ft-page .ft-sheet ul.ft-hist .ft-ht')].map(x => x.innerText.trim())")
+    if shot_as: await shot(pg, shot_as)
+    await pg.evaluate("() => { const s = document.querySelector('#ft-page [data-ft-scrim]'); s && s.click(); }"); await pg.wait_for_timeout(200)
+    return lines, when
 CHIPS = "() => [...document.querySelectorAll('#ft-page .ft-chipsrow .ft-chipst')].map(c => c.innerText.replace(/\\s+/g, ' ').trim())"
 SUBS = "() => [...document.querySelectorAll('#ft-page .ft-body .ft-step')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())"
 SIDEWAYS = "() => { const se = document.scrollingElement, b = document.querySelector('#ft-page .ft-body'), s = document.querySelector('#ft-page .ft-sheet'); return Math.max(se.scrollWidth - se.clientWidth, b ? b.scrollWidth - b.clientWidth : 0, s ? s.scrollWidth - s.clientWidth : 0); }"
@@ -95,6 +112,8 @@ async def main():
     async with async_playwright() as p:
         b, pg, errs = await open_app(p, phone=True, scale=int(os.environ.get('FT_SCALE', '0')) or None)
         await pg.evaluate("() => { try { localStorage.setItem('sd.fieldapp', '1'); } catch (e) {} }")
+        # the Due sheet's times depend on the hour: the walk runs in the late afternoon, whatever the hour is outside
+        await set_clock(pg, '16:30')
         money = []
 
         # ---- the crew member writes the line; the foreman holds it and makes a task
@@ -156,10 +175,16 @@ async def main():
         r = await pg.evaluate(REC)
         step(len(r['steps']) == 3 and keeps, f"foreman: three sub tasks are three lines and three taps of Enter; the box keeps the keyboard ({len(r['steps'])})")
         names = await pg.evaluate("() => ({ heads: [...document.querySelectorAll('#ft-page .ft-h > span:first-child')].map(h => h.innerText.trim()), box: (document.getElementById('ft-step') || {}).placeholder || '', x: (document.querySelector('#ft-page [data-ft-stepx]') || { getAttribute: () => '' }).getAttribute('aria-label') })")
-        step(names['heads'][:1] == ['Sub Tasks'] and names['box'] == 'Add a sub task' and names['x'] == 'Remove Sub Task' and 'Steps' not in names['heads'], f"foreman: they are called Sub Tasks, in the heading, the box and the remove button ({names})")
+        step('Sub Tasks' in names['heads'] and names['box'] == 'Add a sub task' and names['x'] == 'Remove Sub Task' and 'Steps' not in names['heads'], f"foreman: they are called Sub Tasks, in the heading, the box and the remove button ({names})")
         kept = await pg.evaluate("() => (document.getElementById('ft-who-note') || {}).value || ''")
         step(kept == NOTE, f'foreman: the note for Alberto is still there after adding steps ({kept!r})')
         await pg.evaluate("() => document.activeElement && document.activeElement.blur()")
+        det = await pg.evaluate("() => [...document.querySelectorAll('#ft-page .ft-facts .ft-fact')].map(l => [l.querySelector('.ft-fl2').innerText.trim(), l.querySelector('.ft-fin').placeholder])")
+        step([d[0] for d in det] == ['Where', 'What You Need', 'Done Means', 'Watch Out'] and all(d[1] for d in det), f"foreman: Details asks the four things a task is usually missing, each one optional line with a hint ({det})")
+        for fid, val in (('place', PLACE), ('need', NEED)):
+            await pg.locator(f'#ft-f-{fid}').fill(val); await pg.evaluate("i => document.getElementById('ft-f-' + i).dispatchEvent(new Event('change', { bubbles: true }))", fid); await pg.wait_for_timeout(150)
+        fx = await pg.evaluate("() => { const r = tkResolve(ftKey).rec; return [r.place || '', r.need || '', r.doneMeans || '', r.care || '']; }")
+        step(fx == [PLACE, NEED, '', ''], f"foreman: where and what you need are kept as typed; the two left empty stay empty ({fx})")
         await tap(pg, '#ft-page label.ft-sw:has(#ft-needphoto)')
         r = await pg.evaluate(REC)
         step(r['photo'], 'foreman: Photo Required switches on')
@@ -180,29 +205,40 @@ async def main():
         rows = await pg.evaluate(ROWS); bar = await pg.evaluate(BAR); r = await pg.evaluate(REC)
         step(r['hand'] == 'offered' and r['to'] == 'Alberto' and r['note'] == NOTE and r['owner'] == 'Angel', f"the record: offered to Alberto with the note, still Angel's until he accepts ({r['hand']}, {r['to']}, owner {r['owner']})")
         who = await pg.evaluate(WHO); chips = await pg.evaluate(CHIPS)
-        step(chips[:1] == ['Waiting on Alberto'] and who.startswith('From You Assigned To Alberto Not accepted yet') and 'Not seen yet' in who and bar == ['Take It Back', 'Remind Alberto'],
-             f'foreman: Open Task on the chat line says where it stands (Waiting on Alberto, not accepted, not seen), and the button is Remind, not Mark Done ({chips}, {who!r}, {bar})')
+        step(chips[:1] == ['Waiting on Alberto'] and who == 'Alberto Not seen yet' and bar == ['Reassign', 'Remind Alberto'],
+             f'foreman: Open Task on the chat line says where it stands in one line (Waiting on Alberto; Alberto, not seen yet), and the button is Remind, not Mark Done ({chips}, {who!r}, {bar})')
+        where = await pg.evaluate(WHERE); facts = await pg.evaluate(FACTS); txt = await pg.evaluate(PAGE)
+        step(where.startswith(PLACE + ' \u00b7 ') and facts[:1] == ['What You Need ' + NEED] and 'Done Means' not in txt and 'Watch Out' not in txt,
+             f"foreman: where is under the task's name with the job after it, what you need is a line, and a detail nobody filled in is not shown ({where!r}, {facts})")
+        calls = await pg.evaluate("() => [...document.querySelectorAll('#ft-page .ft-who2 .ft-pillb')].map(b => b.innerText.trim())")
+        step(calls == ['Call', 'Message'] and '\nSTA-' not in txt and 'Came From' not in txt, f"foreman: Call and Message are named buttons beside Alberto; the task number and where it came from are not on the page ({calls})")
         say = await pg.evaluate("() => ((document.querySelector('#ft-page .ft-say') || {}).innerText || '').trim()")
         left = await pg.evaluate("() => { const r = [...document.querySelectorAll('#ft-page .ft-card .ft-row')].find(x => /^Due/.test(x.innerText.trim())); return r ? r.innerText.replace(/\\s+/g, ' ').trim() : ''; }")
-        proof = [r_ for r_ in rows if r_.startswith('Photo Required')]
+        proof = [r_ for r_ in rows if r_.startswith('Photo')]
         prog = await pg.evaluate("() => { const i = document.querySelector('#ft-page .ft-prog i'); return i ? i.style.width : null; }")
-        step(say == NOTE and re.search(r'(min|h) left$', left) and proof == ['Photo Required None yet'] and prog == '0%',
-             f"foreman: the page also says what he told him, how long is left, that the photo is not on file yet and how far along it is ({say!r}, {left!r}, {proof}, {prog})")
+        step(say == NOTE and re.search(r'(min|h) left$', left) and proof == ['Photo Required'] and prog == '0%',
+             f"foreman: the page also says what he told him, how long is left, that a photo is required and how far along it is ({say!r}, {left!r}, {proof}, {prog})")
         f = await pg.evaluate(FORM)
         step(not f['title'] and not f['sw'] and not f['faces'] and not f['add'] and not f['tap'] and f['name'] == LINE and f['edit'],
              f"foreman: a task that exists opens to read, not as the form: its name, its lines and an Edit button; no boxes, switches or faces ({f})")
-        hist = await pg.evaluate(HIST)
-        step(any(h.startswith('Angel sent it to Alberto') for h in hist) and any(h.startswith('Angel made this task') for h in hist) and not any('due' in h for h in hist),
-             f"foreman: History says who made it and who it was sent to; what he set while making it is not listed as an edit ({hist})")
+        hrow = await pg.evaluate("() => ((document.querySelector('#ft-page [data-ft-open=hist]') || {}).innerText || '').replace(/\\s+/g, ' ').trim()")
+        hist, _ = await read_hist(pg)
+        step(hrow.startswith('History') and any(h.startswith('Angel sent it to Alberto') for h in hist) and any(h.startswith('Angel made this task') for h in hist) and not any('due' in h or 'Where' in h for h in hist),
+             f"foreman: History is one row; a tap opens who made it and who it was sent to; what he set while making it is not listed as an edit ({hrow!r}, {hist})")
         await shot(pg, '4_waiting')
         await tap(pg, '#ft-page [data-ft-go]')
         bar = await pg.evaluate(BAR); r = await pg.evaluate(REC)
-        step(r['nudged'] and bar == ['Take It Back', 'Reminded (off)'], f'foreman: one reminder, then the button is spent ({bar})')
+        step(r['nudged'] and bar == ['Reassign', 'Reminded (off)'], f'foreman: one reminder, then the button is spent ({bar})')
         await pg.evaluate(HUSH)
-        await tap(pg, '#ft-page [data-ft-back2]')
-        rows = await pg.evaluate(ROWS); r = await pg.evaluate(REC)
+        await tap(pg, '#ft-page [data-ft-reassign]')
+        r = await pg.evaluate(REC); f = await pg.evaluate(FORM); said = await pg.evaluate(TOAST)
+        me_on = await pg.evaluate("() => { const f = document.querySelector('#ft-page .ft-face.on'); return f ? f.innerText.trim().split('\\n').pop() : ''; }")
+        step(r['hand'] == 'withdrawn' and f['head'] == 'Edit Task' and f['faces'] > 1 and me_on == 'Me' and said.strip() == 'Pick who gets it',
+             f"foreman: Reassign takes it back and opens on who gets it next, his own face on until he picks ({r['hand']}, {me_on!r}, {said!r})")
+        await pg.evaluate(HUSH)
+        await tap(pg, '#ft-page [data-ft-back]')
         who = await pg.evaluate(WHO); chips = await pg.evaluate(CHIPS)
-        step(r['hand'] == 'withdrawn' and who == 'Assigned To You' and chips[:1] == ['Not Started'], f'foreman: Take It Back makes it his again ({who!r}, {chips})')
+        step(await pg.evaluate(OPEN) and who == '' and chips[:1] == ['Not Started'], f'foreman: backing out leaves it his: no other person on the page, Not Started ({who!r}, {chips})')
         await pg.evaluate(HUSH)
 
         # ---- 4b. Edit: the form comes back, each change is kept and each is a line in History
@@ -218,22 +254,21 @@ async def main():
         for name_ in (LINE + ' today', LINE):
             await pg.locator('#ft-title').fill(name_); await pg.evaluate("() => document.getElementById('ft-title').dispatchEvent(new Event('change', { bubbles: true }))")
             await pg.wait_for_timeout(200); await pg.evaluate(HUSH)
+        await pg.locator('#ft-f-care').fill(CARE); await pg.evaluate("() => document.getElementById('ft-f-care').dispatchEvent(new Event('change', { bubbles: true }))"); await pg.wait_for_timeout(150)
         r = await pg.evaluate(REC)
         await tap(pg, '#ft-page [data-ft-go]'); await pg.wait_for_timeout(300)
-        said = await pg.evaluate(TOAST); f = await pg.evaluate(FORM); hist = await pg.evaluate(HIST); rows = await pg.evaluate(ROWS)
+        said = await pg.evaluate(TOAST); f = await pg.evaluate(FORM); rows = await pg.evaluate(ROWS)
         step(r['time'] == '' and said.strip() == 'Changes saved' and await pg.evaluate(OPEN) and not f['title'] and f['edit'] and 'Urgent' in await pg.evaluate(CHIPS),
              f"foreman: Save Changes goes back to the task as it now reads and says so in one short line ({said!r}, {rows})")
-        await pg.evaluate("() => { ftHistAll = true; ftDraw(); }")
-        hist = await pg.evaluate(HIST)
-        want = ('Angel renamed it', 'Angel marked it urgent', 'Angel removed the due time', 'Angel took it back', 'Angel reminded Alberto')
-        step(all(any(h.startswith(w) for h in hist) for w in want) and any(h.startswith('Angel removed the due time') and 'was' in h for h in hist) and hist[0].startswith('Angel renamed it'),
-             f"foreman: every edit is a line in History with who, what it was and when, newest first ({hist[:6]})")
-        when = await pg.evaluate("() => [...document.querySelectorAll('#ft-page ul.ft-hist:not(.ft-hin) .ft-ht')].map(x => x.innerText.trim())")
-        step(all(re.search(r'\d', w) for w in when) and len(when) == len(hist), f'foreman: each History line carries its time ({when[:3]})')
-        step(await pg.evaluate(SIDEWAYS) <= 0, 'foreman: the page with History does not scroll sideways')
         await pg.evaluate(HUSH); money.append(await pg.evaluate(PAGE)); await shot(pg, '4c_saved')
-        await pg.evaluate("() => { const b = document.querySelector('#ft-page .ft-body'); b.scrollTop = b.scrollHeight; }"); await shot(pg, '4d_history')
-        await pg.evaluate("() => { ftHistAll = false; ftDraw(); }")
+        facts = await pg.evaluate(FACTS)
+        step('Watch Out ' + CARE in facts, f"foreman: the detail he added in Edit is on the task now ({facts})")
+        hist, when = await read_hist(pg, '4d_history')
+        want = ('Angel added Watch Out', 'Angel renamed it', 'Angel marked it urgent', 'Angel removed the due time', 'Angel took it back', 'Angel reminded Alberto')
+        step(all(any(h.startswith(w) for h in hist) for w in want) and any(h.startswith('Angel removed the due time') and 'was' in h for h in hist) and hist[0].startswith('Angel added Watch Out') and CARE in hist[0],
+             f"foreman: every edit is a line in History with who, what it was and when, newest first ({hist[:6]})")
+        step(all(re.search(r'\d', w) for w in when) and len(when) == len(hist) and len(hist) > 0, f'foreman: each History line carries its time ({when[:3]})')
+        step(await pg.evaluate(SIDEWAYS) <= 0, 'foreman: the page with History does not scroll sideways')
         await tap(pg, '#ft-page [data-ft-edit]'); await tap(pg, '#ft-page [data-ft-back]')
         f = await pg.evaluate(FORM)
         step(await pg.evaluate(OPEN) and not f['title'] and f['edit'], 'foreman: Back from Edit goes back to the task, not out of it')
@@ -265,11 +300,14 @@ async def main():
         kid = await pg.evaluate("() => { const R = tkResolve(ftKey), p = DB.projects.find(q => q.id === R.x.projectId), q = R.rec.checklist[1], a = (p.actions || []).find(y => y.id === q.taskId), H = (a || {}).handoff || {}; return a ? { title: a.title, sub: (a.source || {}).subOf === R.rec.id, hand: H.state || '', to: H.to || '', note: H.note || '', due: a.due, tom: iso(addDays(parse(today()), 1)), time: a.dueTime || '', mine: a.assignee } : null; }")
         step(said.strip() == 'Sent to Satish' and not await pg.evaluate(SHEET) and bool(kid) and kid['title'] == SUB and kid['sub'] and kid['hand'] == 'offered' and kid['to'] == 'Satish' and kid['due'] == kid['tom'] and bool(kid['time']) and kid['note'] == 'Ask Manny at the yard',
              f"foreman: Send to Satish makes it Satish's own task, tied to this one, with its day, hour and note ({said!r}, {kid})")
-        step('Satish' in subs[1] and 'Tomorrow' in subs[1] and 'Not accepted yet' in subs[1], f"foreman: the sub task's line now carries his name, its time and that he has not accepted it ({subs[1]!r})")
-        await pg.evaluate("() => { ftHistAll = true; ftDraw(); }")
-        hist = await pg.evaluate(HIST)
+        step('Satish' in subs[1] and 'Tomorrow' in subs[1] and 'Not seen yet' in subs[1], f"foreman: the sub task's line now carries his name, its time and that he has not seen it ({subs[1]!r})")
+        warn = await pg.evaluate("() => ((document.querySelector('#ft-page .ft-subwarn') || {}).innerText || '').replace(/\\s+/g, ' ').trim()")
+        step(warn == '1 sub task is due after this task' and 'After the task is due' in subs[1] and 'Alberto' in subs[0] and 'Alberto' in subs[2],
+             f"foreman: a sub task due after the task says so, and every sub task carries a name ({warn!r}, {subs})")
+        carried = await pg.evaluate("() => { const R = tkResolve(ftKey), p = DB.projects.find(q => q.id === R.x.projectId), a = (p.actions || []).find(y => y.id === R.rec.checklist[1].taskId); return [a.place || '', a.need || '', a.care || '', a.priority || '']; }")
+        step(carried[:3] == [PLACE, NEED, CARE] and carried[3] != 'high', f"the record: the sub task carries the task's where, what you need and watch out, so it stands alone; it does not borrow Urgent ({carried})")
+        hist, _ = await read_hist(pg)
         step(any(h.startswith('Angel gave a sub task to Satish') and SUB in h for h in hist), f'foreman: giving a sub task away is a line in History ({hist[:2]})')
-        await pg.evaluate("() => { ftHistAll = false; ftDraw(); }")
         step(await pg.evaluate(SIDEWAYS) <= 0, 'foreman: the page with a sub task line does not scroll sideways')
         await shot(pg, '4f_sub_sent')
 
@@ -280,19 +318,33 @@ async def main():
         step(got, 'crew: the task opens from its row on To Do')
         if not got:
             await pg.evaluate("() => { const t = tkAll({ open: true }).find(x => /screws/.test(x.title)); t && tkSheet(t.key); }"); await pg.wait_for_timeout(400)
-        txt = await pg.evaluate(PAGE); bar = await pg.evaluate(BAR)
+        # what Angel wrote is in English: with no translator on this copy the page offers Traducir and says why it cannot
+        trb = await pg.evaluate("() => ((document.querySelector('#ft-page .ft-trb') || {}).innerText || '').trim()")
+        await tap(pg, '#ft-page [data-ft-translate]'); said = await pg.evaluate(TOAST)
+        step(trb == 'Traducir' and 'traducir' in said.lower(), f"crew: what the foreman wrote is in English; the page offers Traducir, and with no translator it says so ({trb!r}, {said[:50]!r})")
+        await pg.evaluate(HUSH)
+        await pg.evaluate("() => { MSG_TRANSLATE = async (t, to) => (to === 'es' ? '[es] ' : '[en] ') + t; }")
+        await tap(pg, '#ft-page [data-ft-translate]'); await pg.wait_for_timeout(500); await pg.evaluate(HUSH)
+        tr = await pg.evaluate("() => ({ title: ((document.querySelector('#ft-page .ft-title') || {}).innerText || '').trim(), say: ((document.querySelector('#ft-page .ft-say') || {}).innerText || '').trim(), where: ((document.querySelector('#ft-page .ft-wplace') || {}).innerText || '').trim(), sub: ((document.querySelector('#ft-page .ft-stt') || {}).innerText || '').trim(), btn: ((document.querySelector('#ft-page .ft-trb') || {}).innerText || '').trim(), kept: Object.keys(((tkResolve(ftKey).rec.tr || {}).es) || {}).length })")
+        step(tr['title'] == '[es] ' + LINE and tr['say'] == '[es] ' + NOTE and tr['where'] == '[es] ' + PLACE and tr['sub'].startswith('[es] ') and tr['btn'] == 'Traducido \u00b7 Ver Original' and tr['kept'] >= 5,
+             f"crew: with a translator, the task, the note, where and the sub tasks read in his language, marked Traducido, and the translation is kept on the task ({tr})")
+        await tap(pg, '#ft-page [data-ft-orig]')
+        o = await pg.evaluate("() => [((document.querySelector('#ft-page .ft-title') || {}).innerText || '').trim(), ((document.querySelector('#ft-page .ft-trb') || {}).innerText || '').trim()]")
+        await tap(pg, '#ft-page [data-ft-orig]')
+        step(o == [LINE, 'Ver Traducci\u00f3n'], f"crew: the original is one tap away, and one tap back ({o})")
+        txt = await pg.evaluate(PAGE); bar = await pg.evaluate(BAR); who = await pg.evaluate(WHO)
         big = await pg.evaluate("() => { const s = document.querySelector('#ft-page .ft-say'); return s ? [s.innerText.trim(), parseFloat(getComputedStyle(s).fontSize)] : ['', 0]; }")
-        step('Angel te dio este trabajo' in txt and big[0] == NOTE and big[1] >= 18, f'crew: the page says who gave it and shows his note in the biggest words under the name ({big})')
+        step(who.startswith('De Angel Enviado ') and 'te dio' not in txt and big[0] == '[es] ' + NOTE and big[1] >= 18, f'crew: one line says who it is from and when, and his note is in the biggest words under the name ({who!r}, {big})')
         step(bar == ['No Puedo', 'Entendido'], f'crew: two buttons, No Puedo and Entendido ({bar})')
         lock = await pg.evaluate("() => ({ title: !!document.querySelector('#ft-page #ft-title'), sw: document.querySelectorAll('#ft-page .ft-sw').length, stepx: document.querySelectorAll('#ft-page [data-ft-stepx]').length, more: !!document.querySelector('#ft-page [data-ft-more]'), edit: !!document.querySelector('#ft-page [data-ft-edit]'), open: document.querySelectorAll('#ft-page .ft-card [data-ft-open]').length, add: !!document.querySelector('#ft-page #ft-step'), code: (document.querySelector('#ft-page .ft-code') || {}).innerText || '' })")
         step(not any(lock.values()), f'crew: nothing the foreman set can be changed here: no rename, no switches, no remove, no add, no menu, no Edit, no task number ({lock})')
-        hist = await pg.evaluate(HIST)
+        hist, _ = await read_hist(pg)
         step('Historial' in txt and any(h.startswith('Angel la envió a Alberto') for h in hist) and not any(re.search(r'\b(sent it to|renamed it|marked it urgent|was)\b', h) for h in hist),
              f'crew: History is on his page too, in Spanish ({hist[:4]})')
-        step('Foto Obligatoria' in txt and 'Vence' in txt, 'crew: it says when it is due and that a photo is required, as plain lines')
+        step('Foto Obligatoria' in txt.replace('\n', ' ') and 'Vence' in txt and 'D\u00f3nde' not in txt and 'Lo que Necesitas' in txt, 'crew: it says when it is due, that a photo is required and what he needs, as plain lines')
         subs = await pg.evaluate(SUBS)
         step('Subtareas' in txt and 'Pasos' not in txt and 'Satish' in subs[1], f'crew: the list inside the task is headed Subtareas, and he can see the one Satish has ({subs[1]!r})')
-        eng = [w for w in ('Assigned To', 'Due', 'Steps', 'Sub Tasks', 'Notes and Photos', 'Photo Required', "Can't Do It", 'Got It', 'gave you this task') if re.search(r'(^|\n|\s)' + re.escape(w) + r'(\n|\s|$)', txt)]
+        eng = [w for w in ('Assigned To', 'Due', 'Steps', 'Sub Tasks', 'Notes and Photos', 'Photo', 'Required', "Can't Do It", 'Got It', 'From', 'Sent', 'Call', 'Message', 'History', 'What You Need', 'Watch Out', 'Holds Up', 'Starts', 'Nobody Yet', 'After the task is due') if re.search(r'(^|\n|\s)' + re.escape(w) + r'(\n|\s|$)', txt)]
         step(not eng, f'crew: the page\'s own words are in Spanish ({eng})')
         step(await pg.evaluate(SIDEWAYS) <= 0, 'crew: the page does not scroll sideways')
         money.append(txt); await shot(pg, '5_crew_offered')
@@ -328,6 +380,8 @@ async def main():
              f"crew: the problem makes a task for Angel, high, due today, his at once ({made})")
         step('Problema' in txt and 'Angel lo tiene' in txt.replace('\n', ' '), 'crew: the page shows the problem and that Angel has it')
         await pg.evaluate(HUSH); money.append(txt); await shot(pg, '9_crew_stuck')
+        await pg.evaluate("() => { MSG_TRANSLATE = null; }")
+        await pg.evaluate("() => { const b = document.querySelector('#ft-page .ft-body'); b && (b.scrollTop = 0); }")
         await tap(pg, '#ft-page [data-ft-msg]'); await pg.wait_for_timeout(500)
         chat = await pg.evaluate("() => ({ page: !!document.getElementById('ft-page'), chat: !!(document.getElementById('fc-chat') && document.getElementById('fc-chat').getClientRects().length), top: (document.getElementById('fa-top') || {}).innerText || '', box: !!document.getElementById('fc-text') })")
         step(not chat['page'] and chat['chat'] and chat['box'] and 'Angel' in chat['top'], f"crew: the message button beside the giver's name opens his chat with Angel ({chat['top'][:40]!r})")
@@ -341,12 +395,23 @@ async def main():
         await pg.evaluate("() => { const t = tkAll({}).find(x => x.title === '%s'); t && tkSheet(t.key); }" % LINE); await pg.wait_for_timeout(500)
         rows = await pg.evaluate(ROWS); txt = await pg.evaluate(PAGE)
         who = await pg.evaluate(WHO); chips = await pg.evaluate(CHIPS)
-        step('Problem: Waiting on material' in txt.replace('\n', ' ').replace(' : ', ': ') and 'Assigned To Alberto Accepted' in who and chips[:1] == ['Blocked'], f'foreman: the task says it is blocked, that Alberto accepted it and what stops him ({chips}, {who!r})')
+        bar = await pg.evaluate(BAR)
+        stk = await pg.evaluate("() => ((document.querySelector('#ft-page .ft-stuck') || {}).innerText || '').replace(/\\s+/g, ' ').trim()")
+        step(stk.startswith('Alberto is stuck: Waiting on material Since ') and stk.endswith('Waiting on you') and who.startswith('Alberto Accepted') and chips[:1] == ['Stuck'] and bar == ['Problem Solved'],
+             f'foreman: the task says who is stuck, why, since when and that it waits on him, above everything; his button is Problem Solved, not Finish ({chips}, {stk!r}, {bar})')
         await pg.evaluate("() => { const R = tkResolve(ftKey); R.rec.dueTime = '07:31'; ftDraw(); }")
         rows = await pg.evaluate(ROWS)
         chips = await pg.evaluate(CHIPS)
         step('Late' in chips and re.search(r'Late by \d+ (min|h)$', rows[0]), f'foreman: a task past its hour says Late at the top and by how much on the Due line ({chips}, {rows[0]!r})')
         money.append(await pg.evaluate(PAGE)); await shot(pg, '10_foreman_late')
+        await tap(pg, '#ft-page [data-ft-solved]'); await pg.wait_for_timeout(400)
+        said = await pg.evaluate(TOAST); chips = await pg.evaluate(CHIPS); bar = await pg.evaluate(BAR)
+        sol = await pg.evaluate("() => { const R = tkResolve(ftKey), p = DB.projects.find(q => q.id === R.x.projectId), K = R.rec.stuck || {}, a = (p.actions || []).find(q => q.id === K.taskId); return { by: K.solvedBy || '', prob: a ? a.status : '', banner: !!document.querySelector('#ft-page .ft-stuck') }; }")
+        step(sol['by'] == 'Angel' and sol['prob'] == 'done' and not sol['banner'] and 'Stuck' not in chips and said.strip() == 'Alberto can go on' and bar == ['Mark Done'],
+             f"foreman: Problem Solved closes the problem, the task is no longer stuck, one short line says Alberto can go on, and closing it for him is a quiet button, not the black one ({sol}, {chips}, {said!r}, {bar})")
+        await pg.evaluate(HUSH)
+        hist, _ = await read_hist(pg)
+        step(any(h.startswith('Angel solved the problem') for h in hist), f'foreman: clearing the problem is a line in History ({hist[:2]})')
         step(not any(MONEY.search(t or '') for t in money), 'no dollar amount on any of these pages')
 
         # ---- 7. the platform keeps its own sheet
@@ -367,7 +432,19 @@ async def main():
         await tap(pg, '#ft-page [data-ft-back]'); await open_from_todo(pg)
         again = await pg.evaluate("() => !!document.querySelector('#ft-page .ft-banner.ft-changed')")
         step(await pg.evaluate(OPEN) and not again, 'crew: once he has seen it, it is not said again; it stays in History')
-        await tap(pg, '#ft-page [data-ft-back]')
+        # Call: the dialler when a number is on file (caught here, not dialled); the chat with that person when not
+        ph = await pg.evaluate("() => { window.__dial = []; ftDial = (n) => void window.__dial.push(n); const u = DB.users.find(x => x.id === 'u_angel'); window.__ph = u.phone || ''; u.phone = '(917) 555-0100'; return u.phone; }")
+        await tap(pg, '#ft-page [data-ft-call]'); await pg.wait_for_timeout(300)
+        dial = await pg.evaluate("() => window.__dial")
+        step(dial == ['9175550100'] and await pg.evaluate(OPEN), f"crew: Llamar dials Angel's number when one is on file ({len(dial)} call)")
+        await pg.evaluate("() => { DB.users.find(x => x.id === 'u_angel').phone = ''; }")
+        await tap(pg, '#ft-page [data-ft-call]'); await pg.wait_for_timeout(500)
+        said = await pg.evaluate(TOAST)
+        chat = await pg.evaluate("() => ({ page: !!document.getElementById('ft-page'), chat: !!(document.getElementById('fc-chat') && document.getElementById('fc-chat').getClientRects().length), top: (document.getElementById('fa-top') || {}).innerText || '' })")
+        await pg.evaluate("() => { DB.users.find(x => x.id === 'u_angel').phone = window.__ph; }")
+        step(not chat['page'] and chat['chat'] and 'Angel' in chat['top'] and 'Angel' in said, f"crew: with no number on file, Llamar opens his chat with Angel and says why ({said[:60]!r})")
+        await pg.evaluate(HUSH)
+        if await pg.locator('#ft-page [data-ft-back]').count(): await tap(pg, '#ft-page [data-ft-back]')
 
         # ---- 8b. the person a sub task was given to finds it, sees what it is part of, and finishing it ticks the line
         await sign_in(pg, 'u_satish'); await pg.evaluate(HUSH)
@@ -376,7 +453,10 @@ async def main():
         if not got:
             await pg.evaluate("() => { const t = tkAll({ open: true }).find(x => /two boxes from the yard/.test(x.title)); t && tkSheet(t.key); }"); await pg.wait_for_timeout(400)
         who = await pg.evaluate(WHO); rows = await pg.evaluate(ROWS); say = await pg.evaluate("() => ((document.querySelector('#ft-page .ft-say') || {}).innerText || '').trim()")
-        step(who.startswith('From Angel Assigned To You') and say == 'Ask Manny at the yard' and any(r_ == 'Part Of ' + LINE for r_ in rows), f"Satish: it says who gave it, what he was told and what it is part of ({who!r}, {say!r}, {rows})")
+        part = await pg.evaluate("() => ((document.querySelector('#ft-page .ft-partof') || {}).innerText || '').replace(/\\s+/g, ' ').trim()")
+        where = await pg.evaluate(WHERE); facts = await pg.evaluate(FACTS); chips = await pg.evaluate(CHIPS)
+        step(who.startswith('From Angel Sent ') and say == 'Ask Manny at the yard' and part.startswith('Part Of ' + LINE + ' Due ') and where.startswith(PLACE) and 'What You Need ' + NEED in facts and 'Urgent' not in chips,
+             f"Satish: it stands alone: who gave it, what he was told, where, what he needs, and what it is part of with when that is due ({who!r}, {say!r}, {part!r}, {where!r})")
         await shot(pg, '12_sub_task_page')
         await tap(pg, '#ft-page [data-ft-parent]'); await pg.wait_for_timeout(300)
         t1 = await pg.evaluate("() => ((document.querySelector('#ft-page .ft-title') || {}).innerText || '').trim()")
@@ -404,9 +484,19 @@ async def main():
         step(not f['title'] and f['edit'] and bar == ['Add a Photo', 'Mark Done'], f'foreman: his own task from the list reads, with Edit and Mark Done ({bar})')
         await tap(pg, '#ft-page [data-ft-go]'); await pg.wait_for_timeout(500); await pg.evaluate(HUSH)
         await pg.evaluate("k => ftOpen(k)", k2); await pg.wait_for_timeout(300)
-        hist = await pg.evaluate(HIST); f = await pg.evaluate(FORM); bar = await pg.evaluate(BAR)
+        hist, _ = await read_hist(pg); f = await pg.evaluate(FORM); bar = await pg.evaluate(BAR)
         step(hist[:1] and hist[0].startswith('Angel finished it') and not f['edit'] and not bar, f'foreman: once done it says who finished it, and there is nothing left to edit or press ({hist[:2]}, {bar})')
         if await pg.evaluate(OPEN): await tap(pg, '#ft-page [data-ft-back]')
+
+        # ---- 10. where: a place already named on this job is one tap on the next task
+        await pg.evaluate("() => { const p = DB.projects.find(q => (q.actions || []).some(a => a.place)); const m = crCreateTask({ title: 'Check the blocking at the rear window', for: 'p:' + p.id }); save(); tkSheet(tkAll({}).find(x => x.id === m.rec.id).key); }"); await pg.wait_for_timeout(400)
+        await tap(pg, '#ft-page [data-ft-edit]')
+        chipsP = await pg.evaluate("() => [...document.querySelectorAll('#ft-page [data-ft-place]')].map(b => b.innerText.trim())")
+        await tap(pg, '#ft-page [data-ft-place]'); await pg.evaluate(HUSH)
+        pl = await pg.evaluate("() => [tkResolve(ftKey).rec.place || '', (document.getElementById('ft-f-place') || {}).value || '', document.querySelectorAll('#ft-page [data-ft-place]').length]")
+        step(PLACE in chipsP and pl[0] == chipsP[0] and pl[1] == chipsP[0] and pl[2] == 0, f"foreman: Where offers the places already named on this job, and one tap fills it in ({chipsP}, {pl})")
+        await shot(pg, '14_edit_details')
+        await tap(pg, '#ft-page [data-ft-go]'); await tap(pg, '#ft-page [data-ft-back]')
 
         step(not errs, f'no page errors ({errs[:2]})')
         await b.close()

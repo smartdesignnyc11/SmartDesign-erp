@@ -558,6 +558,36 @@ Known limits, said plainly:
 - **Finishing.** Mark Done from this page logs a `done` event with who and when; a task finished elsewhere reads "Finished" with its day.
 - **Not built, raised with Alan:** a mark on the To Do row and a ring when a task someone holds is changed; whose each sub task is, on the desk's task sheet; renaming a sub task in place.
 
+## The task page, rebuilt from what a PM and a foreman need on a task (Alan, 12-18)
+
+Alan: "Ask a PM or a foreman with 20 years of experience working in construction what information they need on a task and then recreate the task page based on that." The PM and foreman role experts were each asked once, from experience first and the current page second. They are written personas, not people; the same questions go to Angel and Alberto, and their answers win where they differ.
+
+**What both said a task must carry** (and what its absence has cost: the wrong bathroom opened, a wall framed to an old revision, a second trip for the right screws, a failed inspection):
+- what, as an instruction with size and count; **where in the building**; by when, and **what it holds up**;
+- **what you need** (material and tools) and where it is; **what done looks like**; access, hazards and what not to touch;
+- who to ask, one tap to call; the words in the reader's own language.
+
+**What each reader decides.** The giver: leave it, chase it or unblock it. The receiver: can I do this right the first time without finding anybody. The person looking two weeks later: what was asked, who knew what and when, what proof closed it.
+
+**The page, top to bottom.**
+1. Where it stands (one pill; Late beside it). A stuck task says who is stuck, why and since when, above everything.
+2. The task, then **Where** under it (place in the building, then the job).
+3. The instruction, once.
+4. One line for the other person: who has it and whether they have seen or accepted it (for the giver), or who it is from (for the receiver), with **Call** and **Message** by name. No avatars, no card, nothing said twice.
+5. Due with the hour and time left; **Holds Up** (the schedule line that waits on this one, and when it starts).
+6. **What You Need**, **Done Means** (with the photo, when one is asked for), **Watch Out**. A line shows only when it has something in it.
+7. Sub tasks: every line has a name, a time when it has one, and its state; a sub task due after the task says so. A sub task given to somebody stands alone: it carries the task's where, what you need and watch out, and says what it is part of and for whom.
+8. Notes and photos.
+9. **History** is one row; a tap opens it, with the task's number and where it came from.
+
+**The button is the reader's next move.** Receiver: Got It or Can't Do It. Giver while it waits: Remind, or Reassign. Giver of a stuck task: Problem Solved (it had read Add Photo and Finish). The person doing it: Mark Done, with Problem beside it.
+
+**What people write is translated.** A reader whose language is not the writer's sees the task, the instruction, the details, the sub tasks and the notes in their own language, marked Translated, with the original one tap away. It uses the translator the chats use, kept on the task (`rec.tr`), so it needs the firm's app online; where there is no translator the page says so instead of showing nothing.
+
+**The record.** Four optional lines on the one task record (`place`, `need`, `doneMeans`, `care`), filled in under Details when making or editing a task and logged in History like every other edit. Where offers the places already used on that job. No new store.
+
+**Not in this round.** A drawing sheet with its revision on a task; a task rewritten as an instruction by the assistant; phone numbers for people (Call opens the dialler when a number is on file, the chat when not); the same four lines on the desk's task sheet.
+
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.
