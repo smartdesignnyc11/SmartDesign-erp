@@ -318,12 +318,15 @@ function ftThread(S, top) {
   const rec = S.rec,
     out = [],
     shots = [];
+  let saidTop = !1;
   // the note the chat wrote when it made the task repeats the message; the line under the title already says it
   const auto = rec.source && rec.source.chat && FT_AUTO.test(String(rec.notes || ""));
   rec.notes && !rec.notesMoved && !auto && String(rec.notes).trim() !== String(top || "").trim() && out.push(`<div class="ft-n"><span class="ft-nw" data-nocase>${ftE(tkFirst(rec.createdBy) || "Note")}</span><div class="ft-nt" data-nocase>${ftE(rec.notes)}</div></div>`);
   (rec.thread || []).forEach((e) => {
     const who = `${ftE(tkFirst(e.by) || "Someone")} · ${ftE(ftWhen(e.at))}`;
     if (e.text && FT_AUTO.test(e.text) && rec.source && rec.source.chat) return;
+    // the instruction is already at the top of the page; the note that carried it is not said twice
+    if (e.text && top && !saidTop && String(e.text).trim() === String(top).trim()) return void (saidTop = !0);
     if (e.text) out.push(`<div class="ft-n"><span class="ft-nw" data-nocase>${who}</span><div class="ft-nt" data-nocase>${ftE(e.text)}</div></div>`);
     else if (e.img) shots.push(`<button type="button" class="ft-shot" data-ft-shot="${ftE(e.img)}" aria-label="Open Photo"><img src="${ftE(e.img)}" alt=""><span data-nocase>${who}</span></button>`);
     else if ("note" === e.ev && e.was) out.push(`<div class="ft-n was"><span class="ft-nw" data-nocase>${who}</span><div class="ft-nt" data-nocase>${ftE(e.was)}</div></div>`);
@@ -1204,7 +1207,7 @@ button.ft-row{cursor:pointer}
 .ft-stb{flex:1;min-width:0;min-height:52px;border:0;background:none;color:var(--fa-ink);font:inherit;font-size:16px;text-align:left;padding:8px 0;display:flex;flex-direction:column;justify-content:center;gap:4px;cursor:pointer}
 .ft-sti{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;font-size:13px;color:var(--fa-ink2)}
 .ft-step.on .ft-sti{color:var(--fa-ink3)}
-.ft-bit+.ft-bit::before{content:"\\00b7";color:var(--fa-ink3);margin-right:6px;font-weight:400}
+.ft-bit:not(:last-child)::after{content:"\\00b7";color:var(--fa-ink3);margin-left:6px;font-weight:400}
 .ft-kidw{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
 .ft-av.xs{width:20px;height:20px;border-radius:10px;font-size:9px}
 .ft-card>.ft-step:last-child{border-bottom:0}
