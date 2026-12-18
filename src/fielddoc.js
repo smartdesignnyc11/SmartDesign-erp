@@ -80,14 +80,8 @@ function fdocMine() {
   });
   return out.sort((a, b) => String(b.f.uploadedAt || b.f.date || "").localeCompare(String(a.f.uploadedAt || a.f.date || "")));
 }
-// the job the person is looking at when they press the plus: the job's chat, or the job's page
-function fdocHere() {
-  try {
-    if ("chat" === faScr && "undefined" != typeof fcKey) return (/^job:(.+)$/.exec(fcKey || "") || [])[1] || "";
-    if ("project" === faScr && "undefined" != typeof fpPid) return fpPid || "";
-  } catch (e) {}
-  return "";
-}
+// the job the person is looking at when they press the plus (the Flag page's own reader)
+const fdocHere = () => ("function" == typeof fgHere ? fgHere() : "");
 // the two doors a file comes in by: the camera, and the phone's own files. They live outside the page so a redraw
 // does not drop a picker that is open.
 function fdocInputs() {

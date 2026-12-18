@@ -647,6 +647,43 @@ Written before the code. What the button opened: the office's Files page (a drop
 - Filing a file that was posted loose in a chat into a folder afterwards.
 - The office's Files page does not show the folder yet.
 
+## The Delivery page (Alan, 12-18: "When you click the delivery page it takes you to the same place as when you click document")
+
+Written before the code. What the button opened: for a foreman, the office's Files page with the camera up for a ticket photo, which filed a picture and counted nothing; for crew and drivers, the office's Deliveries page. It is replaced in the field app by a page of its own; the office pages stay on the platform.
+
+**No new store.** A delivery is an order (`DB.pos`) being received. The page receives through the one receipt writer the office's sheet uses: its checks and its writes were lifted out of the sheet (`puReceiveSort`, `puReceiveWrite` in `src/purchasing.js`) so both count, claim and receive by one rule. A delivery with no order behind it goes to the coordinator as a field raise, as it does today.
+
+**Who reads it and what they decide**
+- The person at the door when the truck or the van pulls up: is this ours, what should be on it, is it all here and good, where does it go.
+- The foreman in the morning: what is coming today, so somebody is there to take it.
+- Anybody later: what was checked in today, and where it was put.
+
+**The page, top to bottom**
+1. The job.
+2. Coming: the orders on this job with something still to come. Each row is the vendor, what is on it, and the day in words (Today, Tomorrow, the date; Late in red), late first. A tap opens the check-in.
+3. Not on the List: something came that nobody expected. A photo of the ticket, what came and where it is go to the coordinator, who finds the order or raises one. Nothing is received against nothing.
+4. Checked In Today: what came, who checked it in, where it is.
+
+**The check-in, top to bottom**
+1. The vendor, the order's number, the day it was expected.
+2. The ticket: Take Photo, shown as itself. It is asked for first because it is the paper the bill gets matched to.
+3. Each line still to come: the item, how much is in and how much is to come, a count that starts empty, All Here, and Good, Short, Damaged or Wrong (Short goes with Damaged or Wrong). Damaged and Wrong ask how many.
+4. Where It Is: one line, so the next person finds it.
+5. One button: Check In.
+
+**Rules kept**
+- No money: no price, no amount, no value of a claim.
+- The count is the person's. It starts empty, what is still to come is only the hint, a line left empty records nothing, and more than is to come is refused.
+- Short, Damaged and Wrong make the claim against the vendor on that line, as the office's sheet does. Only what is good is received, so the bill is matched to what can be used.
+- The ticket's photo is kept on the job, tied to the order. (The office's sheet kept only the photo's file name; it keeps the photo now too.)
+- Two or three word buttons, no notes on the screen, one primary button, Spanish labels.
+
+**Not in this round**
+- Reading the ticket to fill the counts in (the assistant proposes, the person confirms).
+- The driver's pickup run and returns to the vendor.
+- Naming who takes a delivery that is coming.
+- Telling the person who asked for the material that it is here.
+
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.
 1. Home: chats and the clock.

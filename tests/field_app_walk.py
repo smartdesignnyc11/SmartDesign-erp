@@ -251,6 +251,14 @@ async def main():
                     await tap(pg, '#fg-page [data-fg-back]')
                     step(not await pg.evaluate("() => !!document.getElementById('fg-page')"), f'{who}: Back closes the Flag page')
                     continue
+                if C[i] == 'Delivery':
+                    # Delivery has a page of its own too (src/fielddeliv.js, Alan 12-18); it opened the office's Files page
+                    # for a foreman and the office's Deliveries page for crew. tests/field_delivery_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('fdl-page'), coming: !!document.querySelector('#fdl-page [data-fdl-coming]'), sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['coming'] and own['sideways'] <= 0, f'{who}: Create > Delivery opens the field app\'s own Delivery page ({own})')
+                    await tap(pg, '#fdl-page [data-fdl-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('fdl-page')"), f'{who}: Back closes the Delivery page')
+                    continue
                 if C[i] == 'Document':
                     # Document has a page of its own too (src/fielddoc.js, Alan 12-18); it opened the office's Files page,
                     # the same page Delivery opened. tests/field_document_walk.py walks it.
