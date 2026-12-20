@@ -453,6 +453,23 @@ function jpRowsHtml(rows, empty) {
         )
         .join("")}</tbody></table>`;
 }
+// A late material At Risk is a line of the Buy Board, where its fix lives (Expedite with the vendor, Other Vendor, Move
+// the Task). Its row opened the Edit Material form, which has none of them. For whoever may open the board the row
+// lands on that line, the way Today's row does (bbTodayCard); everyone else keeps the read-only record.
+function jpBuyLine(mid) {
+  try {
+    if (!(ROLE_VIEWS[role()] || []).includes("proc") || "function" != typeof buyList) return null;
+    return buyList("").find((r) => r.m && r.m.id === mid && r.p && S && r.p.id === S.id) || null;
+  } catch (e) {
+    return null;
+  }
+}
+function jpBuyOpen(r) {
+  (bbSel = r.id), (bbTab = r.tab || "buy");
+  "undefined" != typeof procMode && (procMode = "lines"), "undefined" != typeof procPane && (procPane = "board");
+  jpGo("proc");
+  "function" == typeof mOn && mOn() && setTimeout(() => bbSheet(bbFind(r.id) || r), 0);
+}
 // the rows each tile opens: one list per tile, the same rows on the desktop's panel and the phone's page
 let jpActs = {};
 function jpPanelRows(id, p) {
@@ -461,8 +478,9 @@ function jpPanelRows(id, p) {
   if ("risk" === id)
     return jpRisks().map((a, i) => {
       const [k, rid] = a.go,
-        key = act(`risk:${i}`, () => ("view" === k ? jpGo(rid) : "ovs" === k ? ovsSheet(rid) : openEditor(k, rid)));
-      return { key: key, kind: JP_RISK_KIND[k] || "Item", when: a.when ? fmt(a.when) : "", tone: "bad", title: a.t.replace(/^Decision: /, ""), why: [a.why, a.act].filter(Boolean).map((s) => String(s).trim().replace(/[^.!?]$/, "$&.")).join(" "), act: JP_RISK_VERB[k] || "Open" };
+        line = "mat" === k ? jpBuyLine(rid) : null,
+        key = act(`risk:${i}`, () => ("view" === k ? jpGo(rid) : "ovs" === k ? ovsSheet(rid) : line ? jpBuyOpen(line) : openEditor(k, rid)));
+      return { key: key, kind: JP_RISK_KIND[k] || "Item", when: a.when ? fmt(a.when) : "", tone: "bad", title: a.t.replace(/^Decision: /, ""), why: [a.why, a.act].filter(Boolean).map((s) => String(s).trim().replace(/[^.!?]$/, "$&.")).join(" "), act: line && !(line.ordered || line.po) ? "Order" : JP_RISK_VERB[k] || "Open" };
     });
   if ("appr" === id)
     return jpApprovals(p.id).map((a, i) => ({

@@ -531,12 +531,44 @@ async def run(c, p, phone):
     await b.close()
 
 
+# EXPEDITE: an At Risk row is its fix. A late order's row said Expedite and opened the Edit Material form, which has
+# no way to expedite; the choices (Expedite with the vendor, Other Vendor, Move the Task) live on the Buy Board's line.
+async def risk_expedite(c, p, phone):
+    dev = 'phone' if phone else 'desktop'
+    b, pg, errs = await open_app(p, phone=phone)
+    for uid in ('u_alan', 'u_chen'):
+        await sign_in(pg, uid)
+        await js(pg, "setCurrent('p121'); setView('dash'); await sleep(300);")
+        if phone and await pg.locator('#jp-ov [data-tl="risk"]:visible').count():
+            await tap(pg, '#jp-ov [data-tl="risk"]')
+        row = pg.locator('[data-jprow^="risk:"]:visible', has_text='Expedite').first
+        if not await row.count():
+            c.ok(False, f'{dev} EXPEDITE {uid}: the demo job has a late order At Risk to press'); continue
+        name = await row.evaluate("e => ((e.querySelector('.jp-rt b, .jp-ct b') || {}).textContent || '').trim()")
+        act = row.locator('[data-jpact]')
+        await (act.first.click() if await act.count() else row.click())
+        await pg.wait_for_timeout(700)
+        r = await pg.evaluate("""() => { const vis = e => e && e.getClientRects().length > 0, B = [...document.querySelectorAll('button')].filter(vis).map(b => b.textContent.trim());
+          return { view, form: !!(typeof editing !== 'undefined' && editing && editing.kind === 'mat'), expedite: B.filter(t => /^Expedite/.test(t)), other: B.includes('Other Vendor'), move: B.includes('Move the Task'), text: document.body.innerText } }""")
+        c.ok(not r['form'] and r['expedite'] and r['other'] and r['move'] and name and name in r['text'],
+             f"{dev} EXPEDITE {uid}: Expedite on {name!r} lands on that line's choices: Expedite, Other Vendor, Move the Task ({ {k: v for k, v in r.items() if k != 'text'} })")
+        await pg.keyboard.press('Escape')
+        await js(pg, "try { closeEditor() } catch (e) {} try { mbCloseModal() } catch (e) {} await sleep(100);")
+    c.ok(not errs, f'{dev} EXPEDITE: page errors {errs[:3]}')
+    await b.close()
+
+
 async def main():
     args = sys.argv[1:]
     c = Checks()
     async with async_playwright() as p:
+        if '--risk' in args:
+            await risk_expedite(c, p, False); await risk_expedite(c, p, True)
+            return c.done()
         if '--phone' not in args: await run(c, p, False)
         if '--desktop' not in args: await run(c, p, True)
+        if '--phone' not in args: await risk_expedite(c, p, False)
+        if '--desktop' not in args: await risk_expedite(c, p, True)
     return c.done()
 
 if __name__ == '__main__':
