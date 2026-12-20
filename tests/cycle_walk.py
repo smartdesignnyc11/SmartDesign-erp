@@ -1487,7 +1487,10 @@ def j4_friday_review(p):
                          'Build the Schedule proposes a task for each contract line (demolition, framing, ...) and makes nothing before approval', sh.excerpt('Build the Schedule', 10))
                 p.tap('Approve the Schedule', exact=True)
                 p.expect(bool(re.search(r'schedule approved', p.scr.toast, re.I)), 'a toast that the schedule is approved, with its dates', p.scr.toast)
-                sc = open_job(p, 'Schedule')
+                sc = p.look()   # the Schedule page it was approved from, drawn again with the tasks on it
+            # the desktop opens on the Gantt, which is drawn (the walk's reader reads text): the same tasks as a list
+            if not re.search(r'demolition', sc.text, re.I) and sc.find('List', exact=True):
+                p.tap('List', exact=True); sc = p.look()
             # a true pass: the contract's own work is on the schedule with dates in the next three weeks, and nothing
             # still says the contract has lines with no task (the old check passed over an empty schedule)
             p.expect(bool(re.search(r'\b(9/8|9/9|9/1\d|9/2\d|Sep \d)', sc.text)) and not sc.has('No Schedule') and bool(re.search(r'demolition', sc.text, re.I))
