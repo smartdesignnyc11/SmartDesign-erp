@@ -691,7 +691,10 @@ def open_job(p, page=None):
     sw = p.scr.find('Switch project', field=True)
     if sw and norm(sw.value) != norm(JOB['job']): p.pick('Switch project', JOB['job']); p.look()   # the page redraws for the job: read it again
     elif not sw:
-        r = p.look().row(JOB['job'], after='Every job') or p.scr.row(JOB['job'])
+        # the job's row in the list (under the list's Search), not the warning above it that names the job (the
+        # "no contract value" flag carries one button of its own, for another page)
+        sc = p.look()
+        r = sc.row(JOB['job'], after='input "Search') or sc.row(JOB['job'], after='Every job') or sc.row(JOB['job'])
         if r: p.tap_ctl(r)
     if page:
         sc = p.look()
