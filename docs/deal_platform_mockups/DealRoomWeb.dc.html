@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Deal room on the web</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit}
+a{text-decoration:none;color:inherit}
+</style>
+</helmet>
+<div style="min-height: 900px; box-sizing: border-box; background: #F4F5F7; font-family: Inter, system-ui, sans-serif; color: #171C28; display: flex; flex-wrap: wrap">
+<nav aria-label="Main" style="flex: 1 1 220px; max-width: 240px; box-sizing: border-box; background: #FFFFFF; border-right: 1px solid #E6E8EC; padding: 18px 12px; display: flex; flex-direction: column; gap: 4px">
+<div style="font-size: 15px; font-weight: 700; padding: 4px 10px 14px 10px; color: #5B6373">[Platform name]</div>
+<button style="height: 44px; border-radius: 10px; border: 0; background: #171C28; color: #FFFFFF; font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 10px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Post</button>
+<a href="Main.dc.html" style="height: 40px; border-radius: 8px; padding: 0 10px; display: flex; align-items: center; gap: 10px; font-size: 15px; color: #3F4756"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/></svg>Home</a>
+<a href="ForYou.dc.html" style="height: 40px; border-radius: 8px; padding: 0 10px; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: #1A4382; background: #E8EFFA"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.5a1 1 0 011-1h4a1 1 0 011 1v2M3.5 12.5h17"/></svg>Deals</a>
+<a href="Main.dc.html" style="height: 40px; border-radius: 8px; padding: 0 10px; display: flex; align-items: center; gap: 10px; font-size: 15px; color: #3F4756"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><circle cx="17" cy="9.5" r="2.3"/><path d="M16.5 14.2c2.4.2 4 1.9 4 4.8"/></svg>Network</a>
+<a href="Main.dc.html" style="height: 40px; border-radius: 8px; padding: 0 10px; display: flex; align-items: center; gap: 10px; font-size: 15px; color: #3F4756"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 000 7M15.5 8.5a5 5 0 010 7M5.6 5.6a9 9 0 000 12.8M18.4 5.6a9 9 0 010 12.8"/></svg>Live</a>
+<a href="Main.dc.html" style="height: 40px; border-radius: 8px; padding: 0 10px; display: flex; align-items: center; gap: 10px; font-size: 15px; color: #3F4756"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13.5L6.2 5.5h11.6L20 13.5V19H4z"/><path d="M4 13.5h5l1.2 2h3.6l1.2-2h5"/></svg><span style="flex: 1">Inbox</span><span style="font-size: 12px; font-weight: 700; color: #FFFFFF; background: #2457A6; border-radius: 9px; padding: 1px 7px">3</span></a>
+</nav>
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px 28px; background: #FFFFFF; border-bottom: 1px solid #E6E8EC; flex-wrap: wrap">
+<button style="flex: 1 1 280px; max-width: 520px; height: 40px; border: 1px solid #E6E8EC; border-radius: 10px; background: #F7F8FA; color: #5B6373; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Search deals, members, firms and sessions</button>
+<div style="flex: 1"></div>
+<button aria-label="Your profile, buy boxes and settings" style="width: 40px; height: 40px; border-radius: 20px; border: 0; background: #171C28; color: #FFFFFF; font-weight: 700; font-size: 14px">DR</button>
+</div>
+
+<div style="padding: 22px 28px 0 28px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap">
+<div style="flex: 1 1 360px; min-width: 0">
+<div style="font-size: 13px; color: #5B6373">Deals › Deal room</div>
+<h1 style="margin: 4px 0 0 0; font-size: 28px; font-weight: 700">Magnolia Crossing</h1>
+<div style="font-size: 14px; color: #3F4756; margin-top: 4px">184-unit garden multifamily, value-add · 4100 Magnolia Grove Dr, Charlotte, NC · Pinebrook Residential, verified</div>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<span style="height: 32px; display: flex; align-items: center; font-size: 13px; font-weight: 700; background: #FFFFFF; border: 1px solid #E6E8EC; border-radius: 8px; padding: 0 10px">Deal Score 82</span>
+<span style="height: 32px; display: flex; align-items: center; font-size: 13px; font-weight: 700; color: #1E6B42; background: #E3F2EA; border-radius: 8px; padding: 0 10px">Fit 94%</span>
+</div>
+</div>
+<div role="tablist" style="display: flex; gap: 4px; border-bottom: 1px solid #D5D9E0; flex-wrap: wrap">
+<button role="tab" aria-selected="false" style="height: 42px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: #3F4756; font-size: 15px">Overview</button>
+<button role="tab" aria-selected="true" style="height: 42px; padding: 0 14px; border: 0; border-bottom: 3px solid #2457A6; background: none; color: #171C28; font-size: 15px; font-weight: 700">Documents</button>
+<button role="tab" aria-selected="false" style="height: 42px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: #3F4756; font-size: 15px">Q&amp;A <span style="color: #1A4382; font-weight: 700">3</span></button>
+<button role="tab" aria-selected="false" style="height: 42px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: #3F4756; font-size: 15px">Parties</button>
+<button role="tab" aria-selected="false" style="height: 42px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: #3F4756; font-size: 15px">Term Sheets</button>
+<button role="tab" aria-selected="false" style="height: 42px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: #3F4756; font-size: 15px">Checklist</button>
+</div>
+</div>
+
+<div style="padding: 18px 28px 28px 28px; display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start">
+<div style="flex: 999 1 520px; min-width: 0; background: #FFFFFF; border: 1px solid #E6E8EC; border-radius: 14px; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid #E6E8EC; flex-wrap: wrap">
+<div style="flex: 1; font-size: 15px; font-weight: 700">18 documents · 2 new since you joined</div>
+<button style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #D5D9E0; background: #FFFFFF; font-size: 14px; font-weight: 600; color: #171C28">Download All</button>
+</div>
+<div style="overflow-x: auto">
+<table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 560px">
+<thead><tr style="text-align: left; color: #5B6373; font-size: 12px; letter-spacing: 0.03em">
+<th style="padding: 10px 16px; font-weight: 600">NAME</th><th style="padding: 10px 8px; font-weight: 600">FOLDER</th><th style="padding: 10px 8px; font-weight: 600">UPDATED</th><th style="padding: 10px 16px; font-weight: 600; text-align: right">YOU VIEWED</th></tr></thead>
+<tbody>
+<tr style="border-top: 1px solid #E6E8EC; background: #F7F9FC"><td style="padding: 12px 16px; font-weight: 600">Rent roll, November.xlsx <span style="font-size: 11px; font-weight: 700; color: #1A4382; background: #E8EFFA; border-radius: 5px; padding: 2px 6px; margin-left: 6px">NEW</span></td><td style="padding: 12px 8px; color: #3F4756">Financials</td><td style="padding: 12px 8px; color: #3F4756">Dec 19</td><td style="padding: 12px 16px; text-align: right; color: #5B6373">Not yet</td></tr>
+<tr style="border-top: 1px solid #E6E8EC; background: #F7F9FC"><td style="padding: 12px 16px; font-weight: 600">Senior loan term sheet, signed.pdf <span style="font-size: 11px; font-weight: 700; color: #1A4382; background: #E8EFFA; border-radius: 5px; padding: 2px 6px; margin-left: 6px">NEW</span></td><td style="padding: 12px 8px; color: #3F4756">Debt</td><td style="padding: 12px 8px; color: #3F4756">Dec 19</td><td style="padding: 12px 16px; text-align: right; color: #5B6373">Not yet</td></tr>
+<tr style="border-top: 1px solid #E6E8EC"><td style="padding: 12px 16px">Pro forma, 5-year.xlsx</td><td style="padding: 12px 8px; color: #3F4756">Financials</td><td style="padding: 12px 8px; color: #3F4756">Dec 12</td><td style="padding: 12px 16px; text-align: right; color: #3F4756">Dec 19</td></tr>
+<tr style="border-top: 1px solid #E6E8EC"><td style="padding: 12px 16px">Trailing 12 months, Oct.pdf</td><td style="padding: 12px 8px; color: #3F4756">Financials</td><td style="padding: 12px 8px; color: #3F4756">Dec 12</td><td style="padding: 12px 16px; text-align: right; color: #3F4756">Dec 19</td></tr>
+<tr style="border-top: 1px solid #E6E8EC"><td style="padding: 12px 16px">Investor deck.pdf</td><td style="padding: 12px 8px; color: #3F4756">Offering</td><td style="padding: 12px 8px; color: #3F4756">Dec 10</td><td style="padding: 12px 16px; text-align: right; color: #3F4756">Dec 19</td></tr>
+<tr style="border-top: 1px solid #E6E8EC"><td style="padding: 12px 16px">Operating agreement, draft 2.pdf</td><td style="padding: 12px 8px; color: #3F4756">Legal</td><td style="padding: 12px 8px; color: #3F4756">Dec 9</td><td style="padding: 12px 16px; text-align: right; color: #5B6373">Not yet</td></tr>
+<tr style="border-top: 1px solid #E6E8EC"><td style="padding: 12px 16px">Property condition report.pdf</td><td style="padding: 12px 8px; color: #3F4756">Third party</td><td style="padding: 12px 8px; color: #3F4756">Dec 4</td><td style="padding: 12px 16px; text-align: right; color: #5B6373">Not yet</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<div style="flex: 1 1 300px; max-width: 360px; display: flex; flex-direction: column; gap: 14px">
+<div style="background: #FFFFFF; border: 1px solid #E6E8EC; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline"><h2 style="margin: 0; flex: 1; font-size: 16px; font-weight: 700">The Raise</h2><span style="font-size: 13px; color: #5B6373">Close Feb 27</span></div>
+<div style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: 24px; font-weight: 700">$4.1M</span><span style="font-size: 14px; color: #3F4756">soft-circled of $6.5M</span></div>
+<div style="height: 10px; border-radius: 5px; background: #ECEEF2"><div style="width: 63%; height: 10px; border-radius: 5px; background: #2457A6"></div></div>
+<div style="font-size: 13px; color: #3F4756">14 investors · $2.4M open · soft circles due Jan 30</div>
+<button style="height: 46px; border-radius: 10px; border: 0; background: #2457A6; color: #FFFFFF; font-size: 15px; font-weight: 600; margin-top: 4px">Indicate Interest</button>
+<button style="height: 44px; border-radius: 10px; border: 1px solid #D5D9E0; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 600">Ask a Question</button>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #E6E8EC; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 700">Your Status</h2>
+<div style="font-size: 14px; color: #3F4756; line-height: 1.6">NDA signed Dec 18<br>Access approved Dec 19<br>Viewed 3 of 18 documents</div>
+<div style="font-size: 13px; color: #5B6373">Only you and Pinebrook see this.</div>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #E6E8EC; border-radius: 14px; padding: 16px; display: flex; gap: 12px; align-items: center">
+<div style="width: 40px; height: 40px; border-radius: 20px; background: #ECEEF2; color: #3F4756; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; flex: none">KM</div>
+<div style="flex: 1; min-width: 0"><div style="font-size: 14px; font-weight: 600">Kara Mendel</div><div style="font-size: 12px; color: #5B6373">Head of capital, Pinebrook</div></div>
+<button style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #D5D9E0; background: #FFFFFF; font-size: 14px; font-weight: 600; color: #171C28">Message</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# Deal-matching platform: mock-ups
+
+Source for the design canvas at https://claude.ai/artifact/W89FREW2FwtWvLLUnx6kQ9 (private to Alan until he shares it), made the same way as the field app's (`docs/field_app_mockups/`): one 390 x 844 phone board per page, web boards where the page map says Web, invented data, numbered by the page map (`docs/source/Deal-matching_platform_page_map_v1.pdf`, Alan, 12-20).
+
+Drawn as Daniel Reyes, an LP at an invented family office, matching to his Fund II buy box. The platform name is a placeholder until the brand is picked (open decision in the page map). Play on Home clicks through the loop.
+
+## Round 1 (12-20): core loop 1, an investor finds a deal and gets into the room
+
+| Board | Page | File |
+|---|---|---|
+| B1 | Home (Today) | `Main.dc.html` |
+| C1 | For You | `ForYou.dc.html` |
+| C1a | Pass, with a reason (goes to the sponsor without the name; tunes the buy box) | `PassReason.dc.html` |
+| C4 | Deal teaser: the ask, the capital stack bar, Score and Fit | `Teaser.dc.html` |
+| C5 | Deal Score breakdown: 4 x 25 with drivers, analyst note, Fit and the one criterion missed | `Score.dc.html` |
+| C4a | Request access: accreditation, what the sponsor sees, the NDA | `RequestAccess.dc.html` |
+| E1 | Deal room, phone (Overview) | `DealRoom.dc.html` |
+| E1 | Deal room, web (Documents) | `DealRoomWeb.dc.html` |
+
+## Next rounds, from the page map's next step
+2. Post a deal (D1-D6), then My Deals (D7), on the web.
+3. Buy box editor (F2), member profile (G2), live room (H2).
+Then the rest of the 28 v1 pages: A1-A4, C2, C6, E2, F1, G1, H1, I1, I4, I5.

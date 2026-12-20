@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pass with a reason</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit}
+a{text-decoration:none;color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #5E636E; font-family: Inter, system-ui, sans-serif; color: #171C28; display: flex; flex-direction: column; justify-content: flex-end; position: relative; overflow: hidden">
+<div aria-hidden="true" style="position: absolute; top: 0; left: 0; right: 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; opacity: 0.35">
+<div style="font-size: 24px; font-weight: 700; color: #FFFFFF">Deals</div>
+<div style="height: 300px; border-radius: 16px; background: #FFFFFF"></div>
+</div>
+<div style="position: relative; background: #FFFFFF; border-radius: 22px 22px 0 0; padding: 10px 16px 28px 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="width: 40px; height: 5px; border-radius: 3px; background: #D5D9E0; align-self: center"></div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 21px; font-weight: 700">Why are you passing?</h1>
+<div style="font-size: 14px; color: #3F4756">184-unit garden multifamily, Charlotte, NC</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button style="height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #D5D9E0; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 500">Returns too low</button>
+<button style="height: 44px; padding: 0 14px; border-radius: 22px; border: 2px solid #171C28; background: #171C28; color: #FFFFFF; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Too much leverage</button>
+<button style="height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #D5D9E0; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 500">Market</button>
+<button style="height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #D5D9E0; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 500">Check size</button>
+<button style="height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #D5D9E0; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 500">Sponsor experience</button>
+<button style="height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #D5D9E0; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 500">Timing</button>
+<button style="height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #D5D9E0; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 500">Fully allocated</button>
+<button style="height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #D5D9E0; background: #FFFFFF; color: #171C28; font-size: 15px; font-weight: 500">Other</button>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600">A word for the sponsor (optional)
+<input type="text" placeholder="Senior loan at 66% LTC is above our 60% limit" style="height: 46px; border: 1px solid #D5D9E0; border-radius: 10px; padding: 0 12px; font-family: inherit; font-size: 15px; font-weight: 400; color: #171C28"></label>
+<div style="display: flex; gap: 10px; align-items: flex-start; background: #F4F5F7; border-radius: 12px; padding: 12px">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3F4756" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/></svg>
+<div style="font-size: 13px; color: #3F4756; line-height: 1.45">The sponsor sees the reason, never your name. You will see fewer deals above 60% LTC. <button style="border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: #1A4382">Change in buy box</button></div>
+</div>
+<div style="display: flex; gap: 10px">
+<a href="ForYou.dc.html" style="flex: 1; height: 50px; border-radius: 12px; border: 1px solid #D5D9E0; color: #3F4756; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center">Cancel</a>
+<a href="ForYou.dc.html" style="flex: 2; height: 50px; border-radius: 12px; background: #2457A6; color: #FFFFFF; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center">Pass</a>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
