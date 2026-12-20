@@ -243,6 +243,62 @@ async def main():
                     await tap(pg, '#fa-bar [data-fa-tab="plus"]')
                 pg.once('filechooser', lambda fc: None)
                 await tap(pg, f'#fa-sheet [data-fa-create]:nth-child({i + 1})')
+                if C[i] == 'Flag':
+                    # Flag has a page of its own in the field app (src/fieldflag.js, Alan 12-18); it opened the office's
+                    # Raise page, and this step passed on whatever page happened to be up. tests/field_flag_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('fg-page'), kinds: document.querySelectorAll('#fg-page [data-fg-kind]').length, sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['kinds'] >= 5 and own['sideways'] <= 0, f'{who}: Create > Flag opens the field app\'s own Flag page ({own})')
+                    await tap(pg, '#fg-page [data-fg-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('fg-page')"), f'{who}: Back closes the Flag page')
+                    continue
+                if C[i] == 'Delivery':
+                    # Delivery has a page of its own too (src/fielddeliv.js, Alan 12-18); it opened the office's Files page
+                    # for a foreman and the office's Deliveries page for crew. tests/field_delivery_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('fdl-page'), coming: !!document.querySelector('#fdl-page [data-fdl-coming]'), sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['coming'] and own['sideways'] <= 0, f'{who}: Create > Delivery opens the field app\'s own Delivery page ({own})')
+                    await tap(pg, '#fdl-page [data-fdl-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('fdl-page')"), f'{who}: Back closes the Delivery page')
+                    continue
+                if C[i] == 'Document':
+                    # Document has a page of its own too (src/fielddoc.js, Alan 12-18); it opened the office's Files page,
+                    # the same page Delivery opened. tests/field_document_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('fdoc-page'), folders: document.querySelectorAll('#fdoc-page [data-fdoc-folder]').length, sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['folders'] == 10 and own['sideways'] <= 0, f'{who}: Create > Document opens the field app\'s own Document page ({own})')
+                    await tap(pg, '#fdoc-page [data-fdoc-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('fdoc-page')"), f'{who}: Back closes the Document page')
+                    continue
+                if C[i] == 'Meeting':
+                    # Meeting records a walkthrough on a page of its own (src/fieldmeet.js, Alan 12-18); nothing records
+                    # until the person starts it. tests/field_meeting_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('fmeet-page'), start: !!document.querySelector('#fmeet-page [data-fmeet-start]'), live: typeof fmeetLive !== 'undefined' && !!fmeetLive, sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['start'] and not own['live'] and own['sideways'] <= 0, f'{who}: Create > Meeting opens the field app\'s own Meeting page, not recording ({own})')
+                    await tap(pg, '#fmeet-page [data-fmeet-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('fmeet-page')"), f'{who}: Back closes the Meeting page')
+                    continue
+                if C[i] == 'RFI / RFQ':
+                    # a question on the drawings or a price request, on a page of its own (src/fieldrfi.js, Alan 12-18);
+                    # both go through the PM first. tests/field_rfi_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('frq-page'), modes: document.querySelectorAll('#frq-page [data-frq-mode]').length, send: document.querySelectorAll('#frq-page .ft-primary').length, sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['modes'] == 2 and own['send'] == 1 and own['sideways'] <= 0, f'{who}: Create > RFI / RFQ opens the field app\'s own page ({own})')
+                    await tap(pg, '#frq-page [data-frq-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('frq-page')"), f'{who}: Back closes the RFI and RFQ page')
+                    continue
+                if C[i] == 'Camera':
+                    # Camera has a page of its own (src/fieldcam.js, 12-18); it opened the office's Files page inside the
+                    # frame. The phone's camera opens with it. tests/field_camera_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('fcam-page'), take: !!document.querySelector('#fcam-page [data-fcam-take]'), send: document.querySelectorAll('#fcam-page .ft-primary').length, sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['take'] and own['send'] == 1 and own['sideways'] <= 0, f'{who}: Create > Camera opens the field app\'s own Camera page ({own})')
+                    await tap(pg, '#fcam-page [data-fcam-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('fcam-page')"), f'{who}: Back closes the Camera page')
+                    continue
+                if C[i] == 'Change Order':
+                    # extra work, asked of the PM before it is built, on a page of its own (src/fieldco.js, Alan 12-18);
+                    # nothing is priced or sent to a client from the phone. tests/field_co_walk.py walks it.
+                    own = await pg.evaluate("() => ({ open: !!document.getElementById('fco-page'), whys: document.querySelectorAll('#fco-page [data-fco-why]').length, send: document.querySelectorAll('#fco-page .ft-primary').length, sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth })")
+                    step(own['open'] and own['whys'] == 3 and own['send'] == 1 and own['sideways'] <= 0, f'{who}: Create > Change Order opens the field app\'s own page ({own})')
+                    await tap(pg, '#fco-page [data-fco-back]')
+                    step(not await pg.evaluate("() => !!document.getElementById('fco-page')"), f'{who}: Back closes the Change Order page')
+                    continue
                 s = await pg.evaluate(SCREEN)
                 step(s['host'] and bool(s['view']) and s['sideways'] <= 0, f'{who}: Create > {C[i]} opens a real page ({s["view"]})')
             await tap(pg, '#fa-bar [data-fa-tab="chats"]')

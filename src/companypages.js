@@ -248,7 +248,7 @@ function ydInsNeeds() {
         ? { act: "Draft the Renewal", run: () => flRenewDraft(o), act2: "filing" === o.kind ? "Record the Filing" : "Record the Renewal", run2: () => flRenewDialog(o) }
         : { act: "Renew", run: () => ("function" == typeof bnObModal ? bnObModal(o.id) : setView("obligations")) }) });
   });
-  DB.company && !String(DB.company.lic || "").trim() && out.push({ id: "lic", sec: "need", title: "The license number on our documents is blank", meta: "estimates, contracts and invoices print it; Company Settings holds it", when: "Blank", late: !0, act: "Fill It In", run: () => ydOpenSettings("firm") });
+  DB.company && !String(DB.company.lic || "").trim() && out.push({ id: "lic", sec: "need", title: "The license number on our documents is blank", meta: ydMayFirm() ? "estimates, contracts and invoices print it; Company Settings holds it" : `estimates, contracts and invoices print it; ${navWhoOpens("proj") || "the Owner"} can fill it in`, when: "Blank", late: !0, ...(ydMayFirm() ? { act: "Fill It In", run: () => ydOpenSettings("firm") } : {}) });
   return out;
 }
 function ydObNew(R) {
@@ -487,6 +487,39 @@ function ydStdRender() {
 
 // ---- Company Settings and the hub -------------------------------------------------------------------------------------
 let ydSetKeep = !1;
+// The Firm: the whole page for a role that opens Settings; the controller's part of it (navPart, src/app.js)
+const ydMayFirm = () => ydMay("proj") || ("function" == typeof navPart && "controller" === role());
+const YD_FIRM_PART = [/^Legal Entities/, /^Company\b/];
+// The controller's Firm: the entities and the company block, nothing else of the page. A card is shown only when its
+// heading is on the list, so a card added later stays shut until someone decides it is theirs.
+function ydFirmScope() {
+  const v = document.getElementById("v-proj");
+  if (!v || "proj" !== view) return;
+  const part = !ydMay("proj") && "controller" === role();
+  // the page is one piece of the document for every role: what was shut for the controller opens again for the next
+  // person who signs in on this device
+  v.querySelectorAll("[data-ydfirmshut]").forEach((c) => ((c.style.display = ""), c.removeAttribute("data-ydfirmshut")));
+  v.querySelectorAll("[data-ydfirmlock]").forEach((e) => ((e.disabled = !1), e.removeAttribute("data-ydfirmlock"), e.removeAttribute("title")));
+  if (!part) return;
+  v.querySelectorAll(".card").forEach((c) => {
+    if (c.parentElement && c.parentElement.closest(".card")) return;
+    const h = c.querySelector("h3, h2"),
+      t = h ? h.textContent.trim() : "";
+    YD_FIRM_PART.some((re) => re.test(t)) || "none" === c.style.display || ((c.style.display = "none"), c.setAttribute("data-ydfirmshut", "1"));
+  });
+  // the firm's money rules and removing an entity stay with whoever opens the whole page (coMoneyRules, src/app.js)
+  ["co-ret", "co-tax", "co-var", "co-margin"].forEach((id) => {
+    const e = document.getElementById(id);
+    e && ((e.disabled = !0), e.setAttribute("data-ydfirmlock", "1"), (e.title = "The owner changes this"));
+  });
+  v.querySelectorAll("[data-delent]").forEach((b) => ((b.style.display = "none"), b.setAttribute("data-ydfirmshut", "1")));
+  const bar = v.querySelector("#settings-bar");
+  if (bar) {
+    bar.querySelectorAll(".acts button").forEach((b) => b.remove());
+    const lead = bar.querySelector(".lead");
+    lead && (lead.textContent = "The legal entities, and the company block with the license number that prints on estimates, change orders and invoices.");
+  }
+}
 function ydOpenSettings(k) {
   ydSetKeep = !0;
   if ("firm" === k) return (settingsMode = "company"), setView("proj");
@@ -509,8 +542,10 @@ function ydSettingsRender() {
   ydActs = {};
   const row = (id, title, meta, run, act) => (ydAct(id, run), { id: id, sec: "set", title: title, meta: meta, act: act || "Open", run: run });
   const money_ok = ["owner", "controller"].includes(role());
-  const firm = !money_ok ? [] : [row("firm", "The Firm", "entities, the company block, documents, appearance, the license number", () => ydOpenSettings("firm"))];
-  const money_ = !money_ok ? [] : [row("limits", "Approval Limits", "each person's, on their page in Team; only the owner changes one", () => ydOpenPerson((currentUser() || {}).id)), row("items", "Item Library", "every line an estimate or a PO fills from", () => ydOpenSettings("firm"))];
+  // (a row is offered only to a seat that may open the page behind it: the controller sees Approval Limits, and not
+  // The Firm or the Item Library, which sit in Project Settings and answered "opened by the Owner, the PM…", 12-20)
+  const firm = !money_ok || !ydMayFirm() ? [] : [row("firm", "The Firm", ydMay("proj") ? "entities, the company block, documents, appearance, the license number" : "entities, the company block, the license number", () => ydOpenSettings("firm"))];
+  const money_ = !money_ok ? [] : [row("limits", "Approval Limits", "each person's, on their page in Team; only the owner changes one", () => ydOpenPerson((currentUser() || {}).id)), ...(ydMay("proj") ? [row("items", "Item Library", "every line an estimate or a PO fills from", () => ydOpenSettings("firm"))] : [])];
   const sales = ydMay("hbsettings") ? [row("hbsettings", "Sales Settings", "pipelines and stages (Design Proposal), properties, products", () => ydOpenSettings("hbsettings"))] : [];
   const data = [
     ydMay("rdata") ? row("rdata", "Your Own Data", `${n} people, ${(DB.clients || []).length} clients, ${(DB.vendors || []).length} vendors, ${(DB.projects || []).length} jobs; backups and imports`, () => ydOpenSettings("rdata")) : null,
@@ -641,6 +676,7 @@ function ydCoForward() {
     try {
       ydHubRender();
       ydSettingsRender();
+      ydFirmScope();
       ydTeamRender();
       ydBrainRender();
       ydInsRender();

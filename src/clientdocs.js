@@ -305,7 +305,7 @@ function cxGate(c, d) {
   cxBillAddr(c, d) || R.push({ k: "billto", msg: `${esc(c.name || "The client")} has no billing or property address: add it on the client.` });
   const re = cxStaffRe(c),
     note = (txt, where) =>
-      cxHits(txt, c, re).forEach((h) => R.push({ k: "note", fix: !0, msg: `${where} says "${esc(h.length > 90 ? h.slice(0, 88) + "…" : h)}": a working note or a staff name never goes to the client.` }));
+      cxHits(txt, c, re).forEach((h) => R.push({ k: "note", fix: !0, msg: `${where} ${/s$/.test(where) ? "say" : "says"} "${esc(h.length > 90 ? h.slice(0, 88) + "…" : h)}": a working note or a staff name never goes to the client.` }));
   note(d.title, "The title"), note(d.memo, "The notes");
   (d.lines || []).forEach((l, i) => {
     note(l.item, `Line ${l.num || i + 1}`), note(l.desc, `Line ${l.num || i + 1}`);

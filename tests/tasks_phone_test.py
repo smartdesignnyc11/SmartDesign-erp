@@ -279,7 +279,9 @@ async def places(c, pg, label, phone):
     c.ok(sh and sh['key'].startswith('sched:') and 'Edit Schedule' in sh['ctl'] and sh['primary'] in ('Start It', 'Update Progress', 'Mark Done'), f'{label}: the foreman\'s work row opens its card, Edit Schedule second ({sh and (sh["key"], sh["primary"])})')
     await pg.evaluate(CLOSE)
     if phone:
-        m = await pg.evaluate("() => { const bar = [...document.querySelectorAll('#mtabs, #tabbar')].find(e => e.getClientRects().length); const F = bar ? bar.getBoundingClientRect().top : innerHeight; return [...document.querySelectorAll('.view.on .f-row, .view.on .td-card')].filter(e => e.getClientRects().length && e.getBoundingClientRect().top < F - 16).length; }")
+        # the tasks put on the foreman are drawn as the one task row (.tkr-row, src/taskfield.js), where they were
+        # .f-row: they are work he acts on from the first screen, so they count
+        m = await pg.evaluate("() => { const bar = [...document.querySelectorAll('#mtabs, #tabbar')].find(e => e.getClientRects().length); const F = bar ? bar.getBoundingClientRect().top : innerHeight; return [...document.querySelectorAll('.view.on .f-row, .view.on .td-card, .view.on .tkr-row')].filter(e => e.getClientRects().length && e.getBoundingClientRect().top < F - 16).length; }")
         c.ok(m >= 3, f'{label}: the foreman\'s first screen holds three work rows or more ({m})')
     # the crew: no Tasks page; the old link lands on Clock; their work rows open the sheet
     await reset(pg, 'u_alberto', 'tasks')

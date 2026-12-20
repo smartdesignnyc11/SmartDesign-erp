@@ -186,6 +186,118 @@ async def pm_settings(p):
     await b.close()
 
 
+async def no_bounce(p, phone):
+    """A button a page offers never throws the person back to their Home (12-20, the tap-label lint: the controller's
+    Open on The Firm and Fill It In on the blank license, and billing's All Drawings on a job, each answered "… is opened
+    by the Owner, the PM …" and left them on Home). A page the person may not open is not offered as a button."""
+    dev = 'phone' if phone else 'desktop'
+    for uid, v, sel in (('u_controller', 'cosettings', '[data-ydact], [data-ydrow]'), ('u_controller', 'obligations', '[data-ydact]'), ('u_billing', 'dash', '[data-plgo]')):
+        b, pg, errs = await open_app(p, phone)
+        await sign_in(pg, uid)
+        if not await pg.evaluate("v => (ROLE_VIEWS[role()] || []).includes(v)", v):
+            await b.close(); continue
+        await go(pg, v); await pg.wait_for_timeout(300)
+        n = await pg.evaluate("s => [...document.querySelectorAll('.view.on ' + s.split(', ').join(', .view.on '))].filter(e => e.getClientRects().length).length", sel)
+        for i in range(min(n, 14)):
+            await go(pg, v); await pg.wait_for_timeout(200)
+            lab = await pg.evaluate("""([s, i]) => { const L = [...document.querySelectorAll('.view.on ' + s.split(', ').join(', .view.on '))].filter(e => e.getClientRects().length), e = L[i];
+              if (!e) return null; const t = (e.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 50);
+              if (/Clear Everything|Turn the Demo|Sign Out|Delete|Remove/.test(t)) return ''; e.scrollIntoView({ block: 'center' });
+              (e.matches('button') ? e : (e.querySelector('.yd-t') || e)).click(); return t; }""", [sel, i])
+            if not lab: continue
+            await pg.wait_for_timeout(350)
+            st = await pg.evaluate("() => ({ view, toast: [...document.querySelectorAll('.toast')].map(e => e.innerText.trim()).filter(t => /is opened by|not open to your role/.test(t))[0] || '' })")
+            c.ok(not st['toast'], f'{uid} {dev} {v}: "{lab}" is offered and answers {st["toast"][:90]!r}')
+            await pg.evaluate("() => { try { mbCloseModal(); } catch (e) {} document.querySelectorAll('.toast').forEach(t => { t.textContent = ''; }); }")
+        c.ok(not errs, f'{uid} {dev} {v} no bounce: errors {errs[:2]}')
+        await b.close()
+
+
+async def controller_firm(p, phone):
+    """Alan, 12-20: the controller opens The Firm in Company Settings: the entities and the company block with the license
+    number, and nothing else of that page (not Users and Roles, the approval rules, the Item Library, Data or a job's
+    Project Settings). The owner and the PM keep the whole page; billing gets no row."""
+    dev = 'phone' if phone else 'desktop'
+    FIRM = """() => { const v = document.getElementById('v-proj'), vis = e => e && e.getClientRects().length > 0;
+      return { view, mode: settingsMode, cards: [...v.querySelectorAll('h3')].filter(vis).map(h => h.textContent.trim().slice(0, 40)),
+        toproj: vis(v.querySelector('#settings-toproj')), lead: ((v.querySelector('#settings-bar .lead') || {}).textContent || '').trim(),
+        bounced: [...document.querySelectorAll('.toast')].map(e => e.innerText.trim()).filter(t => /is opened by|not open to your role/.test(t))[0] || '' } }"""
+    b, pg, errs = await open_app(p, phone)
+    await sign_in(pg, 'u_controller')
+    await go(pg, 'cosettings'); await pg.wait_for_timeout(300)
+    row = pg.locator('.view.on [data-ydrow]:visible', has_text='The Firm').first
+    c.ok(await row.count() == 1, f'controller {dev}: Company Settings offers The Firm')
+    if await row.count():
+        await row.locator('.yd-t').first.click(); await pg.wait_for_timeout(500)
+        r = await pg.evaluate(FIRM)
+        c.ok(r['view'] == 'proj' and r['mode'] == 'company' and not r['bounced'], f'controller {dev}: The Firm opens ({r})')
+        c.ok(len(r['cards']) == 2 and any(x.startswith('Legal Entities') for x in r['cards']) and any(x.startswith('Company') for x in r['cards']),
+             f"controller {dev}: The Firm shows the entities and the company block, nothing else ({r['cards']})")
+        c.ok(not r['toproj'] and 'Users' not in r['lead'] and 'approval' not in r['lead'].lower(), f"controller {dev}: no Project Settings switch, and the heading names only what is there ({r['toproj']}, {r['lead']!r})")
+        over = await pg.evaluate("""() => { const card = document.getElementById('co-lic').closest('.card'), R = card.getBoundingClientRect();
+          return [...card.querySelectorAll('input, select, textarea, button')].filter(e => e.getClientRects().length && (e.getBoundingClientRect().right > R.right - 4 || e.getBoundingClientRect().left < R.left)).map(e => e.id || e.textContent.trim().slice(0, 20)) }""")
+        c.ok(not over, f'controller {dev}: every field of the company block sits inside its card ({over})')
+        was = await pg.evaluate("() => ({ n: DB.audit.length, tax: DB.company.tax, ret: DB.company.ret, v: DB.company.costVar, m: DB.company.minMargin })")
+        # the firm's money rules (tax, retainage, the two leak thresholds) are not the controller's to change, on the
+        # screen or by the save; and no entity is theirs to remove
+        lock = await pg.evaluate("""() => { const vis = e => e && e.getClientRects().length > 0; const o = {};
+          ['co-ret', 'co-tax', 'co-var', 'co-margin'].forEach(id => { const e = document.getElementById(id); o[id] = !!(e && (e.disabled || e.readOnly)); e && (e.disabled = false, e.readOnly = false, e.value = '99'); });
+          o.remove = [...document.querySelectorAll('#v-proj [data-delent]')].filter(vis).length; return o }""")
+        c.ok(all(lock[k] for k in ('co-ret', 'co-tax', 'co-var', 'co-margin')) and lock['remove'] == 0, f'controller {dev}: tax, retainage and the thresholds are read only, and no entity offers Remove ({lock})')
+        await pg.fill('#co-lic', 'HIC 2099-CHK'); await pg.click('#co-save'); await pg.wait_for_timeout(300)
+        now = await pg.evaluate("""() => ({ lic: DB.company.lic, tax: DB.company.tax, ret: DB.company.ret, v: DB.company.costVar, m: DB.company.minMargin,
+          au: DB.audit.slice(-3).filter(a => a.kind === 'company').map(a => ({ action: a.action, by: a.by, role: a.role, note: a.note, lic: [(a.before || {}).lic, (a.after || {}).lic] })) })""")
+        c.ok(now['lic'] == 'HIC 2099-CHK', f"controller {dev}: the license number saves ({now['lic']!r})")
+        c.ok([now['tax'], now['ret'], now['v'], now['m']] == [was['tax'], was['ret'], was['v'], was['m']], f"controller {dev}: a forced value on a money rule does not save ({was} to {now})")
+        c.ok(len(now['au']) == 1 and now['au'][0]['role'] == 'controller' and now['au'][0]['lic'][1] == 'HIC 2099-CHK' and 'license' in now['au'][0]['note'].lower(),
+             f"controller {dev}: the change is on the audit trail with who and what ({now['au']})")
+        n1 = await pg.evaluate("() => DB.audit.length")
+        await pg.click('#co-save'); await pg.wait_for_timeout(200)
+        c.ok(await pg.evaluate("() => DB.audit.length") == n1, f'controller {dev}: saving with nothing changed writes no audit line')
+    # a job's Project Settings stays closed, and is not offered on the job
+    await pg.evaluate("() => { document.querySelectorAll('.toast').forEach(t => { t.textContent = ''; }); setCurrent('p121'); setView('dash'); settingsMode = 'project'; setView('proj'); }")
+    await pg.wait_for_timeout(400)
+    r = await pg.evaluate("() => ({ view, mode: settingsMode })")
+    c.ok(r['view'] != 'proj', f"controller {dev}: a job's Project Settings is still not theirs ({r})")
+    await pg.evaluate("() => { setCurrent('p121'); setView('dash'); }"); await pg.wait_for_timeout(400)
+    links = await pg.evaluate("() => [...document.querySelectorAll('.view.on [data-plgo], .view.on .jp-more a, .view.on .jp-more button')].filter(e => e.getClientRects().length).map(e => e.textContent.trim())")
+    c.ok(not any(re.search(r'Job Settings|Project Settings', x) for x in links), f'controller {dev}: the job offers no Job Settings ({links})')
+    # the blank license is theirs to fill in
+    await pg.evaluate("() => { DB.company.lic = ''; save(); }")
+    await go(pg, 'obligations'); await pg.wait_for_timeout(300)
+    await pg.evaluate("() => document.querySelectorAll('.toast').forEach(t => { t.textContent = ''; })")
+    fill = pg.locator('.view.on [data-ydact="lic"]:visible').first
+    c.ok(await fill.count() == 1, f'controller {dev}: the blank license offers Fill It In')
+    if await fill.count():
+        await fill.click(); await pg.wait_for_timeout(500)
+        r = await pg.evaluate(FIRM)
+        c.ok(r['view'] == 'proj' and r['mode'] == 'company' and not r['bounced'] and any(x.startswith('Company') for x in r['cards']), f'controller {dev}: Fill It In lands on the company block ({r})')
+    c.ok(not errs, f'controller {dev} firm: errors {errs[:2]}')
+    # the owner and the PM keep the whole page; billing gets no row
+    for uid in ('u_owner', 'u_alan'):
+        await sign_in(pg, uid)
+        await pg.evaluate("() => { settingsMode = 'company'; setView('proj'); }"); await pg.wait_for_timeout(400)
+        r = await pg.evaluate(FIRM)
+        c.ok(len(r['cards']) >= 10 and any(x.startswith('Users') for x in r['cards']) and r['toproj'], f"{uid} {dev}: the whole Settings page, as before ({len(r['cards'])} cards, {r['toproj']})")
+        ow = await pg.evaluate("""() => { const vis = e => e && e.getClientRects().length > 0; return { locked: ['co-ret', 'co-tax', 'co-var', 'co-margin'].filter(id => { const e = document.getElementById(id); return e.disabled || e.readOnly }), remove: [...document.querySelectorAll('#v-proj [data-delent]')].filter(vis).length } }""")
+        c.ok(not ow['locked'] and ow['remove'] >= 1, f'{uid} {dev}: the money rules and Remove are theirs as before ({ow})')
+    await sign_in(pg, 'u_owner')
+    await pg.evaluate("() => { settingsMode = 'company'; setView('proj'); }"); await pg.wait_for_timeout(300)
+    await pg.fill('#ent-name', 'Check Holdings LLC'); await pg.click('#ent-add'); await pg.wait_for_timeout(300)
+    eid = await pg.evaluate("() => (DB.entities.find(e => e.name === 'Check Holdings LLC') || {}).id")
+    n0 = await pg.evaluate("() => DB.audit.length")
+    await pg.evaluate("id => { const b = document.querySelector(`#v-proj [data-delent=\"${id}\"]`); b && b.click(); }", eid); await pg.wait_for_timeout(300)
+    au = await pg.evaluate("n => DB.audit.slice(n).filter(a => a.kind === 'entity').map(a => ({ action: a.action, ref: a.refId, by: a.by }))", n0)
+    c.ok(any(x['action'] == 'removed' and x['ref'] == 'Check Holdings LLC' for x in au) and not await pg.evaluate("() => DB.entities.some(e => e.name === 'Check Holdings LLC')"), f'owner {dev}: removing an entity is on the audit trail ({au})')
+    await sign_in(pg, 'u_billing')
+    if await pg.evaluate("() => (ROLE_VIEWS[role()] || []).includes('cosettings')"):
+        await go(pg, 'cosettings'); await pg.wait_for_timeout(300)
+        c.ok(await pg.locator('.view.on [data-ydrow]:visible', has_text='The Firm').count() == 0, f'billing {dev}: no row for The Firm')
+    await pg.evaluate("() => { settingsMode = 'company'; setView('proj'); }"); await pg.wait_for_timeout(300)
+    c.ok(await pg.evaluate("() => view") != 'proj', f'billing {dev}: The Firm stays closed')
+    await b.close()
+
+
 async def main():
     only = sys.argv[1:]
     async with async_playwright() as p:
@@ -194,6 +306,8 @@ async def main():
                 if not only or 'hub' in only: await hub_as(p, uid, phone)
                 if not only or 'team' in only: await team_as(p, uid, phone)
             if not only or 'pages' in only: await owner_pages(p, phone)
+            if not only or 'bounce' in only: await no_bounce(p, phone)
+            if not only or 'firm' in only: await controller_firm(p, phone)
         if not only or 'pm' in only: await pm_settings(p)
     sys.exit(c.done())
 

@@ -671,7 +671,8 @@ function acSheetOnly(sec) {
     // the accounts are where things stand: under the lines on the phone
     const AC = F && F.querySelector(".ac-accts"),
       last = sec.querySelector("#pay3-needs") || sec.querySelector(":scope > .prop-card") || T;
-    AC && last && (sec.querySelectorAll(":scope > .ac-accts").forEach((x) => x.remove()), last.after(AC));
+    // (ac-out: a card of the front that sits outside it is still the front's; the page's click listener acts on it)
+    AC && last && (sec.querySelectorAll(":scope > .ac-accts").forEach((x) => x.remove()), AC.classList.add("ac-out"), last.after(AC));
     sec.querySelectorAll("#txn-table tr.pr-tr").forEach((tr) => {
       const id = (tr.querySelector("[data-tsel]") || {}).dataset?.tsel,
         t = id && (DB.txns || []).find((x) => x.id === id),
@@ -1008,7 +1009,9 @@ document.addEventListener(
   "click",
   (e) => {
     const t = e.target && e.target.closest ? e.target : null;
-    if (!t || !t.closest(".ac-front")) {
+    // the front, and any card of it the phone moves out from under it (12-20: the Accounts card sits under the lines on
+    // the phone, and Reconcile there did nothing)
+    if (!t || !t.closest(".ac-front, .ac-out")) {
       // a tap outside an open menu closes it
       (acNewOpen || acJobOpen) && t && !t.closest(".ac-menu") && ((acNewOpen = ""), (acJobOpen = !1), document.querySelector(".ac-front") && acMount());
       return;

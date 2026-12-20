@@ -129,6 +129,8 @@ const FA_IC = {
   document: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
   request: '<path d="M3 7h18l-2 12H5z"/><path d="M8 7V5a4 4 0 018 0v2"/>',
   flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
+  meeting: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3"/>',
+  rfi: '<path d="M4.5 5h15v11h-8l-4 3.500V16h-3z"/><path d="M9.800 9a2.200 2.200 0 114 1.300c-.700.500-1.300.900-1.300 1.700M12.500 14.200v.100"/>',
   chev: '<path d="M9 5l7 7-7 7"/>',
   check: '<path d="M5 12.5l4.2 4.2L19 7"/>',
 };
@@ -173,7 +175,7 @@ const FA_MENU = [
 ];
 // what the plus creates (mock-up 5b's Create), only what exists and works today for the person
 const FA_CREATE = [
-  { k: "camera", t: "Camera", s: "A photo on the job", ic: "camera", may: () => faMay("files") || faInChat(), go: () => faOpenView("files", "Camera", null, () => faPress('[data-fm-shoot="photo"]', "#file-cam")), chat: () => faChatFile(!0) },
+  { k: "camera", t: "Camera", s: "A photo on the job", ic: "camera", may: () => faMay("files") || faInChat(), go: () => ("function" == typeof fcamOpen ? fcamOpen({ shoot: !0 }) : faOpenView("files", "Camera", null, () => faPress('[data-fm-shoot="photo"]', "#file-cam"))), chat: () => faChatFile(!0) }, // the field app's own Camera page (src/fieldcam.js)
   // in a chat only (mock-up 5b): a photo already on the phone, posted in the chat
   { k: "photos", t: "Photos", s: "From this phone", ic: "camera", only: "chat", may: () => faInChat(), chat: () => faChatFile(!1) },
   { k: "request", t: "Request Material", s: "Say what you need", ic: "request", may: () => faMay("req"), go: () => faOpenView("req", "Material Requests") },
@@ -183,10 +185,16 @@ const FA_CREATE = [
     s: "Photo of the ticket",
     ic: "delivery",
     may: () => faMay("files") || faMay("recv"),
-    go: () => (faFieldRole() && faMay("files") ? faOpenView("files", "Delivery", null, () => faPress('[data-fm-shoot="ticket"]')) : faMay("recv") ? faOpenView("recv", "Deliveries") : faOpenView("files", "Delivery", null, () => faPress("#file-cam"))),
+    // the field app's own Delivery page (src/fielddeliv.js); it opened the office's Files page or its Deliveries page
+    go: () => ("function" == typeof fdlOpen ? fdlOpen() : faFieldRole() && faMay("files") ? faOpenView("files", "Delivery", null, () => faPress('[data-fm-shoot="ticket"]')) : faMay("recv") ? faOpenView("recv", "Deliveries") : faOpenView("files", "Delivery", null, () => faPress("#file-cam"))),
   },
-  { k: "flag", t: "Flag", s: "A problem or a question", ic: "flag", may: () => faMay("fraise"), go: () => faOpenView("fraise", "Flag") },
-  { k: "document", t: "Document", s: "A file from this phone", ic: "document", may: () => faMay("files") || faInChat(), go: () => faOpenView("files", "Document", null, () => faPress("#file-up")), chat: () => faChatFile(!1) },
+  { k: "flag", t: "Flag", s: "A problem or a question", ic: "flag", may: () => faMay("fraise"), go: () => ("function" == typeof fgOpen ? fgOpen() : faOpenView("fraise", "Flag")) }, // the field app's own Flag page (src/fieldflag.js)
+  { k: "document", t: "Document", s: "A file from this phone", ic: "document", may: () => faMay("files") || faInChat(), go: () => ("function" == typeof fdocOpen ? fdocOpen() : faOpenView("files", "Document", null, () => faPress("#file-up"))), chat: () => ("function" == typeof fdocOpen && fdocHere() ? fdocOpen() : faChatFile(!1)) }, // the field app's own Document page (src/fielddoc.js); in a chat with no job the file is posted in the chat
+  // the field app's own Meeting page (src/fieldmeet.js): it records a walkthrough (Alan, 12-18)
+  { k: "meeting", t: "Meeting", s: "Record a walkthrough", ic: "meeting", may: () => "function" == typeof fmeetMay && fmeetMay(), go: () => fmeetOpen() },
+  // a question on the drawings or a price request, both through the PM first (src/fieldrfi.js)
+  { k: "rfi", t: "RFI / RFQ", s: "A question or a price", ic: "rfi", may: () => "function" == typeof frqMay && frqMay(), go: () => frqOpen() },
+  { k: "co", t: "Change Order", s: "Extra work, before it is built", ic: "co", may: () => "function" == typeof fcoMay && fcoMay(), go: () => fcoOpen() },
 ];
 // the plus inside a chat (src/fieldchat.js): the same list; a photo or a file is posted in the chat, the rest open their
 // page on the chat's job

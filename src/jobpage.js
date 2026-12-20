@@ -453,16 +453,43 @@ function jpRowsHtml(rows, empty) {
         )
         .join("")}</tbody></table>`;
 }
+// A late material At Risk is a line of the Buy Board, where its fix lives (Expedite with the vendor, Other Vendor, Move
+// the Task). Its row opened the Edit Material form, which has none of them. For whoever may open the board the row
+// lands on that line, the way Today's row does (bbTodayCard); everyone else keeps the read-only record.
+function jpBuyLine(mid) {
+  try {
+    if (!(ROLE_VIEWS[role()] || []).includes("proc") || "function" != typeof buyList) return null;
+    return buyList("").find((r) => r.m && r.m.id === mid && r.p && S && r.p.id === S.id) || null;
+  } catch (e) {
+    return null;
+  }
+}
+function jpBuyOpen(r) {
+  (bbSel = r.id), (bbTab = r.tab || "buy");
+  "undefined" != typeof procMode && (procMode = "lines"), "undefined" != typeof procPane && (procPane = "board");
+  jpGo("proc");
+  "function" == typeof mOn && mOn() && setTimeout(() => bbSheet(bbFind(r.id) || r), 0);
+}
+// A decision's button on the job's Decisions tab does what it says, where the person is: Ask the client opens Send to
+// Client for that decision (nothing goes until Send), Chase is the Decisions page's own Chase (thDecChase). Both moved
+// the person to the Decisions page and did neither. A role that cannot open Decisions reads the record instead.
+function jpDecAct(p, d) {
+  const open = () => openEditor("dec", d.id);
+  if (!(ROLE_VIEWS[role()] || []).includes("dec") || "open" !== (d.status || "open")) return open();
+  return withProject(p, () => ("Client" === d.owner ? ("function" == typeof thDecSend ? thDecSend(d) : open()) : "function" == typeof thDecChase ? thDecChase(d, open) : open()));
+}
 // the rows each tile opens: one list per tile, the same rows on the desktop's panel and the phone's page
-let jpActs = {};
+let jpActs = {},
+  jpOpens = {};
 function jpPanelRows(id, p) {
   jpActs = {};
   const act = (key, fn) => ((jpActs[key] = fn), key);
   if ("risk" === id)
     return jpRisks().map((a, i) => {
       const [k, rid] = a.go,
-        key = act(`risk:${i}`, () => ("view" === k ? jpGo(rid) : "ovs" === k ? ovsSheet(rid) : openEditor(k, rid)));
-      return { key: key, kind: JP_RISK_KIND[k] || "Item", when: a.when ? fmt(a.when) : "", tone: "bad", title: a.t.replace(/^Decision: /, ""), why: [a.why, a.act].filter(Boolean).map((s) => String(s).trim().replace(/[^.!?]$/, "$&.")).join(" "), act: JP_RISK_VERB[k] || "Open" };
+        line = "mat" === k ? jpBuyLine(rid) : null,
+        key = act(`risk:${i}`, () => ("view" === k ? jpGo(rid) : "ovs" === k ? ovsSheet(rid) : line ? jpBuyOpen(line) : openEditor(k, rid)));
+      return { key: key, kind: JP_RISK_KIND[k] || "Item", when: a.when ? fmt(a.when) : "", tone: "bad", title: a.t.replace(/^Decision: /, ""), why: [a.why, a.act].filter(Boolean).map((s) => String(s).trim().replace(/[^.!?]$/, "$&.")).join(" "), act: line && !(line.ordered || line.po) ? "Order" : JP_RISK_VERB[k] || "Open" };
     });
   if ("appr" === id)
     return jpApprovals(p.id).map((a, i) => ({
@@ -1073,7 +1100,7 @@ function jpDecRows(p) {
       .forEach((d) => {
         const due = decDue(d),
           blocks = "mat" === d.kind ? (mat(d.ref) || {}).name : (task(d.ref) || {}).name;
-        out.push({ key: "dec:" + d.id, kind: "Client" === d.owner ? "Selections" : "Design", title: d.name, who: who(d.owner), due: due, blocks: blocks || "", act: "Client" === d.owner ? `Ask ${jpFirst(c)}` : "Chase", run: () => openEditor("dec", d.id) });
+        out.push({ key: "dec:" + d.id, kind: "Client" === d.owner ? "Selections" : "Design", title: d.name, who: who(d.owner), due: due, blocks: blocks || "", act: "Client" === d.owner ? `Ask ${jpFirst(c)}` : "Chase", open: () => openEditor("dec", d.id), run: () => jpDecAct(p, d) });
       });
     ((DB.sel && DB.sel.items) || [])
       .filter((it) => it.projectId === p.id && "sel" === it.stage)
@@ -1106,7 +1133,8 @@ function jpDec() {
     shown = R.filter((r) => "All" === jpDecKind || r.kind === jpDecKind),
     td = today();
   jpActs = {};
-  shown.forEach((r) => (jpActs[r.key] = r.run));
+  jpOpens = {};
+  shown.forEach((r) => ((jpActs[r.key] = r.run), r.open && (jpOpens[r.key] = r.open)));
   const dueWord = (r) => (!r.due ? ["No date set", ""] : r.overdue ? [`Overdue since ${fmt(r.due)}`, "bad"] : dayDiff(td, r.due) <= 6 ? [`Due ${jpDay(r.due)}`, "warn"] : [`Due ${fmt(r.due)}`, ""]);
   host.innerHTML = `<h2 class="jp-vh">Decisions</h2><div class="jp-toolbar"><div class="jp-chips">${["All", "Selections", "Design", "RFIs", "Submittals"]
     .map((l) => `<button type="button" class="jp-chip jp-tap ${jpDecKind === l ? "on" : ""}" data-jdchip="${l}" aria-pressed="${jpDecKind === l}">${l}</button>`)
@@ -1436,6 +1464,9 @@ document.addEventListener(
     }
     // a row is its record: the whole row does what its button does
     if (!at("a, button, input, select, textarea") && (b = at("[data-jprow], [data-jdrow], [data-jsq]"))) {
+      // a row whose button acts on the record (Chase, Ask the client) opens the record itself when tapped
+      const op = b.dataset.jdrow && jpOpens[b.dataset.jdrow];
+      if (op) return e.preventDefault(), void op();
       const btn = b.querySelector("[data-jpact], [data-jpneed], [data-jdact], [data-jsans]");
       if (btn) return e.preventDefault(), void btn.click();
       if ("rtb" === b.dataset.jprow && jpCanBill()) return e.preventDefault(), void blOpenProgress(S.id, !0);

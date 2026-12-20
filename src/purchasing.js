@@ -1063,6 +1063,74 @@ function puReceiveLines(po, got, note, slip) {
   return { full: full, capped: capped, got: ok };
 }
 const puReceiveLeft = (l) => Math.max(0, r2((+l.qty || 0) - (+l.received || 0)));
+// The receive sheet's checks and its writer, apart from the sheet, so the office's sheet (puReceive) and the field app's
+// Delivery page (src/fielddeliv.js) count, claim and receive by one rule. rows: one per line of the order still to come,
+// { l: the line, k: good | short | damaged | wrong, sh: short as well, raw: the count as typed ("" when not counted),
+// badRaw: how many of them are damaged or wrong }. puReceiveSort writes nothing: it returns what is received and what is
+// claimed, or err, naming the row and the box ("i" the count, "bi" the damaged or wrong count), what to say (msg, the
+// office's sentence) and which check it was (c, for a page that says it in its own few words).
+function puReceiveSort(rows) {
+  const unCounted = rows.find((x) => "good" !== x.k && "" === x.raw);
+  if (unCounted) return { err: { x: unCounted, f: "i", c: "uncounted", msg: "Count what arrived on this line (0 if none of it came)" } };
+  const R = rows.filter((x) => "" !== x.raw);
+  if (!R.length) return { err: { x: null, f: "i", c: "none", msg: "Count what arrived (0 if none of it came)" } };
+  const over = R.find((x) => +x.raw > puReceiveLeft(x.l) + 0.001);
+  if (over) return { err: { x: over, f: "i", c: "over", msg: `Only ${puReceiveLeft(over.l)} ${over.l.unit || ""} are still to come: the rest goes back, or onto a change to the order` } };
+  // a lump-sum line (1 ls) that came whole with pieces of it short, damaged or wrong: the lot is received and the
+  // pieces are claimed (the walk's J7: 6 cement boards short on the 1 ls drywall line could not be said here)
+  const pieces = (x) => puLotLine(x.l) && "good" !== x.k && Math.max(0, +x.raw || 0) >= puReceiveLeft(x.l) - 0.001;
+  for (const x of R) {
+    const c = Math.max(0, +x.raw || 0);
+    if (pieces(x)) {
+      if ("" === x.badRaw || !(+x.badRaw > 0)) return { err: { x: x, f: "bi", c: "pieces", msg: `How many pieces of the ${x.l.unit || "lot"} are ${x.k}?` } };
+      continue;
+    }
+    if (x.sh && c >= puReceiveLeft(x.l) - 0.001) return { err: { x: x, f: "i", c: "noshort", msg: `Nothing is short: ${c} is everything still to come` } };
+    if (["damaged", "wrong"].includes(x.k)) {
+      const bad = +x.badRaw;
+      if ("" === x.badRaw || !(bad > 0)) return { err: { x: x, f: "bi", c: "howmany", msg: `How many are ${x.k}?` } };
+      if (bad > c + 0.001) return { err: { x: x, f: "bi", c: "badover", msg: `Only ${c} came: count the ${x.k} among them` } };
+    }
+  }
+  const claims = [],
+    came = [];
+  R.forEach((x) => {
+    if (pieces(x)) {
+      came.push({ l: x.l, q: Math.max(0, +x.raw || 0) });
+      return void claims.push({ l: x.l, type: x.k, qty: +x.badRaw, pieces: !0 });
+    }
+    const c = Math.max(0, +x.raw || 0),
+      bad = ["damaged", "wrong"].includes(x.k) ? +x.badRaw || 0 : 0,
+      good = r2(c - bad),
+      short = x.sh ? r2(puReceiveLeft(x.l) - c) : 0;
+    good > 0 && came.push({ l: x.l, q: good });
+    // what did not come, and what came damaged or wrong: each its own claim on the line
+    short > 0 && claims.push({ l: x.l, type: "short", qty: short });
+    bad > 0 && claims.push({ l: x.l, type: x.k, qty: bad });
+  });
+  if (!came.length && !claims.length) return { err: { x: R[0], f: "i", c: "nothing", msg: "Nothing is counted as arrived: type what came, or mark the line Short" } };
+  return { came: came, claims: claims };
+}
+// What was sorted is written: the receipt (puReceiveLines), the slip's name, and one claim per line and kind.
+function puReceiveWrite(po, came, claims, note, slipName) {
+  const full = came.length ? puReceiveLines(po, came, note || "", slipName || "").full : !1;
+  slipName && (po.slips = (po.slips || []).concat([{ at: appNowIso(), name: slipName }]));
+  // one claim per line and kind, on its own line: what did not come, or what came damaged or wrong
+  claims.forEach((k) => {
+    const claim = { t: nowStamp(), at: appNowIso(), by: ((currentUser() || {}).name) || role(), type: k.type, lineId: k.l.id, item: k.l.item || k.l.desc || "", qty: k.qty, unit: k.l.unit || "", amount: r2(k.qty * (+k.l.price || 0)), note: note, claim: !0, status: "open" };
+    // a lump-sum line's claim is priced from the vendor's quoted piece, never a count at the lot's price
+    "function" == typeof puClaimAmount && Object.assign(claim, puClaimAmount(po, k.l, k.qty, note));
+    k.pieces && ((claim.unit = "pc"), (claim.of = k.l.unit || ""));
+    k.amount = claim.amount;
+    (po.issues = po.issues || []).push(claim);
+    k.l.issue = k.type;
+    try {
+      audit("po", po.id, "delivery-claim", "", k.type, `${k.qty} ${k.l.unit || ""} ${k.l.item}`.replace(/\s+/g, " "));
+    } catch (e) {}
+  });
+  claims.length && (po.flag = claims.map((k) => `${k.type}: ${k.l.item} ${k.qty}`).join("; "));
+  return { full: full };
+}
 // The one receive sheet (BACKLOG 1.36), however receiving starts: the phone's Deliveries (Receive), the order's Receive
 // Some…, the foreman's It Arrived on Site and Check In on Today (rcReceiveSome opens this one). Receiving counts what
 // came: every count starts empty, what is still to come is only the hint, and a line left empty records nothing. A count
@@ -1105,64 +1173,22 @@ function puReceive(po) {
         // a line marked Short, Damaged or Wrong needs its count (0 when none of it came)
         const sl = m.querySelector("[data-puslip]");
         if (field && !(sl && sl.files && sl.files.length)) return mark(sl, "Take a photo of the packing slip first");
-        const unCounted = rows.find((x) => "good" !== x.k && "" === x.raw);
-        if (unCounted) return mark(unCounted.i, "Count what arrived on this line (0 if none of it came)");
-        const R = rows.filter((x) => "" !== x.raw);
-        if (!R.length) return mark(m.querySelector("[data-purq]"), "Count what arrived (0 if none of it came)");
-        const over = R.find((x) => +x.raw > left(x.l) + 0.001);
-        if (over) return mark(over.i, `Only ${left(over.l)} ${over.l.unit || ""} are still to come: the rest goes back, or onto a change to the order`);
-        // a lump-sum line (1 ls) that came whole with pieces of it short, damaged or wrong: the lot is received and the
-        // pieces are claimed (the walk's J7: 6 cement boards short on the 1 ls drywall line could not be said here)
-        const pieces = (x) => puLotLine(x.l) && "good" !== x.k && Math.max(0, +x.raw || 0) >= left(x.l) - 0.001;
-        for (const x of R) {
-          const c = Math.max(0, +x.raw || 0);
-          if (pieces(x)) {
-            if ("" === x.badRaw || !(+x.badRaw > 0)) return mark(x.bi, `How many pieces of the ${x.l.unit || "lot"} are ${x.k}?`);
-            continue;
-          }
-          if (x.sh && c >= left(x.l) - 0.001) return mark(x.i, `Nothing is short: ${c} is everything still to come`);
-          if (["damaged", "wrong"].includes(x.k)) {
-            const bad = +x.badRaw;
-            if ("" === x.badRaw || !(bad > 0)) return mark(x.bi, `How many are ${x.k}?`);
-            if (bad > c + 0.001) return mark(x.bi, `Only ${c} came: count the ${x.k} among them`);
-          }
-        }
+        const C = puReceiveSort(rows);
+        if (C.err) return mark(C.err.x ? ("bi" === C.err.f ? C.err.x.bi : C.err.x.i) : m.querySelector("[data-purq]"), C.err.msg);
         const note = String((m.querySelector("[data-punote]") || {}).value || "").trim(),
           slip = m.querySelector("[data-puslip]"),
           slipName = slip && slip.files && slip.files[0] ? slip.files[0].name : "",
-          claims = [],
-          came = [];
-        R.forEach((x) => {
-          if (pieces(x)) {
-            came.push({ l: x.l, q: Math.max(0, +x.raw || 0) });
-            return void claims.push({ l: x.l, type: x.k, qty: +x.badRaw, pieces: !0 });
-          }
-          const c = Math.max(0, +x.raw || 0),
-            bad = ["damaged", "wrong"].includes(x.k) ? +x.badRaw || 0 : 0,
-            good = r2(c - bad),
-            short = x.sh ? r2(left(x.l) - c) : 0;
-          good > 0 && came.push({ l: x.l, q: good });
-          // what did not come, and what came damaged or wrong: each its own claim on the line
-          short > 0 && claims.push({ l: x.l, type: "short", qty: short });
-          bad > 0 && claims.push({ l: x.l, type: x.k, qty: bad });
-        });
-        if (!came.length && !claims.length) return mark(R[0].i, "Nothing is counted as arrived: type what came, or mark the line Short");
-        const full = came.length ? puReceiveLines(po, came, note, slipName).full : !1;
-        slipName && (po.slips = (po.slips || []).concat([{ at: appNowIso(), name: slipName }]));
-        // one claim per line and kind, on its own line: what did not come, or what came damaged or wrong
-        claims.forEach((k) => {
-          const claim = { t: nowStamp(), at: appNowIso(), by: ((currentUser() || {}).name) || role(), type: k.type, lineId: k.l.id, item: k.l.item || k.l.desc || "", qty: k.qty, unit: k.l.unit || "", amount: r2(k.qty * (+k.l.price || 0)), note: note, claim: !0, status: "open" };
-          // a lump-sum line's claim is priced from the vendor's quoted piece, never a count at the lot's price
-          "function" == typeof puClaimAmount && Object.assign(claim, puClaimAmount(po, k.l, k.qty, note));
-          k.pieces && ((claim.unit = "pc"), (claim.of = k.l.unit || ""));
-          k.amount = claim.amount;
-          (po.issues = po.issues || []).push(claim);
-          k.l.issue = k.type;
-          try {
-            audit("po", po.id, "delivery-claim", "", k.type, `${k.qty} ${k.l.unit || ""} ${k.l.item}`.replace(/\s+/g, " "));
-          } catch (e) {}
-        });
-        claims.length && (po.flag = claims.map((k) => `${k.type}: ${k.l.item} ${k.qty}`).join("; "));
+          came = C.came,
+          claims = C.claims,
+          full = puReceiveWrite(po, came, claims, note, slipName).full;
+        // the slip is the paper the bill is matched to: its photo is kept on the job, tied to the order (only the file's
+        // name was kept)
+        try {
+          slipName && "function" == typeof pstAddFile && /^image\//.test(slip.files[0].type || "") &&
+            pstAddFile(slip.files[0], { projectId: po.projectId, taskId: "", source: "receiving", caption: `Delivery — ${po.vendor} (${po.number})`, ref: { kind: "po", id: po.id, label: po.number } }).catch((e) => console.warn("receive: slip photo", e));
+        } catch (e) {
+          console.warn("receive: slip photo", e);
+        }
         save(), render();
         const amt = r2(came.reduce((a, x) => a + x.q * (+x.l.price || 0), 0)),
           what = full ? "received in full" : came.length ? `${came.length} line${1 === came.length ? "" : "s"} received` : "nothing received",

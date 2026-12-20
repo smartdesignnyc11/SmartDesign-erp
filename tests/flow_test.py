@@ -73,8 +73,10 @@ async def sync(pg, *uids):
     for u in uids: await pg.evaluate("async u => { __MS.as(u); return await __MS.sync(u); }", u)
 
 async def home(pg, uid):
-    # Home is Today (lane "today"): All opened in full is every row the person has there, as Caught for You's "more" is
-    await pg.evaluate("u => { __MS.as(u); try { tdCatchAll = true; tdyTabSet('all'); tdyAllOpen = true; } catch (e) {} view = 'home'; render(); }", uid); await pg.wait_for_timeout(400)
+    # Home is Today (lane "today"): All opened in full is every row the person has there, as Caught for You's "more" is.
+    # Today keeps Caught for You behind the quiet line at its foot (src/today2.js): the person opens that line to
+    # reach a catch, so the walk does too.
+    await pg.evaluate("u => { __MS.as(u); try { tdCatchAll = true; tdyTabSet('all'); tdyAllOpen = true; } catch (e) {} try { td2QuietOpen = true; } catch (e) {} view = 'home'; render(); }", uid); await pg.wait_for_timeout(400)
 
 ROWS = """() => [...document.querySelectorAll('#v-home .td-do .td-card, #v-home .td-catch .td-card, #v-home .h4r[data-ea]')].filter(e => e.getClientRects().length)
   .map(e => ({ text: e.innerText.replace(/\\s+/g, ' ').slice(0, 220), data: e.dataset.ea || '', verb: ((e.querySelector('[data-tdverb], [data-tdcatch], .h4-act, em') || {}).innerText || '').trim() }))"""
@@ -150,11 +152,17 @@ async def s_order(p, c):
         # the Buy Board (procurement P1): a need still to buy has Order as its next step in its panel
         nb = await pg.evaluate("() => buyList('').filter(r => r.tab === 'buy' && !r.ordered && !r.dec && ['line', 'material'].includes(r.kind)).slice(0, 4).map(r => { bbSel = r.id; render(); const b = document.querySelector('#buy-board .bb-panel [data-bbstep]'); return b ? b.innerText.trim() : ''; })")
         c.ok(len(nb) >= 3 and set(nb) == {'Order'}, f'order: the Buy Board needs say Order ({nb[:5]})')
-        await pg.evaluate("() => { const r = buyList('').find(x => /Trim, doors, paint/.test(x.name)); bbSel = r.id; render(); }")
-        await pg.locator('#buy-board .bb-panel [data-buy^="order|"]').first.click(timeout=4000); await pg.wait_for_timeout(400)
-        m = await modal(pg)
-        c.ok(m and 'Trim, doors, paint' in m['title'] and float(m['fields'].get('price') or 0) > 0 and await pg.evaluate("() => view") == 'proc' and await pg.evaluate("() => procMode") == 'lines',
-             f"order: a contract line opens the order sheet with its budget as the price, on the Buy Board ({m and m['fields']})")
+        # A contract line with a material of its own is bought through the material (the 11-03 review linked the demo's
+        # materials to their lines, so Trim, doors, paint & hardware is no longer a need by itself: po_gates_test reads
+        # it the same way). The line checked here is one that still stands alone on the board.
+        ln = await pg.evaluate("() => { const r = buyList('').find(x => x.kind === 'line' && x.tab === 'buy' && !x.ordered && !x.dec); if (!r) return ''; bbSel = r.id; render(); return r.name; }")
+        c.ok(bool(ln), f'order: a contract line with no material of its own is a need on the Buy Board ({ln!r})')
+        m = None
+        if ln:
+            await pg.locator('#buy-board .bb-panel [data-buy^="order|"]').first.click(timeout=4000); await pg.wait_for_timeout(400)
+            m = await modal(pg)
+        c.ok(m and ln and ln in m['title'] and float(m['fields'].get('price') or 0) > 0 and await pg.evaluate("() => view") == 'proc' and await pg.evaluate("() => procMode") == 'lines',
+             f"order: a contract line opens the order sheet with its budget as the price, on the Buy Board ({ln!r}, {m and m['title']}, {m and m['fields']})")
         await pg.keyboard.press('Escape')
         # the quote path: Brooklyn Lumber on file (the 9/3 unrouted apply), the quote arrives, Apply prices the line and opens the order
         await pg.evaluate("() => { const c = DB.comms.find(x => /88412/.test(x.subject)); cmApply(c, c.proposals.find(p => p.kind === 'unrouted')); mbCloseModal(); save(); }")
@@ -170,9 +178,13 @@ async def s_order(p, c):
         if m:
             await ok(pg, 900)
             po = await pg.evaluate("() => { const o = DB.pos.find(x => x.lines.some(l => l.materialId === 'm13')); const m = DB.projects.find(x => x.id === 'p121').materials.find(x => x.id === 'm13');"
-                                   " return o && { n: o.number, v: o.vendor, st: o.status, t: poTotal(o).total, need: o.needBy, valid: poValid(o).length, mst: m.status, mpo: m.po }; }")
+                                   " return o && { n: o.number, v: o.vendor, st: o.status, t: poTotal(o).sub, tax: poTotal(o).tax, tot: poTotal(o).total, need: o.needBy, valid: poValid(o).length, mst: m.status, mpo: m.po }; }")
+            # $6,840 is the quote; the yard charges New York sales tax on materials (p0money, 11-03), so the order
+            # carries it and the total is the two together
             c.ok(po and po['st'] == 'issued' and po['v'] == 'Brooklyn Lumber' and po['t'] == 6840 and po['need'] and po['valid'] == 0,
                  f'order: the PO is issued to Brooklyn Lumber for $6,840 with an on-site date, through poValid ({po})')
+            c.ok(po and round(po['tot'] - po['t'] - po['tax'], 2) == 0 and (po['tax'] == 0 or po['tax'] == round(6840 * 0.08875, 2)),
+                 f'order: the PO total is the quote plus its sales tax, nothing else ({po})')
             c.ok(po and po['mst'] == 'ordered' and po['mpo'] == po['n'], f'order: the line reads ordered on the PO ({po})')
             c.ok('issued' in (await toast(pg)), f'order: the toast says issued ({await toast(pg)!r})')
         c.ok(not errs, f'order: page errors {errs[:2]}')
@@ -207,12 +219,21 @@ async def s_order(p, c):
             c.ok('over what is left on Millwork' in over, f'order: the slab sheet says it is over what is left on the millwork line ({over!r})')
             over and await pg.fill('#mbm [data-f="overWhy"]', 'countertops were carried in the millwork line; a change order follows')
             await ok(pg, 900)
+            # The yard is new on file (put there from its quote) with no certificate of insurance, and a slab is carried
+            # inside: the papers' rule (po_gates, CoS 11-06) stops the order and says why. The coordinator gets the
+            # certificate, records it on the vendor, and issues again from the same sheet.
+            stop = await toast(pg)
+            n_slab = await pg.evaluate("() => DB.pos.filter(x => x.lines.some(l => l.materialId === 'm19')).length")
+            c.ok('no certificate of insurance' in stop and 'Gowanus Stone Yard' in stop and n_slab == 0 and await modal(pg),
+                 f'order: the slab is stopped for the yard\'s certificate of insurance, and the sheet stays open ({stop!r}, {n_slab})')
+            await pg.evaluate("() => { const v = poVendorReal('Gowanus Stone Yard'); v.insuranceExp = '2027-06-30'; save(); }")
+            if await modal(pg): await ok(pg, 900)
             # $7,450 over the line is over $1,000: it waits on the owner, who approves it from the card
             ap = await pg.evaluate("""() => { const o = DB.pos.find(x => x.lines.some(l => l.materialId === 'm19')); if (!o || o.status !== 'pending') return o && o.status;
               const why = (o.overReason || {}).why || ''; signIn('u_owner'); const card = mApprovals().find(a => a.kind === 'po' && a.id === o.id);
               const said = !!(card && /over what is left on Millwork/.test(card.detail) && card.detail.includes(why)); apprPOYes({ id: o.id }); signIn('u_chen'); return said ? 'approved' : 'card silent' }""")
             c.ok(ap == 'approved', f'order: the slab waits on the owner, whose card says the overage and why; approved, it issues ({ap})')
-            po = await pg.evaluate("() => { const o = DB.pos.find(x => x.lines.some(l => l.materialId === 'm19')); return o && [o.status, o.vendor, poTotal(o).total, !!o.tradeVerified, poDoubleOrder(o), (o.templateFirst || {}).task || '', o.notes || '']; }")
+            po = await pg.evaluate("() => { const o = DB.pos.find(x => x.lines.some(l => l.materialId === 'm19')); return o && [o.status, o.vendor, poTotal(o).sub, !!o.tradeVerified, poDoubleOrder(o), (o.templateFirst || {}).task || '', o.notes || '']; }")
             c.ok(po and po[0] == 'issued' and po[2] == 7450 and not po[3] and 'template' in po[5] and 'template' in po[6],
                  f'order: the slab PO is issued, fabrication from the template on it, no measurement claimed ({po})')
             # a room in the name is where the goods go, not what they are: the millwork PO for the same kitchen is not a double order
@@ -508,7 +529,9 @@ async def s_owner(p, c):
     b, pg, errs = await fresh(p, ['u_owner'], '2026-09-23')
     try:
         await inject(pg, 'E206'); await sync(pg, 'u_owner')
-        v = await press_any(pg, 'u_owner', r'PW1', r'^Make It a Task$')
+        # Today cuts a row's title at nine words (src/today2.js), so the row reads "The Alt-2 filing for 45 Cranberry
+        # needs the owner…" with the date beside it; the PW1 is named on the task sheet it opens
+        v = await press_any(pg, 'u_owner', r'PW1|Alt-2 filing for 45 Cranberry', r'^Make It a Task$')
         m = await modal(pg)
         c.ok(v and m and m['fields'].get('due') == '2026-09-28' and 'PW1' in m['fields'].get('title', ''), f"owner: the PW1 deadline opens a task due 9/28 ({m and m['fields']})")
         if m:

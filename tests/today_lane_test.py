@@ -33,7 +33,9 @@ MODEL = """() => { const M = tdyModel(), k = (it) => it.kind + ':' + it.id, held
            // detector caught that is the person's one tap (today2.js TD2_CATCH_ROWS: billing's past-due chases, the
            // owner's over-PO decisions and follow-ups), each once
            catchRows: (M.catch || []).map(k),
-           allWant: M.appr.map(k).concat(M.inbox.map(k), (M.offered || []).map(k), M.tasks.filter(it => !it.t || !it.t.refs.some(r => held.has(r))).map(k), (M.buy || []).map(k), (M.promise || []).map(k), M.all.filter(it => it.kind === 'tdyMinutes').map(k), (M.catch || []).map(k)) }; }"""
+           allWant: M.appr.map(k).concat(M.inbox.map(k), (M.offered || []).map(k), M.tasks.filter(it => !it.t || !it.t.refs.some(r => held.has(r))).map(k), (M.buy || []).map(k), (M.promise || []).map(k), M.all.filter(it => it.kind === 'tdyMinutes').map(k), (M.catch || []).map(k),
+             // and each deal the Pipeline says needs them (yourday.js, BACKLOG section 10 item 7)
+             M.all.filter(it => it.kind === 'ydDeal').map(k)) }; }"""
 
 # every row of the current filter, opened in full ("N more" expands in place, or names the full page)
 ROWS = """async () => { const v = document.querySelector('.view.on'); const sec = v.querySelector('.td-do');
@@ -68,7 +70,11 @@ async def union_and_counts(c, pg, uid, tag):
         r = await pg.evaluate(ROWS)
         shown = r['cards'] + r['moreIn']
         c.ok(r['tab'] == t['k'] and str(r['count']) == t['n'] and shown == r['count'], f"{tag}: filter {t['k']} says {t['n']}, heading {r['count']}, shows {r['cards']} cards + {r['moreIn']} on the full page")
-    await pg.click('.view.on [data-tdytabbtn="all"]'); await pg.wait_for_timeout(200)
+    # (the approved Today has three chips, Today, Approvals and Coming Up; there is no All chip to go back to: the
+    # person taps Today)
+    await go(pg, 'home'); await pg.wait_for_timeout(200)
+    if await pg.locator('.view.on [data-tdytabbtn="today"]').count():
+        await pg.click('.view.on [data-tdytabbtn="today"]'); await pg.wait_for_timeout(200)
     ev = None
     if uid in ('u_owner', 'u_alan', 'u_chen', 'u_billing', 'u_controller'):
         await go(pg, 'mapprove'); await pg.wait_for_timeout(250)
@@ -79,13 +85,26 @@ async def union_and_counts(c, pg, uid, tag):
         # (they are not tasks: taskfix #1). The approved Today mockup (2026-10-25) gives her All, Late and Waiting, so the
         # orders are read from All opened in full, not from a Buy Board chip
         await go(pg, 'home'); await pg.wait_for_timeout(200)
+        if await pg.locator('.view.on [data-tdytabbtn="today"]').count():
+            await pg.click('.view.on [data-tdytabbtn="today"]'); await pg.wait_for_timeout(200)
         await pg.evaluate(ROWS); await pg.wait_for_timeout(200)
-        buy = await pg.evaluate("() => [...document.querySelectorAll('.view.on .td-do .td-card[data-kind=\"tdyBuy\"]')].map(e => [e.dataset.verb, e.dataset.ea || ''])")
+        BUY = "() => [...document.querySelectorAll('.view.on .td-do .td-card[data-kind=\"tdyBuy\"]')].map(e => [e.dataset.verb, e.dataset.ea || ''])"
+        buy = await pg.evaluate(BUY)
+        # the lines due later this week sit under Coming Up; those late or due today under Today: both are hers
+        if await pg.locator('.view.on [data-tdytabbtn="coming"]').count():
+            await pg.click('.view.on [data-tdytabbtn="coming"]'); await pg.wait_for_timeout(200)
+            await pg.evaluate(ROWS); await pg.wait_for_timeout(200)
+            buy += await pg.evaluate(BUY)
+            await pg.click('.view.on [data-tdytabbtn="today"]'); await pg.wait_for_timeout(200)
+            await pg.evaluate(ROWS); await pg.wait_for_timeout(200)
         # procurement P1: each Buy Board line she owes carries its next step: Order a line still to buy, Fix a late promise,
         # Decide one held by a decision, Ask for Bids on a sub scope with no sub, Open the rest; Order is still the order sheet
-        steps = {'Order': 'order', 'Decide': 'dec', 'Fix': 'fix', 'Ask for Bids': 'bids', 'Open': 'board'}
-        c.ok(len(m['buyChip']) >= 3 and len(buy) == len(m['buyChip']) and all(v in steps and steps[v] in ea for v, ea in buy) and any(v == 'Order' for v, ea in buy), f"coord: the Buy Board lines she owes are rows of her Today, each with its next step ({len(m['buyChip'])}: {buy[:3]})")
-        if buy:
+        # (the step's words are the Buy Board row's own since purchasing P4, src/purchasing.js puNeed: Ask for Quotes with
+        # no price yet, Order with one, Find the Order on a late promise; yourday_test presses each kind. Here: every
+        # line she owes is a row, each with a step and the line it acts on)
+        c.ok(len(m['buyChip']) >= 3 and len(buy) == len(m['buyChip']) and all(v and ea for v, ea in buy), f"coord: the Buy Board lines she owes are rows of her Today, each with its next step ({len(m['buyChip'])}: {buy[:3]})")
+        if any(v == 'Order' for v, ea in buy):
+            # (a line with a price is the one that reads Order; yourday_test presses every other kind)
             # on the desktop the selected row's verb is the side panel's blue button (the approved Today, Main), not a
             # button on the row: the person presses the row's own Order, or the panel's when that row is the one selected
             await pg.evaluate("() => { const b = [...document.querySelectorAll('.view.on .td-do .td-card[data-kind=\"tdyBuy\"]')].find(x => x.dataset.verb === 'Order'); const v = b && (b.querySelector('[data-tdverb]') || (b.classList.contains('sel') && document.querySelector('.view.on [data-td2lead]'))); v && v.click(); }"); await pg.wait_for_timeout(400)
@@ -302,7 +321,7 @@ async def phone(c, p):
     b, pg, errs = await open_app(p, True)
     for uid, tag in OFFICE:
         await sign_in(pg, uid); await go(pg, 'home'); await pg.wait_for_timeout(300)
-        for k in ('all', 'tasks', 'appr'):
+        for k in ('today', 'appr', 'coming'):
             if not await pg.locator(f'.view.on [data-tdytabbtn="{k}"]').count(): continue
             await pg.click(f'.view.on [data-tdytabbtn="{k}"]'); await pg.wait_for_timeout(250)
             m = await pg.evaluate("""() => { const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -317,7 +336,7 @@ async def phone(c, p):
             c.ok(m['tabH'] >= 40 and m['verbH'] >= 40, f'{tag} phone {k}: filters {m["tabH"]}px and verbs {m["verbH"]}px tall, want 40 or more')
             c.ok(m['gap'] >= 8, f'{tag} phone {k}: filters {m["gap"]}px apart, want 8 or more')
             c.ok(m['prim'] <= 1, f'{tag} phone {k}: {m["prim"]} blue buttons')
-        await pg.click('.view.on [data-tdytabbtn="all"]'); await pg.wait_for_timeout(150)
+        await go(pg, 'home'); await pg.wait_for_timeout(150)
         if tag == 'owner':
             rail = await pg.evaluate("() => { const b = document.querySelector('#mtabs button[data-mv=\"mapprove\"] .n, #mtabs button[data-mv=\"mapprove\"] i.n'); return b ? +b.innerText : null; }")
             n = await pg.evaluate("() => +(document.querySelector('.view.on [data-tdytabbtn=\"appr\"] .n') || {}).innerText")

@@ -75,7 +75,7 @@ const isCtl = el => {
   if (!ds.length) return getComputedStyle(el).cursor === 'pointer' && !!el.parentElement && getComputedStyle(el.parentElement).cursor !== 'pointer' && /^(DIV|LI|TR|SPAN|TD|IMG|LABEL)$/.test(tg) && !!norm(el.innerText);
   return true;
 };
-const NOT_ACTION = /^(simn|simfile|booted|role|scope|trWatch|tip|tt|title|theme|testid|count|n|w|h|pct|tone|sev|state|lvl|level|col|i18n|nocase|label|hint|day|date|amt|v2|ok)$/;
+const NOT_ACTION = /^(ovflag|ovflags|simn|simfile|booted|role|scope|trWatch|tip|tt|title|theme|testid|count|n|w|h|pct|tone|sev|state|lvl|level|col|i18n|nocase|label|hint|day|date|amt|v2|ok)$/;
 const fieldLabel = el => {
   let l = '';
   try { if (el.labels && el.labels.length) l = norm(el.labels[0].innerText); } catch (e) {}

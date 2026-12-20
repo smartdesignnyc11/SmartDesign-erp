@@ -461,7 +461,11 @@ async def main():
         plus = await pg.evaluate("() => { const s = document.getElementById('fa-sheet'); return s && s.classList.contains('on') ? s.innerText : ''; }")
         step('Photos' in plus and 'Camera' in plus and JOB_NAME in plus, f'foreman: the plus opens Create for this chat\'s job, with Photos for the chat ({plus[:120]!r})')
         await shot(pg, 'plus_sheet')
-        await tap(pg, '#fa-sheet [data-fa-close]')
+        # the dark area above the sheet closes it. (The sheet has a fourth row in a chat since Meeting was added, so
+        # the middle of the screen is a button: this tap landed on one and the steps after it failed, 12-18.)
+        await pg.locator('#fa-sheet [data-fa-close]').tap(position={'x': 195, 'y': 60}, timeout=3000)
+        await pg.wait_for_timeout(300)
+        step(not await pg.evaluate("() => !!document.querySelector('#fa-sheet.on')"), 'foreman: a tap on the dark area above the sheet closes it')
         await tap(pg, '#fa-top [data-fc-info]')
         s = await pg.evaluate(SCREEN)
         want = await pg.evaluate("k => fcPeople(msgThread(k)).map((x) => x.name)", JOB)

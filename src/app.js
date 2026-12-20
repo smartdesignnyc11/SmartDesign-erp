@@ -3718,6 +3718,7 @@ function applyRole() {
     }),
     ROLE_VIEWS[r].includes(view) ||
       (void 0 !== MB_VIEWS && MB_VIEWS.includes(view) && mbAccess()) ||
+      navPart(r, view) ||
       navBlocked(r, view),
     (navRoleSeen = r);
 }
@@ -3795,6 +3796,17 @@ function roleHome(r) {
     h = IA_HOME[r];
   } catch (e) {}
   return h && V.includes(h) ? h : ["home", "ftoday", "time", "route", "client", "sday", "dash"].find((v) => V.includes(v)) || V[0];
+}
+// A page a role opens in part. The controller opens The Firm (Alan, 2026-12-20): the firm's side of Settings, where the
+// entities and the company block with the license number live, and only those cards (ydFirmScope draws that). A job's
+// Project Settings and the rest of the firm's page stay with the owner and the PM, so "proj" is not in the role's list
+// and every other gate on it stays shut.
+function navPart(r, v) {
+  try {
+    return "controller" === r && "proj" === v && "company" === settingsMode;
+  } catch (e) {
+    return !1;
+  }
 }
 function navBlocked(r, v) {
   const was = navRoleSeen;
@@ -3965,6 +3977,7 @@ let view = "dash",
 function setView(v) {
   ROLE_VIEWS[role()].includes(v) ||
     ("undefined" != typeof MB_VIEWS && MB_VIEWS.includes(v) && mbAccess()) ||
+    navPart(role(), v) ||
     (navBlocked(role(), v), (v = view)),
     (view = v),
     document.querySelector(".rail")?.classList.remove("open"),
@@ -4030,6 +4043,8 @@ function toastPlace(t) {
 }
 function toast(msg, go, ms) {
   const t = $("#toast");
+  t.removeAttribute("data-plain"); // a short line that hides its link (the field app's task page) does not hide the next toast's
+  t._msg = String(null == msg ? "" : msg); // the line as it was raised, before translation: a short line knows when it is the one showing
   (t.textContent = msg), t.classList.remove("act"), t.classList.add("on"), clearTimeout(t._t);
   t.onclick ||
     (t.onclick = (e) => {
@@ -5454,7 +5469,9 @@ function renderProj() {
         ($("#ent-name").value = ""),
         ($("#ent-ein").value = ""),
         save(),
-        renderEntities());
+        // the whole page, not the list alone: the list's Remove buttons are wired when the page draws, and were dead
+        // after an entity was added until the next visit
+        render());
     }),
     document.querySelectorAll("[data-delent]").forEach(
       (b) =>
@@ -5463,12 +5480,18 @@ function renderProj() {
           const id = b.dataset.delent;
           (DB.projects.some((p) => p.entityId === id) &&
             !appConfirm("Projects use this entity; they will move to the first entity. Continue?")) ||
-            ((DB.entities = DB.entities.filter((e) => e.id !== id)),
-            DB.projects.forEach((p) => {
-              p.entityId === id && (p.entityId = DB.entities[0].id);
-            }),
-            save(),
-            renderEntities());
+            (() => {
+              if (!coMoneyRules()) return void toast("The owner removes an entity");
+              const gone = DB.entities.find((e) => e.id === id),
+                moved = DB.projects.filter((p) => p.entityId === id).length;
+              (DB.entities = DB.entities.filter((e) => e.id !== id)),
+                DB.projects.forEach((p) => {
+                  p.entityId === id && (p.entityId = DB.entities[0].id);
+                }),
+                gone && audit("entity", gone.name, "removed", gone, null, moved ? `${moved} project${1 === moved ? "" : "s"} moved to ${DB.entities[0].name}` : ""),
+                save(),
+                render();
+            })();
         }),
     ),
     ($("#plog").innerHTML = S.log.length
@@ -13962,6 +13985,32 @@ const AP_DEFAULTS = {
 function entityName(id) {
   return (DB.entities || []).find((e) => e.id === id)?.name || "—";
 }
+// the company block's fields, as the audit trail names them
+const CO_FIELDS = [
+  ["name", "company name"],
+  ["lic", "license number"],
+  ["addr", "address"],
+  ["phone", "phone"],
+  ["email", "email"],
+  ["terms", "payment terms"],
+  ["ret", "default retainage %"],
+  ["tax", "sales tax %"],
+  ["pe", "estimate prefix"],
+  ["pc", "change order prefix"],
+  ["pi", "invoice prefix"],
+  ["tc", "terms and conditions"],
+  ["costVar", "cost overrun threshold %"],
+  ["minMargin", "minimum margin %"],
+];
+// Who changes the firm's money rules and removes an entity: a role that opens the whole Settings page. A role that
+// opens it in part (navPart: the controller) reads them.
+function coMoneyRules() {
+  try {
+    return (ROLE_VIEWS[role()] || []).includes("proj");
+  } catch (e) {
+    return !1;
+  }
+}
 function audit(kind, refId, action, before, after, note, who) {
   DB.audit.push({
     id: uid("au"),
@@ -22212,23 +22261,30 @@ function wire() {
     }),
     document.querySelectorAll("#p-days button").forEach((b) => (b.onclick = () => b.classList.toggle("on"))),
     ($("#co-save").onclick = () => {
-      const co = DB.company;
+      // The company block prints on every estimate, change order and invoice, and holds the firm's money rules (sales
+      // tax, default retainage, the two leak thresholds). A change is never silent: the audit trail says who changed
+      // what, from what to what. The money rules stay with whoever opens the whole page (coMoneyRules): the
+      // controller's part of it is the name, the license number, the address and the terms.
+      const co = DB.company,
+        before = Object.fromEntries(CO_FIELDS.map(([k]) => [k, co[k]])),
+        rules = coMoneyRules();
       (co.name = $("#co-name").value),
         (co.lic = $("#co-lic").value),
         (co.addr = $("#co-addr").value),
         (co.phone = $("#co-phone").value),
         (co.email = $("#co-email").value),
         (co.terms = $("#co-terms").value),
-        (co.ret = +$("#co-ret").value || 0),
-        (co.tax = +$("#co-tax").value || 0),
+        rules && ((co.ret = +$("#co-ret").value || 0), (co.tax = +$("#co-tax").value || 0)),
         (co.pe = $("#co-pe").value || "EST"),
         (co.pc = $("#co-pc").value || "CO"),
         (co.pi = $("#co-pi").value || "INV"),
         (co.tc = $("#co-tc").value),
-        (co.costVar = +$("#co-var").value || 0),
-        (co.minMargin = +$("#co-margin").value || 0),
+        rules && ((co.costVar = +$("#co-var").value || 0), (co.minMargin = +$("#co-margin").value || 0));
+      const changed = CO_FIELDS.filter(([k]) => String(null == before[k] ? "" : before[k]) !== String(null == co[k] ? "" : co[k]));
+      if (!changed.length) return void toast("Nothing changed in the company block");
+      audit("company", "company", "edited", Object.fromEntries(changed.map(([k]) => [k, before[k]])), Object.fromEntries(changed.map(([k]) => [k, co[k]])), `Changed: ${changed.map(([, l]) => l).join(", ")}`),
         save(),
-        toast("Company saved");
+        toast(`Company saved: ${changed.map(([, l]) => l).join(", ")}`);
     }),
     ($("#chat-send").onclick = () => sendChat()),
     $("#chat-text").addEventListener("keydown", (e) => {
@@ -50471,7 +50527,8 @@ function fTick() {
   let changed = fPhaseReportsSettle() > 0;
   for (const r of DB.field.raises) {
     if (!["sent", "seen"].includes(r.status) || r.escalated) continue;
-    const hrs = F_TYPES[r.type]?.hrs || 24;
+    // a question that stops work (src/fieldrfi.js) is on a four-hour clock, not the type's two days
+    const hrs = r.stopped ? 4 : F_TYPES[r.type]?.hrs || 24;
     fWorkHours(r.at) > fAllowHours(hrs) &&
       ((r.escalated = !0),
       (r.escalatedAt = fNow()),
@@ -51610,7 +51667,7 @@ function fOfficeCard(opts = {}) {
         p = DB.projects.find((x) => x.id === r.projectId),
         late = r.dueBy < today(),
         mine = r.to === k;
-      return `<div class="f-row col ${r.escalated || late ? "bad" : "answered" === r.status ? "ok" : ""}"><div class="row" style="gap:6px;align-items:flex-start"><div class="grow"><span class="small muted">${esc(t.n)} · ${esc(shortName ? shortName(p) : p?.project.name || "")} · ${esc(r.by)} · ${fAgo(r.at)} ago · ${r.needBy ? `needs it by <b>${fmt(r.needBy)}</b> · answer by ${fmt(r.dueBy)}` : `needs an answer by <b>${fmt(r.dueBy)}</b>`}${r.taskId ? ` · holds ${esc(p?.tasks.find((x) => x.id === r.taskId)?.name || "")}` : ""}${mine ? "" : ` · to ${esc(fPerson(r.to)?.name || r.to)}`}</span><b>${esc(r.title)}</b>${"function" == typeof plSheetChip ? plSheetChip(r) : r.sheet ? `<span class="small">Sheet ${esc(r.sheet)}</span>` : ""}${r.guess ? `<span class="small">Foreman's take: ${esc(r.guess)}</span>` : ""}${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}${r.photos?.length ? `<div class="f-thumbs">${r.photos.map((s) => `<img src="${s}">`).join("")}</div>` : ""}${r.answer ? `<div class="f-answer">${esc(r.answer)} <span class="small muted">— ${esc(r.answeredBy)}</span></div>` : ""}</div><span class="pill ${"answered" === r.status ? "ok" : r.escalated || late ? "bad" : "warn"}">${"answered" === r.status ? "answered" : r.escalated ? `no answer in ${t.hrs} h` : late ? "past due" : r.status}</span></div>\n      ${
+      return `<div class="f-row col ${r.escalated || late ? "bad" : "answered" === r.status ? "ok" : ""}"><div class="row" style="gap:6px;align-items:flex-start"><div class="grow"><span class="small muted">${esc(t.n)} · ${esc(shortName ? shortName(p) : p?.project.name || "")} · ${esc(r.by)} · ${fAgo(r.at)} ago · ${r.needBy ? `needs it by <b>${fmt(r.needBy)}</b> · answer by ${fmt(r.dueBy)}` : `needs an answer by <b>${fmt(r.dueBy)}</b>`}${r.taskId ? ` · holds ${esc(p?.tasks.find((x) => x.id === r.taskId)?.name || "")}` : ""}${mine ? "" : ` · to ${esc(fPerson(r.to)?.name || r.to)}`}</span><b>${esc(r.title)}</b>${"function" == typeof plSheetChip ? plSheetChip(r) : r.sheet ? `<span class="small">Sheet ${esc(r.sheet)}</span>` : ""}${r.stopped && !["answered", "closed"].includes(r.status) ? `<span class="small"><b>Work is stopped</b></span>` : ""}${r.where ? `<span class="small">Where: ${esc(r.where)}</span>` : ""}${r.guess ? `<span class="small">Foreman's take: ${esc(r.guess)}</span>` : ""}${r.coAsk ? `<span class="small">Asked as a change order: ${{ client: "the client asked", hidden: "a hidden condition", plans: "the plans changed" }[r.coAsk.cause] || "extra work"}${+r.coAsk.hours > 0 ? ` · adds about ${+r.coAsk.hours} crew hours` : ""}${"now" === r.coAsk.start ? " · <b>started as safety work, before a signed change order</b>" : "signed" === r.coAsk.start ? " · the field waits for the client's signature" : ""}</span>` : ""}${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}${r.photos?.length ? `<div class="f-thumbs">${r.photos.map((s) => `<img src="${s}">`).join("")}</div>` : ""}${r.answer ? `<div class="f-answer">${esc(r.answer)} <span class="small muted">— ${esc(r.answeredBy)}</span></div>` : ""}</div><span class="pill ${"answered" === r.status ? "ok" : r.escalated || late ? "bad" : "warn"}">${"answered" === r.status ? "answered" : r.escalated ? `no answer in ${t.hrs} h` : late ? "past due" : r.status}</span></div>\n      ${
         "answered" !== r.status
           ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${"extra" === r.type ? `<button class="btn sm primary" data-fans="${r.id}" data-dec="extra">Proceed as extra</button><button class="btn sm" data-fans="${r.id}" data-dec="nocharge">Do it, no charge</button><button class="btn sm" data-fans="${r.id}" data-dec="hold">Hold</button>` : `<button class="btn sm primary" data-fans="${r.id}">${fRaiseVerb(r)}</button>`}${"rfi" === r.type && "designer" !== k ? `<button class="btn sm" data-fhand="${r.id}" data-to="designer">Hand to designer</button>` : ""}${"blocker" === r.type && "coord" !== k ? `<button class="btn sm" data-fhand="${r.id}" data-to="coord">Hand to coordinator</button>` : ""}${(() => {
               const u = DB.users.find((x) => x.name === r.by);
@@ -73889,6 +73946,10 @@ const h4HomeBase_ea = h4Home;
       } catch (err) {
         return;
       }
+      // this listener acts on the kinds below and no others. A row of another kind (Today's Buy Board rows: Ask for
+      // Bids, Fix, Open) keeps its press: its own button, name and row handlers run (12-20: every press on such a row
+      // was taken here and dropped, so the button did nothing)
+      if (!(d.ack || d.note || d.chase || d.suggest || d.doc || d.billId || d.view || d.ctl)) return;
       if ((e.stopPropagation(), e.preventDefault(), d.ack))
         return (
           requestAction(d.ack.pid, d.ack.rid, "ack"),
@@ -75566,9 +75627,13 @@ function entEdit(id) {
         submit: id ? "Save" : "Add entity",
         onSubmit: (f) => {
           if (!f.name) return toast("A legal name"), !1;
+          const was = id ? { name: e.name, type: e.type, ein: e.ein } : null,
+            now = { name: f.name, type: f.type, ein: f.ein };
           id
-            ? Object.assign(e, { name: f.name, type: f.type, ein: f.ein })
+            ? Object.assign(e, now)
             : DB.entities.push({ id: uid("ent"), name: f.name, type: f.type, ein: f.ein }),
+            // an entity is who a job, an account, a bill and a payroll run belong to: adding or changing one is on the trail
+            (!id || JSON.stringify(was) !== JSON.stringify(now)) && audit("entity", f.name, id ? "edited" : "created", was, now),
             save(),
             render();
         },
@@ -91410,10 +91475,22 @@ function mReadPhoto(cb, facing) {
       const f = inp.files && inp.files[0];
       if (!f) return;
       const rd = new FileReader();
-      (rd.onload = () => cb(rd.result, f)), rd.readAsDataURL(f);
+      // a phone's full-size picture (3 to 5 MB as text) is never handed on as it is: callers keep what they are given
+      // inside their records (a flag, a question, a task), and a few of those slow every save. Past M_PHOTO_KEEP it is
+      // made smaller the way an uploaded picture already is (compressImage: 1600 px, JPEG).
+      (rd.onload = () => {
+        const url = rd.result;
+        if (String(url).length <= M_PHOTO_KEEP || !/^image\//.test(f.type || "") || "function" != typeof compressImage) return cb(url, f);
+        compressImage(f).then(
+          (r) => cb(r && r.dataUrl ? r.dataUrl : url, f),
+          () => cb(url, f),
+        );
+      }),
+        rd.readAsDataURL(f);
     }),
     inp.click();
 }
+const M_PHOTO_KEEP = 7e5;
 function mSavePhoto(dataUrl, f, note) {
   if (!S) return;
   const id = uid("f"),
@@ -125142,7 +125219,8 @@ function crCreateTask(f) {
     base = {
       id: uid("a"),
       title: f.title,
-      assignee: crCanonName(f.assignee) || "",
+      // Alan, 12-17: a task nobody is assigned to belongs to the person who made it
+      assignee: crCanonName(f.assignee) || by || "",
       due: f.due || "",
       priority: pri,
       status: "todo",
@@ -125165,7 +125243,7 @@ function crCreateTask(f) {
       S && S.id === p.id)
     )
       try {
-        log(`Task: ${f.title} → ${f.assignee || "unassigned"}${f.due ? ", due " + fmt(f.due) : ""}`);
+        log(`Task: ${f.title} → ${base.assignee || "unassigned"}${f.due ? ", due " + fmt(f.due) : ""}`);
       } catch (e) {}
     return {
       kind: "action",
@@ -139134,22 +139212,7 @@ function thDecWire(box, dc) {
   const send = box.querySelector("#ops-send");
   send && (send.onclick = () => thDecSend(dc));
   const chase = box.querySelector("#ops-chase");
-  chase &&
-    (chase.onclick = () => {
-      const w = opsPeople().find((x) => x.id === dc.contactId) || null;
-      if (
-        ((dc.chased = (dc.chased || 0) + 1),
-        thDecStamp(dc, `Chased ${w ? w.name : dc.owner}${w && w.phone ? ` · ${w.phone}` : ""}`),
-        log(`Chased ${w ? w.name : dc.owner} on: ${dc.name}`),
-        save(),
-        render(),
-        toastDone(`Chased ${w ? w.name : dc.owner} — ${dc.chased} time${1 === dc.chased ? "" : "s"} now`),
-        w && w.phone)
-      )
-        try {
-          window.location.href = `tel:${w.phone.replace(/[^\d+]/g, "")}`;
-        } catch (e) {}
-    });
+  chase && (chase.onclick = () => thDecChase(dc));
   const decide = box.querySelector("#ops-decide");
   decide &&
     (decide.onclick = () => {
@@ -139157,6 +139220,22 @@ function thDecWire(box, dc) {
     });
   const raise = box.querySelector("#ops-raise");
   raise && (raise.onclick = () => opsRaiseCO({ kind: "dec", id: dc.id }));
+}
+// One Chase for a decision, wherever its button is (the Decisions page's card, the job's Decisions tab): it counts the
+// chase, stamps the decision's timeline and dials the person when a number is on file. From another page the toast
+// carries Open, to the decision.
+function thDecChase(dc, open) {
+  const w = opsPeople().find((x) => x.id === dc.contactId) || null;
+  (dc.chased = (dc.chased || 0) + 1),
+    thDecStamp(dc, `Chased ${w ? w.name : dc.owner}${w && w.phone ? ` · ${w.phone}` : ""}`),
+    log(`Chased ${w ? w.name : dc.owner} on: ${dc.name}`),
+    save(),
+    render(),
+    toastDone(`Chased ${w ? w.name : dc.owner} — ${dc.chased} time${1 === dc.chased ? "" : "s"} now`, "function" == typeof open ? open : void 0);
+  if (w && w.phone)
+    try {
+      window.location.href = `tel:${w.phone.replace(/[^\d+]/g, "")}`;
+    } catch (e) {}
 }
 function thDecSend(dc) {
   const c = clientOf(),
@@ -155630,6 +155709,22 @@ function clWireStrip(root) {
                     )}${/[.!?]$/.test(String(src.note || src.notes).trim()) ? "" : "."}`
                 : ""
             }`));
+        // The foreman's working words (a staff name, a cost guess) never reach the client's copy. The app does not
+        // draft what its own send gate refuses (cxGate): those sentences go to Internal Notes, once, for the PM.
+        if ("dec" !== link.kind && "function" == typeof cxHits) {
+          const cl = clientOf(p),
+            re = cxStaffRe(cl),
+            kept = new Set(),
+            tidy = (txt, must) => {
+              const H = cxHits(txt, cl, re);
+              if (!H.length) return txt;
+              const out = cxClean(txt, cl, re);
+              return must && !out ? txt : (H.forEach((h) => kept.add(h)), out);
+            };
+          (co.title = tidy(co.title, !0)), (co.memo = tidy(co.memo));
+          (co.lines || []).forEach((l) => ((l.item = tidy(l.item, !0)), (l.desc = tidy(l.desc))));
+          kept.size && (co.internal = [co.internal || "", `From the field note, kept off the client's copy: ${[...kept].join(" ")}`].filter(Boolean).join("\n"));
+        }
         clTaskSweep();
         save(),
           render(),
@@ -157156,6 +157251,9 @@ const OS_SKIP = new Set([
     ".ph, .hb-head, h1, h2, h3, h4, .card, table, .dg, .gantt-wrap, .lcard, .empty, .t2-list, .board, .oc-board, form, textarea, .fm-row, .fm-card";
 function osIsStrip(el) {
   if (el.matches(OS_TILES) || el.matches(OS_STOP) || el.querySelector(OS_TILES + ", " + OS_STOP)) return !1;
+  // a labelled field of a card's form (.f, and .f2, two of them side by side) is the form, not a strip of controls: on
+  // the phone the Company block's fields were gathered into one row that ran past the card, the license number with them
+  if (el.matches(".f, .f2") && el.closest(".card")) return !1;
   const ctl = [...el.querySelectorAll("button, select, input:not([type=hidden]), [role=tab]")].filter(osVis);
   if (!ctl.length || ctl.length > 14) return !1;
   const c = el.cloneNode(!0);
@@ -186425,6 +186523,44 @@ function rfqCreate(o) {
   return save(), r;
 }
 
+// ---- 1b. a request asked for from the field waits on the PM (Alan, 12-16: "they should go through a PM first").
+// r.ask = { by, uid, at, pm, pmUid, note, okAt, okBy, backAt, backNote, photos }. While it holds, the request stays a
+// draft: nothing below moves it to the foreman, to purchasing or to a vendor. A PM's or the owner's own ask is approved
+// as it is made. One writer for the desk and the phone (src/fieldrfi.js).
+const rfqPmHold = (r) => !!(r && r.ask && !r.ask.okAt && "draft" === r.status),
+  rfqPmMay = (r) => {
+    const me = (typeof currentUser == "function" && currentUser()) || {};
+    return ["owner", "pm"].includes(me.role);
+  };
+function rfqPmOk(r, quiet) {
+  if (!rfqPmHold(r)) return !1;
+  if (!rfqPmMay(r)) return toast(`${r.number} waits on ${r.ask.pm || "the PM"}`), !1;
+  if (!(r.lines || []).length) return toast("Add a line first"), !1;
+  const co = rfqUserOf("coord");
+  (r.ask.okAt = appNowIso()), (r.ask.okBy = rfqMe()), (r.ask.backAt = ""), (r.status = "purchasing");
+  rfqHist(r, "approved by the PM", `asked for by ${r.ask.by}; waits on ${co ? co.name : "the coordinator"} to pick the vendors`);
+  try {
+    audit("rfq", r.id, "pm-approved", "draft", "purchasing", r.ask.by || "");
+  } catch (e) {}
+  save(), render();
+  quiet || rcToast(`${r.number} approved — ${co ? co.name : "purchasing"} picks the vendors next`, [{ label: "Open", run: () => rfqOpenFor(r.id) }]);
+  return !0;
+}
+function rfqPmBack(r, note, quiet) {
+  if (!rfqPmHold(r)) return !1;
+  if (!rfqPmMay(r)) return toast(`${r.number} waits on ${r.ask.pm || "the PM"}`), !1;
+  const why = String(note || "").trim();
+  if (!why) return toast("Say what to change"), !1;
+  (r.ask.backAt = appNowIso()), (r.ask.backBy = rfqMe()), (r.ask.backNote = why);
+  rfqHist(r, "sent back by the PM", why);
+  try {
+    audit("rfq", r.id, "pm-sent-back", "", "", why);
+  } catch (e) {}
+  save(), render();
+  quiet || rcToast(`${r.number} sent back to ${r.ask.by}`, [{ label: "Open", run: () => rfqOpenFor(r.id) }]);
+  return !0;
+}
+
 // ---- 2. the foreman's review: the For You card on Today and a sheet built for the phone
 function rfqForemanRows() {
   return rfqInit().filter((r) => "foreman-review" === r.status || ("open" === r.fmBeside && RFQ_OPEN.includes(r.status)));
@@ -186838,6 +186974,7 @@ function rfqAwardThree(r, reason) {
   return rfqReasonOk(why) ? { ok: !0, priced: n, reason: why } : { ok: !1, priced: n, msg: `${r.number}: ${n} priced quote${1 === n ? "" : "s"}${rfqNoBids(r) ? ` (${rfqNoBids(r)} declined, no bid)` : ""} on ${r.sub ? "a subcontract" : "a buy over $2,500"}. ${rfqWhy("quotes3")}. Write why you are awarding on fewer than three${why ? " as a sentence (15 characters or more)" : ""}, or wait for more quotes.` };
 }
 function rfqSend(r, vendorIds, due, opts) {
+  if (rfqPmHold(r)) return toast(`${r.number} is not sent: it waits on ${r.ask.pm || "the PM"}`), !1;
   if ("purchasing" !== r.status) return toast(`${r.number} is ${RFQ_STATUS[r.status] || r.status} — it was sent already`), !1;
   try {
     const g = stockRfqGuard(r);
@@ -187769,6 +187906,7 @@ function rfqStateOf(r) {
     need = Q1.filter((q) => q.unreadable && !q.noBid).length,
     got = Q1.length - need,
     co = (rfqUserOf("coord") || {}).name || "the coordinator";
+  if (rfqPmHold(r)) return r.ask.backAt ? { stage: "draft", label: "Sent Back", actor: "asker", who: r.ask.by, why: `Not sent yet: ${r.ask.backBy || r.ask.pm || "the PM"} sent it back: ${r.ask.backNote}`, act: "Open" } : { stage: "draft", label: "PM Review", actor: "pm", who: r.ask.pm || "the PM", why: `Not sent yet: ${r.ask.pm || "the PM"} reads it first.`, act: "Open" };
   if (["draft", "purchasing"].includes(s)) return { stage: "draft", label: "Draft", actor: "coord", who: co, why: "draft" === s ? "Not sent yet: add the lines." : "Not sent yet: pick the vendors and send it.", act: "Send It" };
   if ("foreman-review" === s) return { stage: "draft", label: "Foreman Review", actor: "foreman", who: r.foreman || "the foreman", why: "Not sent yet: the foreman checks the quantities.", act: "Open" };
   if (["sent", "quoting"].includes(s)) {
@@ -188524,7 +188662,7 @@ predDef("rfqNoOutNyc", { label: "Material Requests, No Vendor Outside NYC", rule
 DELEGATION.rfq = {
   role: "coord",
   rule: "an RFQ waits on the foreman while he checks the quantities (his For You card on Today), then on the coordinator: pick the vendors and send, read a reply nobody could read, negotiate, award",
-  who: (it) => ("foreman-review" === it.stage ? "foreman" : "coord"),
+  who: (it) => ("foreman-review" === it.stage ? "foreman" : "pm-review" === it.stage ? "pm" : "coord"),
 };
 "undefined" != typeof APPR_WHO && (APPR_WHO.foreman = "the foreman");
 APPR_CHIPS.splice(Math.max(0, APPR_CHIPS.findIndex(([k]) => "other" === k)), 0, ["rfq", "Quotes"]);
@@ -188533,7 +188671,8 @@ function rfqQueueItems() {
   rfqInit().forEach((r) => {
     const base = { kind: "rfq", rfqId: r.id, open: { view: "rfq", rfq: r.id }, act: "rfq", n: "" },
       job = rfqJobName(r);
-    if ("purchasing" === r.status) out.push(Object.assign({}, base, { id: `rfq:${r.id}:send`, stage: "purchasing", title: `Pick vendors and send ${r.number}`, detail: `${r.lines.length} lines for ${job} · approved by ${(r.foremanOk || {}).by || r.foreman} · on site by ${fmt(r.needBy)}`, yes: "Pick Vendors" }));
+    rfqPmHold(r) && !r.ask.backAt && out.push(Object.assign({}, base, { id: `rfq:${r.id}:pm`, stage: "pm-review", title: `Read ${r.number} from ${r.ask.by}`, detail: `${r.lines.length} line${1 === r.lines.length ? "" : "s"} for ${job}${r.needBy ? ` · on site by ${fmt(r.needBy)}` : ""}`, yes: "Open" }));
+    if ("purchasing" === r.status) out.push(Object.assign({}, base, { id: `rfq:${r.id}:send`, stage: "purchasing", title: `Pick vendors and send ${r.number}`, detail: `${r.lines.length} lines for ${job} · approved by ${(r.foremanOk || {}).by || (r.ask || {}).okBy || r.foreman} · on site by ${fmt(r.needBy)}`, yes: "Pick Vendors" }));
     (r.quotes || []).filter((q) => q.unreadable && !q.noBid).forEach((q) => RFQ_OPEN.includes(r.status) && out.push(Object.assign({}, base, { id: `rfq:${r.id}:read:${q.vendorId}`, stage: "read", sev: "warn", title: `Read ${q.vendor}'s reply to ${r.number} by hand`, detail: q.flags[0] || "the reply could not be read", yes: "Enter Prices" })));
     const unc = RFQ_OPEN.includes(r.status) ? (r.quotes || []).filter((q) => !q.unreadable && !q.confirmed) : [];
     unc.length && ["leveled", "negotiating"].includes(r.status) && out.push(Object.assign({}, base, { id: `rfq:${r.id}:confirm`, stage: "confirm", sev: "warn", title: `Confirm ${unc.length} quote${1 === unc.length ? "" : "s"} on ${r.number}`, detail: `read by AI, not confirmed: ${unc.map((q) => q.vendor).join(", ")}`, yes: "Confirm" }));
@@ -189063,7 +189202,9 @@ function rfqDetailHtml(r) {
     unread = (r.quotes || []).filter((q) => q.unreadable && !q.noBid),
     canBuy = ["coord", "owner", "pm"].includes(role());
   let act = "";
-  if ("draft" === stage)
+  if (rfqPmHold(r))
+    act = `<div class="card rfq-sec"><h3>${r.ask.backAt ? "Sent Back" : "PM Review"}</h3><p class="small" data-nocase>${esc(r.ask.backAt ? `${r.ask.backBy || r.ask.pm} sent it back to ${r.ask.by}: ${r.ask.backNote}` : `Asked for by ${r.ask.by}. ${r.ask.pm || "The PM"} reads it before it goes to purchasing. Nothing goes to a vendor before that.`)}</p>${r.ask.note ? `<p class="small muted" data-nocase>${esc(r.ask.by)}: ${esc(r.ask.note)}</p>` : ""}${r.lines.map((l) => rfqLineCardHtml(l, !1)).join("") || '<p class="small muted">No lines yet.</p>'}${rfqPmMay(r) && !r.ask.backAt ? `<div class="rfq-row" style="margin-top:10px"><button class="btn primary" id="rfq-pm-ok">Approve</button><button class="btn" id="rfq-pm-back">Send Back</button></div>` : ""}</div>`;
+  else if ("draft" === stage)
     act = `<div class="card rfq-sec"><h3>Lines</h3>${r.lines.map((l) => rfqLineCardHtml(l, !1)).join("") || '<p class="small muted">No lines yet.</p>'}<div class="rfq-add"><input id="rfq-b-item" placeholder="Item" aria-label="Item"><div class="rfq-add-row"><input id="rfq-b-qty" type="number" min="1" placeholder="How many" aria-label="How many"><input id="rfq-b-unit" value="ea" aria-label="Unit"><button class="btn" id="rfq-b-add">Add</button></div></div><div class="rfq-row" style="margin-top:10px"><button class="btn primary" id="rfq-to-fm">Send to the Foreman</button><button class="btn" id="rfq-to-buy">Skip to Purchasing</button></div></div>`;
   else if ("foreman-review" === stage) act = `<div class="note">${esc(r.foreman)} checks the quantities on his phone (his For You card on Today). Nothing goes to a vendor before he approves.</div>`;
   else if ("purchasing" === stage && vprop)
@@ -189134,11 +189275,17 @@ function rfqWireDetail(host, r) {
     r.lines.push({ id: `L${r.lines.length + 1}`, key: "hand", item: item, spec: "", qty: qty, unit: $q("#rfq-b-unit").value.trim() || "ea", needBy: r.needBy, costCode: "", ai: !1, line: "", estimateLineId: "", coLineId: "" });
     save(), renderRfq();
   });
+  on("#rfq-pm-ok", () => rfqPmOk(r));
+  on("#rfq-pm-back", () =>
+    mbModal("Send Back", `<p class="small muted" style="margin:0 0 8px" data-nocase>${esc(r.number)} · ${esc(r.title)}</p>${mbF("What to Change", '<textarea data-f="why" rows="3"></textarea>')}`, { submit: "Send Back", onSubmit: (f) => (rfqPmBack(r, f.why) ? void 0 : !1) }),
+  );
   on("#rfq-to-fm", () => {
+    if (rfqPmHold(r)) return toast(`${r.number} waits on ${r.ask.pm || "the PM"}`);
     if (!r.lines.length) return toast("Add a line first");
     (r.status = "foreman-review"), rfqHist(r, "sent to the foreman", ""), save(), render(), rcToast(`${r.number} sent to ${r.foreman}`, [{ label: "Open", run: () => rfqOpenFor(r.id) }]);
   });
   on("#rfq-to-buy", () => {
+    if (rfqPmHold(r)) return toast(`${r.number} waits on ${r.ask.pm || "the PM"}`);
     if (!r.lines.length) return toast("Add a line first");
     (r.status = "purchasing"), rfqHist(r, "sent to purchasing", "no field review: not field material"), save(), render(), rcToast(`${r.number} is ready for vendors`, [{ label: "Open", run: () => rfqOpenFor(r.id) }]);
   });
@@ -195209,6 +195356,10 @@ document.addEventListener(
     } catch (x) {
       return;
     }
+    // Today's rows carry their own action (the Buy Board row's next step: Ask for Quotes, Order behind the stock check).
+    // This listener is for the cards that have none (12-20: "Ask for Quotes" on Today opened the order sheet, with
+    // Issue PO as its blue button, because the press was taken here before the row's button ran)
+    if (el.classList.contains("td2-row")) return;
     d && d.order && (e.stopPropagation(), e.preventDefault(), buyOrderDialog(d.order));
   },
   !0,
@@ -195435,7 +195586,9 @@ function flMeetAsk(c, R) {
       const ch = flMailChoice(c, R);
       if (ch) {
         // the card leads with the client's own words ("honed Calacatta"), then the option it records
-        const said = ((ch.sentence.match(/\b(?:go with|choose|chose|pick|picked|like|decided on)\s+(?:the\s+)?([^,.;—]+?)(?=\s+for\b|[,.;—]|$)/i) || [])[1] || "").trim(),
+        // "we'd like to go with the honed Calacatta": "like to" is not the choice, the verb after it is (the card read
+        // “to go with the honed…” once Today cut a title at nine words, and nobody could tell what was chosen)
+        const said = ((ch.sentence.match(/\b(?:go with|choose|chose|pick|picked|like(?!\s+to\b)|decided on)\s+(?:the\s+)?([^,.;—]+?)(?=\s+for\b|[,.;—]|$)/i) || [])[1] || "").trim(),
           who0 = (DB.clients.find((x) => x.id === R.clientId) || {}).name || "The client";
         ch.summary = `${who0}: “${said || ch.sentence.slice(0, 60)}” for ${ch.d.clientTitle || ch.d.name}, chosen by email${ch.option ? ` — records ${ch.option.label}` : ""}`;
       }
@@ -199547,7 +199700,7 @@ function plPinnedHtml(p, max) {
     n = max || 8,
     pend = plPendingAcks(p.id),
     holds = plHolds(p.id);
-  return `<div class="card pl-pinned" id="pl-pinned"><div class="hd"><h3>Pinned Plans</h3><span class="small muted">${cur.length} current</span></div>${holds.length ? `<div class="small" style="color:var(--warn)"><b>In revision:</b> ${esc(holds.map((h) => (plRoom(h.roomId) || {}).name).filter(Boolean).join(", "))}</div>` : ""}${pend.length ? `<div class="small" style="color:var(--warn)"><b>Waiting for acknowledgment:</b> ${esc(pend.map((x) => plRev(x.s)).join(", "))}</div>` : ""}${cur.slice(0, n).map((s) => `<div class="pl-pin"><button type="button" class="btn sm" data-plopen="${s.id}">${esc(plRev(s))}</button><span class="small">${esc(s.title)}</span></div>`).join("")}${cur.length > n ? `<div class="small muted">${cur.length - n} more on the Drawings page</div>` : ""}<div style="margin-top:8px"><button type="button" class="btn sm" data-plgo="${p.id}">All Drawings</button></div></div>`;
+  return `<div class="card pl-pinned" id="pl-pinned"><div class="hd"><h3>Pinned Plans</h3><span class="small muted">${cur.length} current</span></div>${holds.length ? `<div class="small" style="color:var(--warn)"><b>In revision:</b> ${esc(holds.map((h) => (plRoom(h.roomId) || {}).name).filter(Boolean).join(", "))}</div>` : ""}${pend.length ? `<div class="small" style="color:var(--warn)"><b>Waiting for acknowledgment:</b> ${esc(pend.map((x) => plRev(x.s)).join(", "))}</div>` : ""}${cur.slice(0, n).map((s) => `<div class="pl-pin"><button type="button" class="btn sm" data-plopen="${s.id}">${esc(plRev(s))}</button><span class="small">${esc(s.title)}</span></div>`).join("")}${cur.length > n ? `<div class="small muted">${cur.length - n} more on the Drawings page</div>` : ""}${(ROLE_VIEWS[role()] || []).includes("plans") ? `<div style="margin-top:8px"><button type="button" class="btn sm" data-plgo="${p.id}">All Drawings</button></div>` : ""}</div>`;
 }
 // ---- the field: Today's For You, the Started warning, the look-ahead
 function plForYouHtml() {
@@ -200043,7 +200196,7 @@ let plLastView = "";
           document.getElementById("pl-sched")?.remove();
           if (v && held.length) {
             const at = v.querySelector("#track-cards") || v.querySelector(".ph");
-            at && at.insertAdjacentHTML("beforebegin", `<div class="note warn pl-sched" id="pl-sched"><b>Held by the Drawings</b> ${held.length} task${1 === held.length ? "" : "s"}: ${held.map((x) => `${esc(x.t.name)} (${esc(x.R[0].text)})`).join("; ")}. <button type="button" class="btn sm" data-plgo="${S.id}">Open Plans</button></div>`);
+            at && at.insertAdjacentHTML("beforebegin", `<div class="note warn pl-sched" id="pl-sched"><b>Held by the Drawings</b> ${held.length} task${1 === held.length ? "" : "s"}: ${held.map((x) => `${esc(x.t.name)} (${esc(x.R[0].text)})`).join("; ")}.${(ROLE_VIEWS[role()] || []).includes("plans") ? ` <button type="button" class="btn sm" data-plgo="${S.id}">Open Plans</button>` : ""}</div>`);
             held.forEach((x) => v.querySelectorAll(`[data-id="${x.t.id}"]`).forEach((el) => el.classList.add("pl-held")));
           }
         }
@@ -207181,7 +207334,9 @@ function msgMakeTask(key, mid, o) {
           ? `Follow up with ${fw}, ${when}. It is on your To Do`
           : `Task for ${made.assignee || "you"}, ${when} — it is on ${made.where}`;
   // the page itself is the answer when it opens at once: the toast says what was made and needs no Open
-  if (o.open) return toast(say), go(), made;
+  // (the field app's task page opens it fresh and says the same line itself when the person leaves the page, so
+  // nothing sits on top of the page they were sent to fill in)
+  if (o.open) return (made.fresh = !0), (made.say = say), ("function" == typeof faOn && faOn() && "function" == typeof ftOpen) || toast(say), go(), delete made.fresh, made;
   "function" == typeof crToast ? crToast(say, { label: "Open", run: go }) : toast(say, go);
   return made;
 }
@@ -207422,8 +207577,14 @@ renderChat = function () {
   try {
     "job" === T.kind && !listMode && "function" == typeof CHAT_FIELD && CHAT_FIELD() ? chatDmBar() : document.getElementById("chat-dm")?.remove();
   } catch (e) {}
-  // read: the open thread is seen when it is on the screen
-  !listMode && "chat" === view && msgSeenSet(T, u) && save();
+  // read: the open thread is seen when it is on the screen. The office's Messages opens on its one list with the
+  // thread drawn behind it: that is not on the screen, and marking it read took the question off Needs an Answer
+  // before the person had seen it.
+  let behind = !1;
+  try {
+    behind = "function" == typeof ydOffice && ydOffice() && (!ydMsg.thread || !!ydMsg.composing);
+  } catch (e) {}
+  !listMode && !behind && "chat" === view && msgSeenSet(T, u) && save();
 };
 // what the empty box says: short, so it fits a phone on one line
 function msgPlaceholder(T, u) {

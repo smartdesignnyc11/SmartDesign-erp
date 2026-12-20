@@ -531,12 +531,95 @@ async def run(c, p, phone):
     await b.close()
 
 
+# EXPEDITE: an At Risk row is its fix. A late order's row said Expedite and opened the Edit Material form, which has
+# no way to expedite; the choices (Expedite with the vendor, Other Vendor, Move the Task) live on the Buy Board's line.
+async def risk_expedite(c, p, phone):
+    dev = 'phone' if phone else 'desktop'
+    b, pg, errs = await open_app(p, phone=phone)
+    for uid in ('u_alan', 'u_chen'):
+        await sign_in(pg, uid)
+        await js(pg, "setCurrent('p121'); setView('dash'); await sleep(300);")
+        if phone and await pg.locator('#jp-ov [data-tl="risk"]:visible').count():
+            await tap(pg, '#jp-ov [data-tl="risk"]')
+        row = pg.locator('[data-jprow^="risk:"]:visible', has_text='Expedite').first
+        if not await row.count():
+            c.ok(False, f'{dev} EXPEDITE {uid}: the demo job has a late order At Risk to press'); continue
+        name = await row.evaluate("e => ((e.querySelector('.jp-rt b, .jp-ct b') || {}).textContent || '').trim()")
+        act = row.locator('[data-jpact]')
+        await (act.first.click() if await act.count() else row.click())
+        await pg.wait_for_timeout(700)
+        r = await pg.evaluate("""() => { const vis = e => e && e.getClientRects().length > 0, B = [...document.querySelectorAll('button')].filter(vis).map(b => b.textContent.trim());
+          return { view, form: !!(typeof editing !== 'undefined' && editing && editing.kind === 'mat'), expedite: B.filter(t => /^Expedite/.test(t)), other: B.includes('Other Vendor'), move: B.includes('Move the Task'), text: document.body.innerText } }""")
+        c.ok(not r['form'] and r['expedite'] and r['other'] and r['move'] and name and name in r['text'],
+             f"{dev} EXPEDITE {uid}: Expedite on {name!r} lands on that line's choices: Expedite, Other Vendor, Move the Task ({ {k: v for k, v in r.items() if k != 'text'} })")
+        await pg.keyboard.press('Escape')
+        await js(pg, "try { closeEditor() } catch (e) {} try { mbCloseModal() } catch (e) {} await sleep(100);")
+    c.ok(not errs, f'{dev} EXPEDITE: page errors {errs[:3]}')
+    await b.close()
+
+
+# DECISIONS: on a job's Decisions tab a button does what it says. Chase and Ask the Client moved the person to the
+# Decisions page and did neither; a tap on the row itself is what opens the decision.
+async def dec_acts(c, p, phone):
+    dev = 'phone' if phone else 'desktop'
+    b, pg, errs = await open_app(p, phone=phone)
+    D = "(id) => { const d = (DB.projects.find(x => x.id === 'p121').decisions || []).find(x => x.id === id) || {}; return { chased: d.chased || 0, sentOn: d.sentOn || '', tl: (d.timeline || []).length } }"
+    SEE = """() => { const vis = e => e && e.getClientRects().length > 0, m = document.getElementById('mbm');
+      return { view, sheet: vis(m) ? m.innerText.replace(/\\s+/g, ' ').slice(0, 160) : '', toast: ((document.getElementById('toast') || {}).innerText || '').replace(/\\s+/g, ' ').slice(0, 120) } }"""
+    await sign_in(pg, 'u_alan')
+    async def tab():
+        await js(pg, "try { mbCloseModal() } catch (e) {} setCurrent('p121'); setView('jdec'); await sleep(350);")
+    # Chase chases, where the person is
+    await tab()
+    was = await pg.evaluate(D, 'd7')
+    await pg.locator('.view.on [data-jdact="dec:d7"]:visible').first.click(); await pg.wait_for_timeout(600)
+    now, see = await pg.evaluate(D, 'd7'), await pg.evaluate(SEE)
+    c.ok(see['view'] == 'jdec' and now['chased'] == was['chased'] + 1 and now['tl'] == was['tl'] + 1 and 'Chased' in see['toast'] and 'Open' in see['toast'],
+         f"{dev} DECISIONS: Chase on the job's tab chases the decision, stays on the tab and toasts with Open ({was} to {now}, {see})")
+    # the row itself opens the decision, and chases nothing
+    await tab()
+    was = await pg.evaluate(D, 'd1')
+    row = pg.locator('.view.on [data-jdrow="dec:d1"]:visible').first
+    await row.locator('.jp-dh, .jp-dk').first.click(); await pg.wait_for_timeout(600)
+    now = await pg.evaluate(D, 'd1')
+    seen = await pg.evaluate("() => ({ view, card: [...document.querySelectorAll('.view.on h3')].filter(e => e.getClientRects().length).some(e => /Garden bedroom framing layout/.test(e.textContent)) })")
+    c.ok(seen['view'] == 'dec' and seen['card'] and now == was, f"{dev} DECISIONS: a tap on the row opens that decision and chases nothing ({seen}, {was} to {now})")
+    # Ask the client opens the message to send, for that decision; nothing goes until Send
+    await tab()
+    was = await pg.evaluate(D, 'd8')
+    await pg.locator('.view.on [data-jdact="dec:d8"]:visible').first.click(); await pg.wait_for_timeout(600)
+    now, see = await pg.evaluate(D, 'd8'), await pg.evaluate(SEE)
+    c.ok('Send to Client' in see['sheet'] and '2nd floor bathroom finishes' in see['sheet'] and see['view'] == 'jdec' and now == was, f"{dev} DECISIONS: Ask the Kleins opens Send to Client for that decision, and sends nothing by itself ({see}, {was} to {now})")
+    await js(pg, "try { mbCloseModal() } catch (e) {} await sleep(100);")
+    # a role that cannot open Decisions gets the record to read, never a chase and never a bounce to Home
+    await sign_in(pg, 'u_billing')
+    await tab()
+    btn = pg.locator('.view.on [data-jdact="dec:d7"]:visible').first
+    if await btn.count():
+        was = await pg.evaluate(D, 'd7')
+        await btn.click(); await pg.wait_for_timeout(600)
+        now, see = await pg.evaluate(D, 'd7'), await pg.evaluate(SEE)
+        c.ok(now == was and see['view'] != 'home' and not re.search(r'is opened by|not open to your role', see['toast']), f"{dev} DECISIONS: billing reads the decision; nothing is chased and nobody is bounced ({see}, {was} to {now})")
+    c.ok(not errs, f'{dev} DECISIONS: page errors {errs[:3]}')
+    await b.close()
+
+
 async def main():
     args = sys.argv[1:]
     c = Checks()
     async with async_playwright() as p:
+        if '--dec' in args:
+            await dec_acts(c, p, False); await dec_acts(c, p, True)
+            return c.done()
+        if '--risk' in args:
+            await risk_expedite(c, p, False); await risk_expedite(c, p, True)
+            return c.done()
         if '--phone' not in args: await run(c, p, False)
         if '--desktop' not in args: await run(c, p, True)
+        if '--phone' not in args: await risk_expedite(c, p, False)
+        if '--desktop' not in args: await risk_expedite(c, p, True)
+        if '--phone' not in args: await dec_acts(c, p, False)
+        if '--desktop' not in args: await dec_acts(c, p, True)
     return c.done()
 
 if __name__ == '__main__':

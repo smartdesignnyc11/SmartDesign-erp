@@ -493,7 +493,7 @@ Alan: "when you hold a message down - it should give you the option to create a 
 **Built (branch `claude/chat-hold-options`, `tests/field_hold_walk.py`):**
 - **Make a Task** creates the task and opens its page at once. The page itself is as the platform draws it; Alan has its screenshot and will say what changes.
 - **Follow Up** is a task to follow up with a person outside the chat. Who first: the vendors and subs the job has an order with and the agencies that inspect it (names only), or a typed name. Then the day. The task's title and record keep who it is with (`followWith`).
-- **Remind Me** is the person's own reminder about the message: a dated task in their own list, flagged `reminder`. One a person a message; another day moves it; Remove Reminder takes it off. Nobody else sees it and the message is not marked as a task.
+- **Remind Me** is the person's own reminder about the message: a dated task in their own list, flagged `reminder`. One a person a message; another day moves it; Remove Reminder takes it off. Nobody else sees it and the message is not marked as a task. Since 12-17 it has a time as well as a day (`rec.dueTime`, "HH:MM"): the quick picks carry their hour, the Day and Time fields start from the message's own words or tomorrow at the start of the job's day, a past time is refused, and `fcRemindTick` brings it up once at its hour (or on the next open, saying the hour it was for). Nothing rings with the app closed until the installed app exists.
 - **Calendar Event**: the form is filled from the message's own words (the day and hour it names, in English or Spanish; tomorrow at 10:00 when it names neither), the job as the place, the writer picked. Saved in the app's one calendar (`DB.calendar.external`). A tagged line in the chat tells the people invited; the event comes up on their Home; the message and that line carry Open Event; the person who made it can cancel it, and the people invited are told. Where that person's Google is connected it goes to Google Calendar with invitations (`gaBook`, the call Book It uses), and the pull from Google does not add it a second time.
 - Foremen, PMs, the coordinator and the owner may add an outside email; the crew invite people in the chat only (my default; Alan's to change).
 - In a client's conversation the event is saved and no line is posted: what a client reads is written and sent by a person. The toast says nothing was posted.
@@ -508,6 +508,328 @@ Alan: "when you hold a message down - it should give you the option to create a 
 - A reminder has a day, not an hour. A ring at a set time needs the installed app's notifications.
 - An outside person is a typed email; picking a vendor's or sub's contact from the firm's records is not built.
 - The platform's own chat (the switch off) is unchanged.
+
+### The task page (Alan, 12-17; third revision)
+
+"The page where you input all the task info needs too much work to provide you with feedback on. You need to do your own revision, analyze it, revise and then show it to me." And: "If no one assigns the task to a person, it is automatically set to the person who created the task."
+
+The field app opens a person's task (a to-do on a job, a personal one) on its own page, `src/fieldtask.js`. It is the same record through the same doors as the platform's sheet (`tkResolve`, `tkSetDue`, `tdyHandOff`, `tdyAccept`, `tdyDecline`, `tdyDone` and its proof gate, `tkLog`, `tkAddPhoto`, `tkAddLink`). No new store and no new list. With the switch off, and for schedule lines, sales steps, drafts and obligations, the platform's sheet opens as before.
+
+One page, two readings:
+
+- **The person who makes or runs it** (a foreman, a PM, the office, or anyone on a task they made themselves) gets a form in the order it is filled in: the name (tap to change), where it came from, Assigned To, Due, Urgent, Photo Required, Schedule, Sub Tasks, Notes and Photos. (Sub Tasks: Alan, 12-18, "Let's call it sub task". They are the task's tick-box list, the platform's Checklist; each has no owner or date of its own.)
+  - Assigned To: faces of the crew on this job. Me is on until another is tapped: nobody picked means it is the maker's. One tap picks; nothing is sent until the button, which becomes "Send to Alberto". A note written there is the first thing he reads. More opens everyone, the job's people first and the office last.
+  - While it waits on the other person the line says "Not accepted yet", and the buttons are Remind (once) and Take It Back. It stays the sender's until accepted (the standing rule).
+  - Due: Today, Tomorrow, Next Week (its first working day); First Thing, Before Lunch, End of Day, Any Time, from the job's hours; another day or hour by the boxes. A time that has passed is refused. A task past its day or hour says Late.
+  - Schedule: a new task starts under the schedule line its own words name, when exactly one line under way that day fits; otherwise it is off the schedule and the sheet suggests. The sheet lists lines under way first.
+  - A new task's button is Save Task. Later it is the task's next step or Mark Done; with a photo required and none on the task it is Add Photo and Finish and opens the camera first; with sub tasks open it asks once.
+- **The person it was given to** (crew, a driver, on a task someone else made) gets a page to read and work from: who gave it, the note in the biggest words, when it is due, whether a photo is required, the sub tasks to tick, notes and photos. They cannot rename it, move it, switch the photo off, remove a step or pass it on. Offered: Can't Do It (what stops the work, five choices and a note) and Got It. Theirs: Problem, the camera, Mark Done. Problem uses the platform's own Blocked list and makes a high task for whoever gave the job, due today; "Not safe to work" also reaches the PM at once.
+
+Known limits, said plainly:
+
+- The task's own words (name, steps, notes) are shown as written. Showing them in the reader's language needs the assistant.
+- The name is the chat line until someone changes it. Turning "we are short two boxes" into "get two boxes" needs the assistant.
+- No voice entry, no Where line, one owner per task, no Seen or Started mark. Each is with Alan as a call.
+- Mark Done has no Undo.
+- Nothing rings on a closed phone until the installed app exists.
+
+### An existing task reads as its state, with Edit, History and sub tasks (Alan, 12-18)
+
+"Once a task is created, you should see the information that relevant to that task with an option to edit. Any edits show up in history." Then, on the first attempt: "You just gave me the same page uneditable. What would someone need to see there? Sub tasks should also have their information and be able to assign to someone else."
+
+- **Two pages in one.** The form is for making a task and for Edit (`ftForm(S)`). Everything else is the read page, and the read page is designed from what its reader has to decide, not from the form.
+- **The read page, top to bottom.**
+  - Where it stands (`ftStatus`): Not Started, In Progress (a sub task done, or a note or photo from the person who has it), Waiting on a person, Waiting on You, Blocked, Done; Late and Urgent beside it.
+  - Changed since you last looked (`ftChanged`), when someone else edited it.
+  - The name, then what was asked (`ftAskOf`: the words sent with it, else the note written when it was made). Shown once, not again under Notes.
+  - The problem banner.
+  - Who (`.ft-who`): From and Assigned To, "You" for the reader, a Message button to the other person, and what the other side has done: Not accepted yet, Not seen yet or Seen with the time (`rec.seenAt[userId]`, set the first time a person opens the page), Accepted with the time, Reminded, Finished.
+  - Facts: Due with "N min left", "N h left", "Late by N h" or "Late by N days" (`ftLeft`); Photo Required with None yet or the count on file; Follow Up With; Schedule; Part Of (a sub task's parent); Came From (the message it was made from).
+  - Sub Tasks with a bar and n/m; Notes and Photos; History.
+  - The person it was given to sees no task number, schedule line, source or Edit.
+- **Sub tasks** (`rec.checklist`). Each line shows who has it, its due time and where it stands. The box ticks a line; the words open its sheet (`ftSheet === "sub"`): name, state, Assigned To with the job's people, Due (the task's Due sheet, pointed at the line by `ftDueSub`).
+  - Kept by the task's own person, a sub task is a light line: `{t, done, by, at, due, dueTime}`.
+  - Given to somebody else (`ftSubSend`) it becomes a task of its own through `crCreateTask`, with `source.subOf`, `subKind` and `subPid` pointing at the parent, and the line keeps `taskId`, `taskKind`, `taskPid`. It is on that person's To Do, offered and accepted like any hand-off, with its own notes, photos and History, and its page says Part Of. The parent's line reads the child (`ftSubInfo`). No new store.
+  - Finishing the child from any door ticks the parent's line under that person's name: a wrapper on `tkToggle`, the one door for done.
+  - Only the maker and leads give a sub task away. A sub task that is somebody's task cannot be removed from the parent.
+  - From a sub task's sheet, Open Sub Task goes to its page; Back returns to the parent (`ftGo`, `ftBackTo`).
+- **Edit.** Top right, for the maker and for leads (`S.canEdit`). The form is headed Edit Task and has one button: Save Changes, or Send to a person when a face is picked. Each change is kept as it is made; Save Changes and Back both return to the read page.
+- **History** (`ftHistory`). Reads the two logs the platform keeps on a task, `rec.handoffs` and the events in `rec.thread`, so a change at the desk shows here. Newest first, four lines then Show All. Each line: who, what, the new value, "was" the old one, the time. Events it has words for: `title`, `due` (with `fromTime` and `toTime`), `dueTime`, `sched`, `needsPhoto`, `priority`, `stepAdd`, `stepRemove`, `step`, `stepTo`, `stepDue`, `owner`, `done`, and the hand-off events; any other event with a from or a to reads "changed <field>". Events logged while the task was being made are marked `setup` when the fresh page closes and are not listed. The desk's `tkHistoryLines` shows the same events.
+- **Finishing.** Mark Done from this page logs a `done` event with who and when; a task finished elsewhere reads "Finished" with its day.
+- **Not built, raised with Alan:** a mark on the To Do row and a ring when a task someone holds is changed; whose each sub task is, on the desk's task sheet; renaming a sub task in place.
+
+## The task page, rebuilt from what a PM and a foreman need on a task (Alan, 12-18)
+
+Alan: "Ask a PM or a foreman with 20 years of experience working in construction what information they need on a task and then recreate the task page based on that." The PM and foreman role experts were each asked once, from experience first and the current page second. They are written personas, not people; the same questions go to Angel and Alberto, and their answers win where they differ.
+
+**What both said a task must carry** (and what its absence has cost: the wrong bathroom opened, a wall framed to an old revision, a second trip for the right screws, a failed inspection):
+- what, as an instruction with size and count; **where in the building**; by when, and **what it holds up**;
+- **what you need** (material and tools) and where it is; **what done looks like**; access, hazards and what not to touch;
+- who to ask, one tap to call; the words in the reader's own language.
+
+**What each reader decides.** The giver: leave it, chase it or unblock it. The receiver: can I do this right the first time without finding anybody. The person looking two weeks later: what was asked, who knew what and when, what proof closed it.
+
+**The page, top to bottom.**
+1. Where it stands (one pill; Late beside it). A stuck task says who is stuck, why and since when, above everything.
+2. The task, then **Where** under it (place in the building, then the job).
+3. The instruction, once.
+4. One line for the other person: who has it and whether they have seen or accepted it (for the giver), or who it is from (for the receiver), with **Call** and **Message** by name. No avatars, no card, nothing said twice.
+5. Due with the hour and time left; **Holds Up** (the schedule line that waits on this one, and when it starts).
+6. **What You Need**, **Done Means** (with the photo, when one is asked for), **Watch Out**. A line shows only when it has something in it.
+7. Sub tasks: every line has a name, a time when it has one, and its state; a sub task due after the task says so. A sub task given to somebody stands alone: it carries the task's where, what you need and watch out, and says what it is part of and for whom.
+8. Notes and photos.
+9. **History** is one row; a tap opens it, with the task's number and where it came from.
+
+**The button is the reader's next move.** Receiver: Got It or Can't Do It. Giver while it waits: Remind, or Reassign. Giver of a stuck task: Problem Solved (it had read Add Photo and Finish). The person doing it: Mark Done, with Problem beside it.
+
+**What people write is translated.** A reader whose language is not the writer's sees the task, the instruction, the details, the sub tasks and the notes in their own language, marked Translated, with the original one tap away. It uses the translator the chats use, kept on the task (`rec.tr`), so it needs the firm's app online; where there is no translator the page says so instead of showing nothing.
+
+**The record.** Four optional lines on the one task record (`place`, `need`, `doneMeans`, `care`), filled in under Details when making or editing a task and logged in History like every other edit. Where offers the places already used on that job. No new store.
+
+**Not in this round.** A drawing sheet with its revision on a task; a task rewritten as an instruction by the assistant; phone numbers for people (Call opens the dialler when a number is on file, the chat when not); the same four lines on the desk's task sheet.
+
+## The Flag page (Alan, 12-18: "Flag also takes you to a random page that I have no idea what that page is for exactly")
+
+Written before the code. What the button opened: the office's Raise page (material, dump run and problems on one page, a blue Say It over the bottom bar). It is replaced in the field app by a page of its own; the office page stays on the platform.
+
+**No new store.** A flag is a field raise (`DB.field.raises`, sent through `fSend`), the record the office already answers. The page is a new way in and a new way to read the same list.
+
+**Who reads it and what they decide**
+- The person on site with a problem decides what kind it is (that sets who gets it and how fast), which job, the words and a photo. They want to know who it goes to and when to expect an answer.
+- The same person later decides what to do next: was it answered, what were they told, who do they call, is it late.
+
+**The page, top to bottom**
+1. Answers waiting for this person, first: who answered, the decision in plain words ("Hold. Do not go on"), what they wrote, and Got It. An answer that stops work is the most important thing on the page, so it is above the form.
+2. The job (the chat's or project's job when it was opened from one, else the person's first job; a tap changes it).
+3. What it is: Safety, Work Is Blocked, Hidden Condition, Sub No-Show, Delivery Problem, Inspection, Client Asked, Drawing Question. Safety first, then what stops work, in the Standard's order. Under the choice, one line: who it goes to, who is copied, and how soon an answer is due.
+4. The words, with a prompt that fits the kind.
+5. Add Photo, with the photo shown, not an icon.
+6. One button: Send to the person by name. Safety also offers Call.
+7. Waiting: this person's open flags on every job, late ones first. Each opens to its words, photos, who has it (Call, Message), when the answer is due, calls already logged, Talked to Them and Still Waiting.
+
+**Rules kept**: no money (the price a PM puts on an answer never shows); two or three word buttons; no notes on the screen; one primary button; Spanish labels; what the other person wrote goes through the same translator as chat and tasks.
+
+**Not in this round**
+- Crew and drivers have no Flag today (only the foreman's role has it). Recommended for Alan's call: give them Safety and Work Is Blocked, sent to their foreman, with the PM and owner copied on Safety.
+- The PM's phone list of what the field sent, and answering from the phone.
+- Drawing Question moves to the RFI button and Delivery Problem also shows on the Delivery page when those are built.
+- A flag is not yet on the person's To Do row or rung when it is answered.
+
+## The Document page (Alan, 12-18: "when you press document, it takes you to the delivery page... That page needs a lot of work")
+
+Written before the code. What the button opened: the office's Files page (a drop zone, a type filter and a grid of every file on the job), and Delivery opened the same page. Document is replaced in the field app by a page of its own; the office page stays on the platform. Delivery gets its own page next.
+
+**No new store.** A document is a file on the job (`p.files`, saved through `uploadFiles`, the door the office uses). One field is added to the file, `folder`, which says which of Alan's nine folders it is in; until now the folder was guessed from the file's name each time it was shown. The project page's Documents tab reads `folder` first and guesses only when it is empty.
+
+**Who reads it and what they decide**
+- The person on site holding a paper or a file on the phone (a permit, an inspection sign-off, a sub's sketch, a spec sheet, a signed form) decides which job, which file, what to call it and which folder. They want to know it is saved, where it will be found, and that the job knows.
+- The same person, later: where is the thing I added.
+
+**The page, top to bottom**
+1. The job (the chat's or project's job when it was opened from one, else the job last open; a tap changes it).
+2. The file: Take Photo or Choose File. Once chosen it shows as itself (the photo, or the file's name and size), with a way to take it off and to add another page.
+3. Name: filled in from the file's own name when it has a real one; a camera photo has none, so the box asks.
+4. Folder: Alan's nine and Other. The page picks one from the name as it is typed (the same word list the Documents tab uses) until the person picks by hand.
+5. Tell the Job Chat, on to start: one line in the job's chat with the file on it, so the PM and the foreman know without being called. A switch, because not every paper is the whole crew's business.
+6. One button: Save Document. After it, one short line says the folder it went to.
+7. Added by You: this person's documents on their jobs, newest first. Each opens the job's folder it is in, which is the one list of documents.
+
+**Rules kept**
+- A file from the field never reads as an issued sheet. An issued sheet has a number and a revision and comes only through New Revision and the confirm chain; a field file shows its name, who added it and the day.
+- No money: a receipt or a vendor's invoice is not a document here (the Documents tab already leaves them out), and the page has no money folder.
+- Not shared with the client. Sharing is the office's choice on the file.
+- A photo of a paper is a document, not a job photo: it is not added to the job's photo stream.
+- Two or three word buttons, no notes on the screen, one primary button, Spanish labels.
+
+**Not in this round**
+- A file over 4 MB is refused with the size in plain words (the platform's limit). Large plan sets come from Drive through New Revision.
+- Scanning several pages into one PDF. Each photo is its own file, numbered under one name.
+- Filing a file that was posted loose in a chat into a folder afterwards.
+- The office's Files page does not show the folder yet.
+
+## The Delivery page (Alan, 12-18: "When you click the delivery page it takes you to the same place as when you click document")
+
+Written before the code. What the button opened: for a foreman, the office's Files page with the camera up for a ticket photo, which filed a picture and counted nothing; for crew and drivers, the office's Deliveries page. It is replaced in the field app by a page of its own; the office pages stay on the platform.
+
+**No new store.** A delivery is an order (`DB.pos`) being received. The page receives through the one receipt writer the office's sheet uses: its checks and its writes were lifted out of the sheet (`puReceiveSort`, `puReceiveWrite` in `src/purchasing.js`) so both count, claim and receive by one rule. A delivery with no order behind it goes to the coordinator as a field raise, as it does today.
+
+**Who reads it and what they decide**
+- The person at the door when the truck or the van pulls up: is this ours, what should be on it, is it all here and good, where does it go.
+- The foreman in the morning: what is coming today, so somebody is there to take it.
+- Anybody later: what was checked in today, and where it was put.
+
+**The page, top to bottom**
+1. The job.
+2. Coming: the orders on this job with something still to come. Each row is the vendor, what is on it, and the day in words (Today, Tomorrow, the date; Late in red), late first. A tap opens the check-in.
+3. Not on the List: something came that nobody expected. A photo of the ticket, what came and where it is go to the coordinator, who finds the order or raises one. Nothing is received against nothing.
+4. Checked In Today: what came, who checked it in, where it is.
+
+**The check-in, top to bottom**
+1. The vendor, the order's number, the day it was expected.
+2. The ticket: Take Photo, shown as itself. It is asked for first because it is the paper the bill gets matched to.
+3. Each line still to come: the item, how much is in and how much is to come, a count that starts empty, All Here, and Good, Short, Damaged or Wrong (Short goes with Damaged or Wrong). Damaged and Wrong ask how many.
+4. Where It Is: one line, so the next person finds it.
+5. One button: Check In.
+
+**Rules kept**
+- No money: no price, no amount, no value of a claim.
+- The count is the person's. It starts empty, what is still to come is only the hint, a line left empty records nothing, and more than is to come is refused.
+- Short, Damaged and Wrong make the claim against the vendor on that line, as the office's sheet does. Only what is good is received, so the bill is matched to what can be used.
+- The ticket's photo is kept on the job, tied to the order. (The office's sheet kept only the photo's file name; it keeps the photo now too.)
+- Two or three word buttons, no notes on the screen, one primary button, Spanish labels.
+
+**Not in this round**
+- Reading the ticket to fill the counts in (the assistant proposes, the person confirms).
+- The driver's pickup run and returns to the vendor.
+- Naming who takes a delivery that is coming.
+- Telling the person who asked for the material that it is here.
+
+## The Meeting page (Alan, 12-18: "I want to add meeting to the plus sign menu. The menu triggers the recording feature")
+
+Written before the code. What exists: a voice note in a chat (two minutes), the office's Meeting Mode (a walk of the task board on a desk) and the Meeting Review (a transcript turned into proposals a person approves). Nothing records a walkthrough on site, and the plus menu has no Meeting.
+
+**No new store.** A recorded walkthrough is a meeting (`DB.meetings`, kind `walk`, source `field-recording`), so it is on the office's Meetings list under its job with every other meeting. The sound is kept where voice notes and files are kept (the blob store), in five-minute parts, each saved as it closes. A photo taken during it is a job photo tied to the meeting. A transcript, when there is one, is the meeting's own transcript record (`DB.meetText`) and the Meeting Review reads it into proposals, as it does for any other meeting.
+
+**Who reads it and what they decide**
+- The person starting it (Alan, a PM, a foreman, the coordinator, a designer): which job, who is here, start. Nothing else stands between them and the recording.
+- Everyone in the room: is this being recorded. Alan: "everyone knows it's recording when present."
+- The person walking, eyes up and one-handed: is it still recording; a photo of what is being discussed; one tap when something is agreed that has to become a task, a change or a punch item.
+- The PM or Alan afterward: where is it, what was agreed and when in the recording, hear that moment, make the task. Alan: "The PM or I can then create reports, tasks, change orders, and punch lists from these recorded meetings."
+
+**Before it starts, top to bottom**
+1. The job.
+2. Who Is Here: the job's people (a tap each, the person recording always on), the client, and Add Name for anyone else (an architect, an inspector, a sub).
+3. Everyone Knows: a switch. Recording does not start until it is on.
+4. One button: Start Recording.
+5. Recorded: this job's recordings this person may open.
+
+**While it records**
+1. Recording, in red, with the time running. Paused says Paused.
+2. Four big buttons: Photo, Task, Change, Punch Item. Photo opens the camera inside the page, so the recording keeps going. The other three mark the moment with one tap and no typing.
+3. The moments so far, newest first: the time, what it is, the photo. A tap adds a few words.
+4. Pause, and one button: End Meeting.
+
+**The recording afterward**
+1. The job, the day, how long, who was here.
+2. Play, with the time and a bar to move along it.
+3. Moments: each one plays from ten seconds before it was marked. Make Task opens the task page on this job with the moment's words, and the task keeps the link back to the moment. A moment that became a task shows the task.
+
+**Rules kept**
+- Everyone knows: no start without the switch; who was there is on the record; the screen says Recording in red for as long as it runs.
+- Who may open a recording: the staff who were there, the job's PM and Alan. Nobody else, the rest of the crew included. This is the transcript's rule.
+- Nobody is voice-printed. Names come from the taps.
+- A dead phone loses at most the last five minutes: each part is saved as it closes, and the meeting is on the record from the first second.
+- No signal is fine. The sound is kept on the phone.
+- The screen stays on while it records. Leaving the page asks first.
+- No money. Nothing reaches a client.
+- The assistant makes nothing by itself: a moment is a person's tap, a task is a person's tap.
+- Two or three word buttons, no notes on the screen, one primary button, Spanish labels.
+
+**Not in this round**
+- The transcript, and the speakers by name. They need the speech-to-text account. When it is connected the transcript lands on this same meeting and the Meeting Review proposes the tasks, decisions and changes.
+- A change order or a punch item from a moment: with the Change Order page, which is next but one.
+- Recording with the screen off or behind another app: the link cannot, the App Store app can.
+- Sound recorded with no signal reaching the office by itself when signal returns. The sound is safe on the phone; on the hosted copy a part that could not upload is not sent again (voice notes and files have the same gap). It needs a retry before the pilot in a cellar.
+- Telling the job's PM that a walkthrough was recorded on their job.
+- An iPhone's own microphone and camera are not proven: the walk records a tone and a drawn picture, because a test machine has neither. One real walkthrough on a phone before the pilot.
+- Crew and drivers do not get Meeting.
+
+## The RFI and RFQ page (Alan, 12-18: "let's add RFI/RFQ and change order"; 12-16: "They should have the option to create RFQ and RFI's and then send them")
+
+Written before the code. What exists: the Flag page sends a Drawing Question to the PM (a field raise of type `rfi`, which also opens the job's issue); the office's Request for Quote runs from a draft to an award, with prices on every screen. The plus menu has neither, and the field has no way to ask for a price.
+
+**No new store.** An RFI is the field raise the office already answers (`DB.field.raises`, type `rfi`) and the job's issue (`p.issues`, type `rfi`), as the Flag page made it. An RFQ is the office's request (`DB.rfqs`, through `rfqCreate`), so it is on the coordinator's list, levelled and awarded like every other, with the three-quote rule and the stock check unchanged. This page is a way in and a way to read.
+
+**Alan's rules.** Who may make one: "Chen, Jeanette, PM, foreman, designer" (and Alan). "Yes, they should go through a PM first." The field sees no money.
+
+**Who reads it and what they decide**
+- The person asking a question (a foreman at a wall that does not match the sheet): which job, the question, which sheet, where, a photo, what they would do, and whether work is stopped. Then: was it answered, what do I build.
+- The person asking for a price (a foreman who needs a railing sub, a designer who needs stone priced): which job, what it is for, material or a sub, the lines (what, how many, the unit), when it is needed on site. Then: where does it stand. Never a price.
+- The PM: what is waiting on me, is work stopped on it, can I answer it or does the designer have to; for a price: is it in the contract or an extra, is it already bought or in stock, are the quantities sane. Approve, or send it back with a reason.
+- The coordinator: unchanged. An approved request is in Purchasing with the PM's name on it.
+
+**The first screen, top to bottom**
+1. Waiting on You (the PM, the designer once a question is passed on, Alan): questions and price requests that need this person, work-stopped first.
+2. Answers for this person: an answered question (Got It closes it) and a price request sent back (the PM's reason, Edit).
+3. The job.
+4. Two choices: **RFI · Question** and **RFQ · Price**.
+5. The form for the one chosen (below), and one button: Send to the PM by first name.
+6. Waiting: this person's open questions and requests with where each stands. Closed, in one row.
+
+**The question (RFI)**: the question; Sheet (from the job's current sheets, or none); Where; What We Suggest; photos; Work Is Stopped (a switch: the answer is due in 4 working hours in place of 2 working days, and it sorts first for the PM). It goes to the PM only. The PM answers it, or taps Send to Designer and it is the designer's with the PM copied. Nothing reaches the architect or a consultant from here.
+
+**The price (RFQ)**: What Is It For; Material or Subcontractor; lines, each from the job's own estimate and change-order lines (names only, so the request carries its line from the start, as purchasing does) or typed (item, how many, unit); Needed on Site; a note for the PM; photos. It is a draft that waits on the PM (PM Review). Approve moves it to Purchasing for the coordinator. Send Back returns it to the person with the reason. A PM's or Alan's own request needs no second read.
+
+**Where a request stands, in the asker's words:** Waiting on the PM; Sent Back; With the coordinator; Out to Vendors (how many asked, how many answered); Quotes In; Awarded. No price, no budget, no vendor's figure.
+
+**Rules kept**
+- A price request cannot leave the draft or go to a vendor while it waits on the PM: the desk's two buttons and the send refuse it, and the desk's page says who it waits on.
+- The PM's queue at the desk carries it (one count), and the request's own page has Approve and Send Back.
+- One list for a noun: a question is on this page. The Flag page's Drawing Question opens this page; a question sent before stays readable here.
+- Nothing is sent to a vendor, an architect or a client from the phone. People approve.
+
+**Think past the ask**
+- *Not thought about:* a question that stops work costs crew hours every hour it sits, so stopped questions carry the short clock and sort first. A foreman of twenty years sends a question with the answer he expects; What We Suggest turns most answers into "yes".
+- *Better:* the price request starts from the job's lines, so the cost lands on its line without anyone re-keying it.
+- *What goes wrong:* a field request reaching vendors with no PM read (blocked at the writer); a price shown to the field (the page reads no quote, budget or award figure); the same question asked twice (the form shows an open question on the same sheet); an answer that changes the price (it needs a change order: that button is next).
+
+**Not in this round:** RFI numbers and a log an architect would recognise; sending an RFI outside the firm; an answer that starts a change order; the PM changing quantities before approving (they send it back or fix it at the desk); a mark on To Do and a ring when a question is answered or a request approved; the assistant drafting the question from a photo or a voice note.
+
+## The Change Order page (Alan, 12-18: "let's add RFI/RFQ and change order")
+
+Written before the code. What exists: the Flag page's Hidden Condition and Client Asked go to the PM, whose answer at the desk can be "proceed as an extra"; the desk then lists it under Needs a Change Order, drafts the change order from it with the photos as exhibits, prices it and sends it to the client. The field has no button for extra work and cannot see whether a change was approved.
+
+**No new store.** An ask is the field raise the office already answers (`DB.field.raises`, type `extra` or `clientq`), marked as asked from this page (`coAsk`). The PM's "go ahead as an extra" puts it on the desk's Needs a Change Order list through the rule that is already there, and the desk's Write the Change Order drafts the client's document (`client.changeOrders`) from it. The page reads that document's status and never its amount.
+
+**Alan's rules kept.** The field sees no money ("The field sees that one was started, never the amount"). Nothing reaches a client from the phone: a change order is priced and sent at the desk, by a person. Crew do not see change orders.
+
+**Who reads it and what they decide**
+- The person on site when extra work shows up (the client asks for an outlet, a joist is rotten, the plans changed): stop and tell the PM before building it, with proof. Then: may I build it, and has the client approved it.
+- The foreman any morning: which changes on this job are approved to build, and which are not.
+- The PM: what is claimed, who asked for it, the photo, how many crew hours it adds, is work waiting on it. Decide: go ahead as an extra, do it at no charge, hold, or call me. Then price it and send it at the desk within the Standard's 48 hours.
+
+**The first screen, top to bottom**
+1. Waiting on You (the PM, Alan): extra work that needs a decision, stopped work first.
+2. Answers for this person: the PM's decision in big words, Got It.
+3. The job.
+4. The form: What Changed; Why (Client Asked, Hidden Condition, Plans Changed); Where; Hours It Adds (crew hours, optional); photos; Work Is Stopped. One button: Send to the PM by first name.
+5. On This Job: every change on the job and where it stands: Waiting on the PM; Hold; No Charge; Do Not Start with Being Priced or With the Client; Start Now (safety work); Approved; Not Approved. No amount.
+
+**The PM's decision on the phone** follows the Standard (Money: "No extra work without a signed change order before the work starts. Emergency safety work is the only exception, documented the same day"): Price It First (it is an extra; the field reads "Do not start until the client signs", and the row says Do Not Start until the client has approved it), Safety, Start Now (the one exception; the field reads "Start now. Safety work", the use is on the audit trail, and the desk still owes the change order), No Charge, Hold or Call Me, each with words for the field. The first cut said "Go Ahead as an Extra", which read against the Standard; changed before it shipped. A PM's or Alan's own ask is an extra as it is made, and waits for the signature like any other. The amount is entered at the desk, where the document, its exhibits and the send to the client are.
+
+**Think past the ask**
+- *Not thought about:* the money leaks when extra work is built before anyone writes it down. The page is for the minute the extra shows up, so the photo is taken before the wall is closed and the hours are named while they are known.
+- *Better:* the foreman's list answers "can I build this" without a call. A moment marked Change Order in a recorded walkthrough opens this form with its words, and so does an answered question on the RFI page (Make Change Order under the answer, with the answer, where, and Plans Changed filled in). Each keeps the link both ways, so one moment or one answer makes one ask and the button then reads Open Change Order.
+- *What goes wrong:* extra work built with no approval (the row reads Waiting or Hold until the PM decides, and Approved only when the client has approved); an amount shown to the field (never read here); the same extra asked twice (the job's list is on the page, under the form); a client told a price from the phone (not possible from here).
+
+**As built (12-18):** `src/fieldco.js`, page `#fco-page`, on the plus menu for the owner, PMs, the coordinator, billing, the controller, foremen and designers; not crew or drivers. The desk's row for the ask says it was asked as a change order, why, and the crew hours it adds. The Flag page's list leaves these asks out, so a change has one list. `tests/field_co_walk.py` is the check.
+
+**Not in this round:** pricing and sending from the phone; the client's signature on site; a punch item from a walkthrough moment; a mark on To Do and a ring when the PM decides or the client approves; the assistant proposing an extra from a chat message or a daily report.
+
+## The Camera page (12-18; the plus walk found Camera still opening the office's Files page)
+
+Written before the code. What exists: the plus menu's Camera opens the office's Files page inside the frame and presses its camera button; the picture lands in the job's files with no job shown, no words, and the person is left on an office page. In a chat, Camera posts the picture in the chat; that stays as it is.
+
+**No new store.** A picture is a photo on the job's photo stream (`DB.photos` through `pstAddFile`, source From the Field), the same stream the project page's Photos tab, the office's Photos page and the client reports read. It is made smaller on the way in (1600 px), so a phone's 12-megapixel picture never sits in the records.
+
+**Who reads it and what they decide**
+- The person on site with something in front of them worth a picture: progress, a condition before it is covered (the Standard: "nothing is covered until the foreman has checked and photographed it"), damage, a delivery. Which job is known. They decide what it shows in a few words (or nothing), where, and whether the job needs to hear about it now or it is really a problem or extra work.
+- The PM, the designer or Alan later: what is this a picture of, where, who took it and when. So the words and the place are asked for at the moment the person knows them, never required.
+
+**The first screen, top to bottom.** The phone's camera opens with the page, so the shutter is one tap from the plus.
+1. The job.
+2. The pictures taken, each removable, with Take Photo and From Phone.
+3. What It Shows (one line, optional). Where (optional).
+4. Tell the Job Chat (off unless switched on; the pictures are on the line).
+5. One button: Save Photos. Under the switch, once there is a picture, for the people who have those pages: Flag a Problem (opens Flag with the pictures and the words) and Extra Work (opens Change Order with them). Back with pictures not yet saved asks before dropping them.
+6. Today on This Job: the pictures taken today on this job, newest first; a tap opens one full size.
+
+**Think past the ask**
+- *Not thought about:* pictures with no words are useless to the office a month later and to a client report; the page asks at the moment it costs five seconds. A full-size phone picture kept in a record slows the whole app; every picture is made smaller before it is kept.
+- *Better:* a picture that is really a problem or extra work goes straight to Flag or Change Order with the pictures on it, so nobody takes it twice. Today's pictures on the job are on the page, so the foreman sees what is already recorded before the wall is closed.
+- *What goes wrong:* a picture saved to the wrong job (the job is at the top, from where the person was); a client's home shared (nothing here goes to a client; the Standard's "no photos or posts of a client's home" is unchanged); a picker left open by a redraw (the camera's input lives outside the page).
+
+**Not in this round:** video. Alan asked for it ("Camera should be able to give the option for pictures and video... the video should be transcribing what they say"). It waits on two of his calls: the clip cap, and the speech-to-text account for the transcript. The Meeting page already records sound with pictures and marked moments. Also not here: drawing on a picture; picking the schedule phase a picture belongs to.
 
 ## The mock-ups (12-16)
 Seventeen phone screens (added after the eighth set of answers: 12, tagging with @, and 13, the PM's verify-and-report screen; after the ninth: 14, the foreman's end-of-day questions, 15, the job's daily update, 16, recording a walkthrough, 17, after the walkthrough), 390 px wide, invented data. Live canvas (private to Alan): https://claude.ai/artifact/PP7gDDiVBvqNhtGoEPLaKH. Source files: `docs/field_app_mockups/`.

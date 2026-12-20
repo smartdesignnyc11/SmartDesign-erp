@@ -26,6 +26,11 @@ MEASURE = """(sel) => { const e = [...document.querySelectorAll(sel)].find(x => 
 
 async def check(pg, c, sel, what, fold=False):
     await pg.wait_for_timeout(250)
+    # a target under the first screen is measured where the person taps it, scrolled into view: left below the fold, its
+    # nearest "neighbour" was the bottom bar it sat behind (12-20: Caught for You's verb read 5px from a tab)
+    if not fold:
+        await pg.evaluate("sel => { const e = [...document.querySelectorAll(sel)].find(x => x.getClientRects().length); e && e.scrollIntoView({ block: 'center' }); }", sel)
+        await pg.wait_for_timeout(120)
     m = await pg.evaluate(MEASURE, sel)
     c.ok(m is not None, f'{what}: on the screen ({sel})')
     if not m: return
@@ -42,6 +47,9 @@ async def main():
         # the Owner's Do Now and Caught for You verbs
         await sign_in(pg, 'u_owner'); await go(pg, 'home')
         await check(pg, c, '.view.on .td-do [data-tdverb="0"]', 'Owner Home: the first Do Now verb (Approve)')
+        # Caught for You sits behind the quiet line at the foot of Today (src/today2.js): the person taps that line first
+        await check(pg, c, '.view.on [data-td2quiet]', 'Owner Home: the quiet line that opens Caught for You')
+        await pg.tap('.view.on [data-td2quiet]'); await pg.wait_for_timeout(300)
         await check(pg, c, '.view.on .td-catch .td-verb', 'Owner Home: a Caught for You verb')
         # the PM's change order: New Change Order, Create in the sheet, then Send to Client on the new document
         await sign_in(pg, 'u_alan')

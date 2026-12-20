@@ -371,6 +371,8 @@ function ydMsgRows(chip) {
         return { id: c.id, at: x.at, title: `${ydMsgWho(c)}: ${ydMsgAbout(c)}`, meta: [ydMsgKind(c), ydMsgWhere(c)].filter(Boolean).join(" · "), when: ydAge(c.date), late: !0, act: "call" === c.channel ? "Call Back" : "Reply", run: () => ydMsgOpen(c), c: c };
       }
       const it = x.it;
+      // a team line's Reply opens its thread (it carries the thread's key, no destination): it used to fall through to
+      // the Messages list, the page the person was already on
       if ("raise" === x.kind) {
         let c = null;
         try {
@@ -378,7 +380,7 @@ function ydMsgRows(chip) {
         } catch (e) {}
         return { id: String(x.id), at: x.at, title: tdPlain((c && td2Txt(c.line1)) || it.title || "A question from the site"), meta: `From the site \u00b7 ${tdPlain((c && td2Txt(c.why)) || it.detail || "")}`, when: ydWhen(x.at), late: !0, act: "Answer", run: () => (c ? c.run() : mGo(it.open)) };
       }
-      return { id: String(x.id), at: x.at, title: tdPlain(it.title || "A message"), meta: tdPlain(it.detail || "Team"), when: ydWhen(x.at), late: !0, act: "Reply", run: () => (it.open ? mGo(it.open) : setView("chat")) };
+      return { id: String(x.id), at: x.at, title: tdPlain(it.title || "A message"), meta: tdPlain(it.detail || "Team"), when: ydWhen(x.at), late: !0, act: "Reply", run: () => (it.key && "function" == typeof msgOpen ? msgOpen(it.key) : it.open ? mGo(it.open) : setView("chat")) };
     });
   // To Decide: the Inbox's own list (cmToDecide), mail with something read from it to apply (a bill to enter, a COI to
   // file, a delivery date, a permit window): the work a message carries, oldest first. Each opens the message with
@@ -395,7 +397,7 @@ function ydMsgRows(chip) {
       .map((m) => {
         const p = (DB.projects || []).find((x) => x.id === m.projectId),
           open = (m.proposals || []).filter((x) => !x.applied && !x.skipped).length;
-        return { id: m.id, at: String(m.date || ""), title: `Notes: ${m.title}`, meta: [p ? shortName(p) : "", open ? `${open} next steps to review` : "reviewed"].filter(Boolean).join(" · "), when: ydWhen(m.date), act: "Open", run: () => ((mtTab = "meetings"), (mtOpen = m.id), (ydMsgKeep = !0), setView("meetings")) };
+        return { id: m.id, at: String(m.date || ""), title: m.rec ? m.title : `Notes: ${m.title}`, meta: [p ? shortName(p) : "", open ? `${open} next steps to review` : m.rec ? ("function" == typeof fmeetDur ? `${fmeetDur(m.rec.dur)} recorded` : "recorded") : "reviewed"].filter(Boolean).join(" · "), when: ydWhen(m.date), act: "Open", run: () => ((mtTab = "meetings"), (mtOpen = m.id), (ydMsgKeep = !0), setView("meetings")) };
       });
   // All: every conversation, newest first: mail, texts, calls, meeting notes, and the team threads that hold a message
   const me = currentUser() || {},
@@ -805,7 +807,10 @@ td2Model = function () {
         // dated later still waits on them and is never dropped)
         // an offer waits on the person's yes or no today, whatever its due date (lane T1)
         const offer = !!(x.it && "tdyTask" === x.it.kind && x.it.t && x.it.t.offeredToUid && x.it.t.offeredToUid === ((tdyMe() || {}).id || "-")),
-          sec = x.appr ? "appr" : "now" === x.sec || x.late || (x.due && x.due <= td) || offer ? "now" : "coming";
+          // the unread minutes of a meeting that has ended are today's to read, never Coming Up: they carry no due
+          // date (td2DueOf), so they fell to Coming Up and Today did not show them (meeting_mode_test, 12-20)
+          read = !!(x.it && "tdyMinutes" === x.it.kind),
+          sec = x.appr ? "appr" : "now" === x.sec || x.late || (x.due && x.due <= td) || offer || read ? "now" : "coming";
         void wk;
         return Object.assign(x, { sec: sec });
       })
@@ -1078,8 +1083,11 @@ function ydForward() {
   // its pass (Every Chain: the bank lines to review, the WIP, the money facts) stays a part of Ask's Findings tab
   if ("cos" === v && ydMay("home")) return (view = "home");
   if ("comms" === v && !ydMsgKeep && !("undefined" != typeof cmOpen && cmOpen) && !("undefined" != typeof cmSel && cmSel)) return (view = "chat"), (ydMsg.chip = "need"), (ydMsg.thread = !1);
-  // the Changes register (a change proposed to the price book, a rule) keeps its page: its Approve lives there
-  if ("meetings" === v && !ydMsgKeep && !("undefined" != typeof mtOpen && mtOpen) && !("undefined" != typeof mtTab && "changes" === mtTab) && ydMay("chat")) return (view = "chat"), (ydMsg.chip = "meet"), (ydMsg.thread = !1);
+  // Only the list of meetings moved to Messages. Every other tab of the Meetings page keeps its page, because it has
+  // no other home: the Changes register (its Approve lives there), Settings (the team meeting days, the watched
+  // folders) and what was learned. Forwarding them sent Settings and two toasts' Open links to Messages, so nobody
+  // could reach the meeting days.
+  if ("meetings" === v && !ydMsgKeep && !("undefined" != typeof mtOpen && mtOpen) && !("undefined" != typeof mtTab && mtTab && "meetings" !== mtTab) && ydMay("chat")) return (view = "chat"), (ydMsg.chip = "meet"), (ydMsg.thread = !1);
   if ("calendar" === v && ydMay("tkall") && !ydCalKeep) return (view = "tkall"), (tkMode = "cal");
 }
 {
@@ -1100,6 +1108,10 @@ function ydForward() {
       v = "tkall";
     }
     "calendar" !== v && (ydCalKeep = !1);
+    // leaving the Meetings page forgets its tab, so the next link to Meetings is the list again (in Messages)
+    try {
+      "meetings" !== v && "meetings" === view && "undefined" != typeof mtTab && (mtTab = "meetings");
+    } catch (e) {}
     const r = base.call(this, v);
     ydMsgKeep = !1;
     return r;
@@ -1243,7 +1255,9 @@ document.addEventListener(
     }
     if ((b = at("#yd-chat [data-ydnewmsg]"))) {
       e.preventDefault();
-      return void ("function" == typeof cmCompose ? cmCompose() : "function" == typeof gcCompose ? gcCompose() : ((ydMsg.thread = !0), render()));
+      // New Message asks who it is to, at once (12-20: it opened the list of conversations, where a second New Message
+      // asked). The list is behind the sheet, so a job's chat or an old conversation is still one tap away.
+      return void ("function" == typeof cmCompose ? cmCompose() : "function" == typeof gcCompose ? gcCompose() : ((ydMsg.thread = !0), (ydMsg.composing = !0), render(), (ydMsg.composing = !1), "function" == typeof msgNewThread && msgNewThread()));
     }
     if ((b = at("#yd-chat [data-ydopenmsg]"))) {
       e.preventDefault();

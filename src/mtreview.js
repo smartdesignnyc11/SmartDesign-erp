@@ -1354,7 +1354,11 @@ if ("function" == typeof mtParseEmail) {
     const m = base.apply(this, arguments);
     try {
       const raw = String((c && c.text) || "");
-      if (!(m.steps || []).length && !/Suggested next steps/i.test(raw)) {
+      // Plain notes only. A notes Doc in Gemini's layout (a Quick notes or Details heading, or steps written
+      // "[Owner] Title: detail", with the brackets escaped in the export) is read by mtParseDoc; here every bullet in
+      // it, and its footer, became a task with the owner tag left in the title (meeting_brain_test, 12-20).
+      const notesDoc = /(^|\n)\s*#{1,3}\s*\**[^\n]*\b(Quick notes|Details)\b/i.test(raw) || /(^|\n)\s*[-*•]?\s*\\?\[[^\]\n]{2,60}\\?\]\s*[^:\n]{2,90}:\s*\S/.test(raw);
+      if (!(m.steps || []).length && !/Suggested next steps/i.test(raw) && !notesDoc) {
         const S_ = mrvPlainSteps(raw);
         if (S_.length) {
           // the owners resolve the way Gemini's do: a name on file, or nobody (the review asks for one)

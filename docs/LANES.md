@@ -2,6 +2,51 @@
 
 The chief of staff keeps this board current. A lane is one build agent in its own git worktree (`.claude/worktrees/<name>`, branch `lane-<name>`). Lanes never push or merge. The main session merges them one at a time and runs the full net after each.
 
+## 2026-12-18 to 12-20: main session on `claude/max-window-1217` (no lanes; Alan: "at a normal pace")
+
+| Work | Where | Status |
+|---|---|---|
+| The plus menu's own pages: Flag, Document, Delivery, Meeting, RFI / RFQ, Change Order, Camera | `src/field*.js`, the field walks | On the test site; waiting on Alan's look. Request Material waits on Alberto and Angel |
+| The before-master repairs, each reproduced by a failing check first: Buy Board rows on Today, Reconcile on the phone, buttons that bounced a role Home, the foreman's New Drawings, New Message, Messages marking a hidden thread read, Reply on a team question, Expedite on At Risk, Chase and Ask on a job's Decisions | `src/app.js`, `buyboard.js`, `acctpages.js`, `companypages.js`, `phonerows.js`, `yourday.js`, `jobpage.js`, their suites | Done; on the test site |
+| The controller's Firm (Alan's yes, 12-20): Legal Entities and the Company block only; audit lines on Save Company and entity changes; money rules and Remove held back | `src/app.js` (`navPart`, `coMoneyRules`), `src/companypages.js` (`ydFirmScope`), `tests/company_test.py` | Built; in the pre-merge run |
+| Chief of staff's read | the whole branch | Read 12-20: merge with follow-ups |
+| Merge to master (Alan's yes, 12-20) | `--no-ff` | **Merged 12-20** on build `120b6358`: suites green, screen lint 511 (master 513), cycle walk 1 of 10 per device, 61 failed checks (same as master). Not on the live site |
+| The driver's Receipts and the foreman's way back from Lunch (the chief of staff's follow-ups) | `src/fieldapp.js`, the field walks | Next; each reproduced first |
+| The schedule from the signed contract (Alan's yes, 12-20) | spec in `docs/PLAN.md`; journey J9 | After those two |
+
+## 2026-12-17 evening: the two-hour window (Alan: "max out everything we can in the next 2 hours")
+Eleven agents on the top model, for this window only. Build lanes each in their own worktree from `claude/max-window-1217`; they never push or merge. Every browser run goes through `tests/slot.sh` (four cores, four slots). The main session merges one at a time.
+
+| Lane | Owns | Scope | Status |
+|---|---|---|---|
+| **FA-Reports** | new `src/fieldreports.js`, `tests/field_reports_walk.py` | Daily, weekly, monthly and client reports as PDF from the field app. PMs, foremen and Alan make them; a foreman never a client report; nothing sends itself; a client report never offers hours or cost. Extends the platform's own report and PDF code. | Running |
+| **FA-Day** | new `src/fieldday.js`, `src/fieldapp.js`, `tests/field_day_walk.py` | The end-of-day questions without the AI key: the crew's three set questions and the materials ask; the foreman's PM-style questions from the schedule, tasks and notes (five at most); the draft day report the person sends. | Running |
+| **FA-Chat** | `src/fieldchat.js`, `tests/field_chat2_walk.py` | The chat as drawn on pages 2, 3 and 5b: Create (RFI, Report, Punch List, through a PM first), Save to Job Notes, Mute (a tag still notifies), the retry of a photo taken with no signal. | Running |
+| **FA-Plans** | `src/fieldproject.js`, `tests/field_plans_walk.py` | Plan changes as Alan set them: everyone told, the foreman confirms, the PM verifies within the hour, then Alan; who saw it and when; the tap to the changed page; lead plumber, lead electrician and assistant foreman marked so they see the schedule. | Running |
+| **RED-1** | `tests/ops_test.py`, `subs_test.py`, `plans_test.py`, `pilot_fixes_test.py`, and the app code they prove | Repair by the rule: the app where it is wrong, a stale check re-based with its reason, nothing loosened. | Running |
+| **RED-2** | `tests/findable2_test.py`, `truthpct_test.py`, `messages2_test.py`, `field_stage0_walk.py`, and the app code they prove | The same rule. | Running |
+| **RED-3** | `tests/cycle_walk.py`, `docs/JOURNEYS.md`, the app code a journey proves | The ten-journey walk, not green for weeks and not run on today's code. The same rule. | Running |
+| **LEDGER** | one marked block in `src/app.js`, new `tests/amend_invoice_test.py` | Amend a sent invoice from its own page: a typed reason, the effect shown first, one linked reversal and re-post through `truthEdit`. The engine existed; no screen offered it. | Running |
+| **Walks** | findings only, no repo files | The foreman, a crew member (Spanish) and the PM each work a day in the field app at 390 px on a frozen copy of the build. | Running |
+
+### 23:05, 12-17: the window closed and the lanes were stopped
+
+Eight agents were stopped from the app at about 23:05, mid-work. None was restarted (not to be, unless Alan asks). What each left is saved as a commit on its branch and pushed, so nothing is lost with the container. A commit named "WIP at stop" is unverified: no suite ran on it.
+
+| Lane | Branch | Left | Next |
+|---|---|---|---|
+| **FA-Plans** | `worktree-agent-ac50cde66e2589ba9` | Reported; merged into `claude/max-window-1217` (`d01d76c`) | Net on the merge: project 79, plans 56, app 112, hold 77, Spanish 120, baseline 10, phase report 29, all green. Chief of staff's read 12-20. |
+| **FA-Day** | `worktree-agent-a2b144517578d2e1d` | Reported; merged (`9ab2a23`) | Its own net green; the main session's net on the branch with both merges is running with the task page. Chief of staff's read 12-20. |
+| **LEDGER** | `worktree-agent-aba3410ea9d91ef05` | Reported: Amend Invoice, `amend_invoice_test` 52 of 52; p0money 139 of 140, red on master too | Not merged. Verify, chief of staff's read, then merge. Alan's call: keep both Amend and Edit (default yes). |
+| **FA-Reports** | `worktree-agent-a85496e6c8e9561d5` | Two full commits (reports as PDF, the walk) and a WIP | Not reported. Needs a lane to finish and report. |
+| **FA-Chat** | `worktree-agent-afb729219adab9c91` | One full commit (Save to Job Notes, Create RFI and Punch List, Mute) and a WIP on its walks | Not reported. |
+| **RED-1** | `worktree-agent-a2ed4e1718ea76d51` | Four commits, nothing uncommitted | Not reported. Read the commits, run its four suites. |
+| **RED-2** | `worktree-agent-ac0e4f74ce2586f49` | One commit (truthpct) and a WIP across `src/app.js`, `src/yourday.js` and three tests | Not reported. The WIP touches app code: treat as unread. |
+| **RED-3** | `worktree-agent-a8aa375df6ac34f8c` | Two commits (cycle walk J1) and a WIP on the walk | Not reported. |
+| **CLOCK-FIX** | `worktree-agent-a7e15a617086ba047` | One commit (the walk that reproduces the foreman's clock faults) and a WIP fix in `src/fieldclock.js` | Not reported. The S1 it was fixing (no way back from Lunch for a foreman) is still open. |
+| **FIELD-MONEY** | none | Nothing: stopped before its first commit | **The S1 is still open: a driver can open a vendor invoice and read its total.** First in the next round. |
+| **Task page** | main session | Third revision, `src/fieldtask.js`, `tests/field_task_walk.py` 48 steps | Shown to Alan 12-17 night. |
+
 ## 2026-12-17: the field app (Alan: "Let's start building what we can")
 Two agents, never the same files. Starts from master at the 12-17 "Running Late and Report Done stay" commit.
 

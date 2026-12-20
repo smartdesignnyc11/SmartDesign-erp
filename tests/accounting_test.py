@@ -94,6 +94,16 @@ async def run(c, pg, u, phone):
         if v in BADGED[u]:
             want = F['cap'] if v != 'bank' else int((re.search(r'To Review (\d+)', ' '.join(F['chips'])) or [0, 0])[1])
             c.ok(x['n'] == want, f"FIRST {tag}: the menu's {x['n']} equals the page's {want}")
+        if v == 'bank' and u in ('u_owner', 'u_controller'):
+            # Reconcile on an account opens its sheet wherever the Accounts card sits (12-20: on the phone the card is
+            # moved under the lines, out of the block the page listens on, and the button did nothing)
+            await pg.evaluate("() => { const b = [...document.querySelectorAll('.view.on [data-acrecon]')].find(e => e.getClientRects().length); b && (b.scrollIntoView({ block: 'center' }), b.setAttribute('data-acpress', '1')); }")
+            if await pg.locator('[data-acpress]').count():
+                await pg.click('[data-acpress]'); await pg.wait_for_timeout(500)
+                t = await pg.evaluate("() => { const h = document.querySelector('#mbm .mbm-hd h3'); return h && h.getClientRects().length ? h.innerText.trim() : ''; }")
+                c.ok(t.startswith('Reconcile'), f'PRESS {tag}: Reconcile on an account opens {t!r}, want the reconcile sheet')
+                await pg.evaluate("() => { try { mbCloseModal(); } catch (e) {} document.querySelectorAll('[data-acpress]').forEach(e => e.removeAttribute('data-acpress')); }")
+            else: c.ok(False, f'PRESS {tag}: no Reconcile button on an account')
         if phone:
             c.ok(F['sw'] <= F['w'] + 1, f"PHONE {tag}: scrolls sideways ({F['sw']} > {F['w']})")
             short = [b for b in F['tall'] if b[1] < 44]

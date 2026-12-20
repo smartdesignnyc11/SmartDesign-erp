@@ -130,7 +130,7 @@ Messages, voice notes, photos, published documents and log answers all go to the
 | 1 | **Chats.** The simple front; project, company and trade chats; read receipts; task, follow-up, assign, calendar event and the suggested action from a message; voice notes with text; translation both ways; notifications; sign-in by text code | Dec 30 | Jan 4 to 6 |
 | 2 | **The clock.** Automatic in and out, breaks, supply runs, steps, foreman then PM approval into payroll; hours and cost shown approved and not approved, only approved posted | Jan 11 | Jan 15 |
 | 3 | **Documents, end of day, reports, flags, delivery photo,** and the brain reading all of it | Jan 25 | Jan 29 |
-| Store | Submitted at stage 2; two to four weeks of review | | Mid-February |
+| Store | Submitted at stage 2; two to four weeks of review. As of 12-20 the Apple enrollment has not started, so the date moves: six to ten weeks from the day it starts | | Late February at the earliest (was mid-February) |
 
 **How stage 1 reaches the phones before Apple approves the account:** Android phones install the app directly. iPhones open it from a link and add it to the Home Screen, which is how the main platform already works on a phone. When Apple approves the account, iPhones move to the installed app with the same screens and the same chats. Nobody starts over.
 

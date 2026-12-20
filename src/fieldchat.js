@@ -457,12 +457,12 @@ function fcActions(T, u, m) {
       fcStaff(T, u).length && L.push({ k: "assign", t: "Assign to Someone", ic: "assign", run: () => ((fcSheetStep = "assign"), fcSheetDraw()) });
     }
     const R = fcRemindOf(m, u);
-    L.push({ k: "remind", t: "Remind Me", ic: "remind", sub: R ? fmt(R.due) : "", subData: !!R, run: () => ((fcSheetStep = "remind"), fcSheetDraw()) });
+    L.push({ k: "remind", t: "Remind Me", ic: "remind", sub: R ? `${fmt(R.due)}${R.time ? ", " + fcEvClock(`${R.due}T${R.time}:00`) : ""}` : "", subData: !!R, run: () => ((fcSheetStep = "remind"), fcSheetDraw()) });
     const ev = m.eventId ? fcEvent(m.eventId) : null;
     ev ? L.push({ k: "event", t: "Open Event", ic: "cal", run: () => fcEventOpen(ev.id) }) : L.push({ k: "event", t: "Calendar Event", ic: "cal", run: () => ((fcSheetStep = "event"), fcSheetDraw()) });
     const C = fcCreateKinds(T, u);
     C.length && L.push({ k: "create", t: "Create", ic: "create", kinds: C });
-    T.p && faMay("fraise") && L.push({ k: "flag", t: "Flag", ic: "flag", sub: "Safety, damage, delay", run: () => (fcSheetClose(), fcFlag(T)) });
+    T.p && faMay("fraise") && L.push({ k: "flag", t: "Flag", ic: "flag", sub: "Safety, damage, delay", run: () => (fcSheetClose(), fcFlag(T, m)) });
     L.push({ k: "reply", t: "Reply", ic: "reply", run: () => (fcSheetClose(), msgReplyStart(key, mid), fcReplyDraw(T), document.getElementById("fc-text")?.focus()) });
   }
   // a translation is on the line: the reader can see the words as they were written, and back
@@ -483,9 +483,10 @@ function fcCreateKinds(T, u) {
   return out;
 }
 const fcAtJob = (T) => T.pid && (!S || S.id !== T.pid) && "function" == typeof setCurrent && (setCurrent(T.pid), (msgKey = T.key));
-function fcFlag(T) {
+function fcFlag(T, m) {
   fcAtJob(T);
-  faOpenView("fraise", "Flag");
+  // the field app's own Flag page, on the chat's job, with the held message as its words (src/fieldflag.js)
+  "function" == typeof fgOpen ? fgOpen({ pid: T.pid, text: (m && "string" == typeof m.text && m.text.trim()) || "" }) : faOpenView("fraise", "Flag");
 }
 // ---- Follow Up, Remind Me, Calendar Event (Alan 12-17) ---------------------------------------------------------------------
 // Design gate (BACKLOG §1.16): no new store. A follow-up and a reminder are tasks in the one task list (crCreateTask);
@@ -521,22 +522,74 @@ function fcRemindTask(r) {
 function fcRemindOf(m, u) {
   const r = m && u && m.remind && m.remind[u.id],
     rec = fcRemindTask(r);
-  return rec && "done" !== rec.status && !rec.completedAt ? { r: r, rec: rec, due: rec.due || r.due } : null;
+  return rec && "done" !== rec.status && !rec.completedAt ? { r: r, rec: rec, due: rec.due || r.due, time: rec.dueTime || "" } : null;
 }
-function fcRemind(key, mid, due) {
+// A reminder has a day and, since Alan's word of 12-17 ("Remind me should have a time option as well"), an hour.
+// "In 1 Hour" is from the app's clock, to the next five minutes; a day picked with no hour is the start of the job's
+// work day (siteHours), so "Tomorrow" means when the person is next on site, not midnight.
+const fcRemindSay = (day, time) => `${day === today() ? "today" : fmt(day)}${time ? ` at ${fcEvClock(`${day}T${time}:00`)}` : ""}`;
+function fcRemindMorning(T) {
+  try {
+    return String(siteHours(T && T.p ? T.p : null).start || "07:00").slice(0, 5);
+  } catch (e) {
+    return "07:00";
+  }
+}
+function fcRemindInHour() {
+  const n = appNow(),
+    d = new Date(n.getTime() + 36e5);
+  d.setMinutes(5 * Math.ceil(d.getMinutes() / 5), 0, 0);
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return { day: day, time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` };
+}
+// The reminder comes up at its hour while the app is open, and the moment it is next opened when it was closed (it says
+// the hour it was for). A ring with the app closed needs the installed app or a server push; neither is here yet.
+function fcRemindTick() {
+  try {
+    const u = msgMe();
+    if (!u || "function" != typeof tkMe) return;
+    const me = tkMe(),
+      now = appNowIso().slice(0, 16),
+      L = [];
+    ("function" == typeof asFirmTasks ? asFirmTasks() : []).forEach((x) => L.push([x, "firm", ""]));
+    (DB.projects || []).forEach((p) => (p.actions || []).forEach((x) => L.push([x, "action", p.id])));
+    L.forEach(([x, kind, pid]) => {
+      if (!x || !x.reminder || !x.dueTime || x.rungAt || "done" === x.status || x.completedAt || x.assignee !== me) return;
+      const at = `${x.due}T${x.dueTime}`;
+      if (at > now) return;
+      x.rungAt = appNowIso();
+      const late = appNow().getTime() - new Date(`${at}:00`).getTime() > 3e5,
+        what = String(x.title || "").replace(/^Reminder:\s*/, ""),
+        say = late ? `Reminder from ${fcRemindSay(x.due, x.dueTime)}: ${what}` : `Reminder: ${what}`;
+      try {
+        "Notification" in window && "granted" === Notification.permission && new Notification(say);
+      } catch (e) {}
+      try {
+        audit("task", x.id, "reminder-shown", "", at, late ? "shown late: the app was not open at its hour" : "shown at its hour");
+      } catch (e) {}
+      save();
+      toast(say, () => ("function" == typeof crOpenTask ? crOpenTask({ kind: kind, id: x.id, projectId: pid, rec: x }) : null));
+    });
+  } catch (e) {}
+}
+setInterval(fcRemindTick, 3e4);
+document.addEventListener("visibilitychange", () => document.hidden || fcRemindTick());
+function fcRemind(key, mid, due, time) {
   const u = msgMe(),
     T = msgThread(key, u),
     m = T && T.all().find((x) => x.id === mid);
   if (!T || !m || !due || "function" != typeof crCreateTask) return;
-  const say = (d) => (d === today() ? "today" : fmt(d)),
+  time = /^\d\d:\d\d$/.test(String(time || "")) ? time : "";
+  if (time && `${due}T${time}` <= appNowIso().slice(0, 16)) return void toast("Pick a time from now on");
+  const say = (d) => fcRemindSay(d, time),
     open = (made) => () => ("function" == typeof crOpenTask ? crOpenTask(made) : null),
     was = fcRemindOf(m, u);
   if (was) {
     // one reminder a person a message: picking another day moves it
-    const from = was.rec.due || "";
-    was.rec.due = due;
+    const from = `${was.rec.due || ""}${was.rec.dueTime ? " " + was.rec.dueTime : ""}`;
+    (was.rec.due = due), (was.rec.dueTime = time), delete was.rec.rungAt;
     try {
-      audit("task", was.rec.id, "due", from, due, "reminder moved");
+      audit("task", was.rec.id, "due", from, `${due}${time ? " " + time : ""}`, "reminder moved");
     } catch (e) {}
     save(), render();
     return void toast(`Reminder moved to ${say(due)}`, open({ kind: was.r.kind, id: was.rec.id, projectId: was.r.pid || "", rec: was.rec }));
@@ -553,10 +606,10 @@ function fcRemind(key, mid, due) {
       area: msgIsField(u) ? "field" : "",
     });
   if (!made) return;
-  made.rec && (made.rec.reminder = !0);
-  (m.remind = m.remind || {})[u.id] = { taskId: made.id, kind: made.kind, pid: made.projectId || "", due: due, at: appNowIso() };
+  made.rec && ((made.rec.reminder = !0), (made.rec.dueTime = time));
+  (m.remind = m.remind || {})[u.id] = { taskId: made.id, kind: made.kind, pid: made.projectId || "", due: due, time: time, at: appNowIso() };
   try {
-    audit("chat", m.id, "message-to-reminder", "", made.id, `${u.name || "Someone"}: reminder for ${due}`);
+    audit("chat", m.id, "message-to-reminder", "", made.id, `${u.name || "Someone"}: reminder for ${due}${time ? " " + time : ""}`);
   } catch (e) {}
   save(), render();
   toast(`Reminder set for ${say(due)}. It is on your To Do`, open(made));
@@ -826,8 +879,16 @@ function fcSheetHtml(T, u, m) {
     return `${head}<div class="fc-sh-t">Follow Up</div>${fcFollowWho ? `<div class="fc-sh-s"><span>With</span> <span data-nocase>${faEsc(fcFollowWho)}</span></div>` : ""}${quote}<div class="fc-sh-l">${dayRows("data-fc-follow", "followpick")}</div><button type="button" class="fc-sb fc-sb-x" data-fc-step="fwho">Back</button>`;
   // Remind Me: the person's own reminder about this message, on the day they pick
   if ("remind" === fcSheetStep) {
-    const R = fcRemindOf(m, u);
-    return `${head}<div class="fc-sh-t">Remind Me</div>${R ? `<div class="fc-sh-s"><span>Set for</span> <span data-nocase>${faEsc(fmt(R.due))}</span></div>` : ""}${quote}<div class="fc-sh-l">${dayRows("data-fc-remind", "remindpick")}${R ? `<button type="button" class="fc-sb" data-fc-remindx><span class="fc-sbt">Remove Reminder</span></button>` : ""}</div><button type="button" class="fc-sb fc-sb-x" data-fc-step="">Back</button>`;
+    const R = fcRemindOf(m, u),
+      am = fcRemindMorning(T),
+      hr = fcRemindInHour(),
+      g = fcEvGuess(m.text || ""),
+      // the day and hour the message itself names, when it names one; otherwise tomorrow at the start of the work day
+      pre = R ? { day: R.due, time: R.time || am } : g.said ? { day: g.day, time: g.from } : { day: d(1), time: am },
+      row = (l, day, time) => `<button type="button" class="fc-sb" data-fc-remind="${day}" data-fc-rt="${time}"><span class="fc-sbt">${l}</span><span class="fc-sbv" data-nocase>${faEsc(day === today() ? fcEvClock(`${day}T${time}:00`) : `${fmt(day)}, ${fcEvClock(`${day}T${time}:00`)}`)}</span></button>`;
+    return `${head}<div class="fc-sh-t">Remind Me</div>${R ? `<div class="fc-sh-s"><span>Set for</span> <span data-nocase>${faEsc(fcRemindSay(R.due, R.time))}</span></div>` : ""}${quote}<div class="fc-sh-l">${row("In 1 Hour", hr.day, hr.time)}${row("Tomorrow", d(1), am)}${row("Next Week", d(7), am)}</div>
+<div class="fc-ev"><div class="fc-f2"><label class="fc-f"><span class="fc-fl">Day</span><input type="date" id="fc-remind-day" value="${faEsc(pre.day)}" min="${faEsc(today())}"></label><label class="fc-f"><span class="fc-fl">Time</span><input type="time" id="fc-remind-time" value="${faEsc(pre.time)}" step="300"></label></div></div>
+<button type="button" class="fc-primary fc-wide" data-fc-remindset>Set Reminder</button>${R ? `<button type="button" class="fc-sb fc-sb-x bad" data-fc-remindx>Remove Reminder</button>` : ""}<button type="button" class="fc-sb fc-sb-x" data-fc-step="">Back</button>`;
   }
   if ("event" === fcSheetStep) return `${head}${fcEventFormHtml(T, u, m)}`;
   if ("evopen" === fcSheetStep) return `${head}${fcEventViewHtml(u)}`;
@@ -1005,7 +1066,18 @@ document.addEventListener("click", (e) => {
     const T = fcT(),
       mid = fcSheetMid;
     fcSheetClose();
-    return void (T && fcRemind(T.key, mid, b.dataset.fcRemind));
+    return void (T && fcRemind(T.key, mid, b.dataset.fcRemind, b.dataset.fcRt || ""));
+  }
+  if ((b = t.closest("[data-fc-remindset]"))) {
+    e.preventDefault();
+    const T = fcT(),
+      mid = fcSheetMid,
+      day = (document.getElementById("fc-remind-day") || {}).value || "",
+      time = (document.getElementById("fc-remind-time") || {}).value || "";
+    if (!day || day < today()) return void toast("Pick a day from today on");
+    if (time && `${day}T${time.slice(0, 5)}` <= appNowIso().slice(0, 16)) return void toast("Pick a time from now on");
+    fcSheetClose();
+    return void (T && fcRemind(T.key, mid, day, time.slice(0, 5)));
   }
   if ((b = t.closest("[data-fc-evp]"))) return e.preventDefault(), b.classList.toggle("on"), void b.setAttribute("aria-pressed", String(b.classList.contains("on")));
   if ((b = t.closest("[data-fc-evsave]"))) return e.preventDefault(), void fcEventSave();
@@ -1019,16 +1091,14 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   const f = e.target;
   if (!f || !f.matches || !f.value) return;
-  const follow = f.matches("#fc-sheet [data-fc-followpick]"),
-    remind = f.matches("#fc-sheet [data-fc-remindpick]");
-  if (!follow && !remind) return;
+  if (!f.matches("#fc-sheet [data-fc-followpick]")) return;
   const T = fcT(),
     mid = fcSheetMid,
     v = f.value,
     who = fcFollowWho;
   if (v < today()) return void toast("Pick a day from today on");
   fcSheetClose();
-  T && (follow ? msgMakeTask(T.key, mid, { due: v, follow: !0, followWith: who }) : fcRemind(T.key, mid, v));
+  T && msgMakeTask(T.key, mid, { due: v, follow: !0, followWith: who });
 });
 document.addEventListener("input", (e) => {
   if (!e.target || "fc-text" !== e.target.id) return;

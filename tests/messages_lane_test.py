@@ -91,7 +91,8 @@ async def t_migrate(c, p):
 async def t_dm(c, p):
     b, pg, errs = await fresh(p, 'u_chen')
     await go(pg, 'chat')
-    await pg.click('#msg-new')
+    # the office's Messages opens on its one list; New Message there asks who it is to at once
+    await pg.click('#yd-chat [data-ydnewmsg]' if await pg.locator('#yd-chat [data-ydnewmsg]').count() else '#msg-new')
     await pg.wait_for_timeout(200)
     await pg.check('#mbm [data-f="p_u:u_alberto"]')   # New Chat (2026-10-19): people keyed by kind
     await pg.click('#mbm #mbm-ok')
@@ -216,6 +217,45 @@ async def t_task(c, p):
     await b.close()
 
 
+# ------------------------------------------------------------------------------------------------ 5b. the list
+# Opening Messages is not reading a thread. The office lands on the one list; the current job's thread is drawn behind
+# it, and used to be marked read there, so a question from the site left Needs an Answer before anyone saw it.
+async def t_list_keeps(c, p):
+    for phone in (False, True):
+        d = 'phone' if phone else 'desktop'
+        b, pg, errs = await fresh(p, 'u_alberto', phone=phone)
+        await pg.evaluate("() => { setCurrent('p121'); msgOpen('job:p121'); }")
+        await send(pg, 'Plumber is here early')
+        await send(pg, '@Chen can you check when the vanity ships')
+        await sign_in(pg, 'u_chen')
+        await pg.evaluate("() => { setCurrent('p121'); setView('chat'); }")
+        await pg.wait_for_timeout(300)
+        r = await pg.evaluate("""() => ({ team: msgUnreadTotal().n, N: p2nMsgN().n, needs: ydMsgNeeds().map(x => x.id),
+           list: !!document.querySelector('#yd-chat') && document.querySelector('#yd-chat').getClientRects().length > 0,
+           rows: [...document.querySelectorAll('#yd-chat [data-ydmrow]')].map(e => e.innerText.replace(/\s+/g, ' ').slice(0, 80)) })""")
+        c.ok(r['list'] and r['team'] == 2, f"{d} list: opening Messages leaves the job's 2 lines unread ({r})")
+        c.ok(any('vanity' in x for x in r['rows']) and len(r['rows']) == r['N'], f"{d} list: the question is a row of Needs an Answer, and the rows are the number ({r})")
+        row = pg.locator('#yd-chat [data-ydmrow]', has_text='vanity').first
+        if await row.count():
+            await row.locator('[data-ydact], [data-ydrow]').first.click() if await row.locator('[data-ydact]').count() else await row.click()
+            await pg.wait_for_timeout(400)
+            r2 = await pg.evaluate("() => ({ team: msgUnreadTotal().n, N: p2nMsgN().n, key: (msgCur() || {}).key, shown: (document.getElementById('chat-list') || {}).innerText || '' })")
+            c.ok(r2['key'] == 'job:p121' and 'vanity' in r2['shown'] and r2['team'] == 0 and r2['N'] == r['N'] - 1, f"{d} list: opening the row shows the thread, and then it is read ({r['N']} to { {k: v for k, v in r2.items() if k != 'shown'} })")
+        # New Message draws the old list with a thread behind its sheet: that thread is not read by it either
+        await pg.evaluate("() => { setCurrent('p121'); setView('dash'); }")
+        await sign_in(pg, 'u_alberto')
+        await pg.evaluate("() => { setCurrent('p121'); msgOpen('job:p121'); }")
+        await send(pg, '@Chen the tile is two boxes short')
+        await sign_in(pg, 'u_chen')
+        await pg.evaluate("() => { setCurrent('p121'); setView('chat'); }"); await pg.wait_for_timeout(300)
+        u0 = await pg.evaluate("() => msgUnreadTotal().n")
+        await pg.click('#yd-chat [data-ydnewmsg]'); await pg.wait_for_timeout(400)
+        u1 = await pg.evaluate("() => ({ n: msgUnreadTotal().n, sheet: !!document.getElementById('mbm') && document.getElementById('mbm').getClientRects().length > 0 })")
+        c.ok(u0 >= 1 and u1['sheet'] and u1['n'] == u0, f"{d} list: New Message opens its sheet and reads no thread behind it ({u0} to {u1})")
+        c.ok(not errs, f'{d} list: no page errors {errs[:2]}')
+        await b.close()
+
+
 # ------------------------------------------------------------------------------------------------ 6. unread
 async def t_unread(c, p):
     b, pg, errs = await fresh(p, 'u_alberto')
@@ -225,12 +265,20 @@ async def t_unread(c, p):
     await sign_in(pg, 'u_chen')
     await pg.evaluate("() => { setCurrent('p121'); view = 'dash'; render(); }")
     await pg.wait_for_timeout(200)
-    # Messages is one door with three tabs (Alan, 2026-10-25): its one number is the sum of Team (unread lines), Mail
-    # (mail that needs an answer) and Field (site questions waiting on me), on every entry that shows it
+    # Messages is one door: for the office its one number is the Needs an Answer list (ydMsgNeeds: one row per person
+    # or thread waiting on me, mail, team and site questions alike), on every entry that shows it. Team still counts
+    # the unread lines.
     r = await pg.evaluate("""() => { const T = msgThread('job:p121'), u = msgUnread(T), tot = msgUnreadTotal(), N = p2nMsgN();
-       return { u, tot, N, badges: [...document.querySelectorAll('#tb-chat, [data-v="chat"], [data-mv="chat"], [data-tab="chat"], [data-sub="chat"]')].filter(e => e.getClientRects().length).map(e => (e.querySelector('.n') || {}).textContent || '') } }""")
+       return { u, tot, N, needs: ydMsgNeeds().length, badges: [...document.querySelectorAll('#tb-chat, [data-v="chat"], [data-mv="chat"], [data-tab="chat"], [data-sub="chat"]')].filter(e => e.getClientRects().length).map(e => (e.querySelector('.n') || {}).textContent || '') } }""")
     c.ok(r['u']['n'] == 2 and r['u']['at'] == 1, f"unread: Chen has 2 unread on the job's thread, one naming him ({r['u']})")
-    c.ok(r['N']['team'] == r['tot']['n'] and r['N']['n'] == r['N']['team'] + r['N']['mail'] + r['N']['field'], f"unread: Messages' number is Team + Mail + Field, Team the unread lines ({r['N']}, unread {r['tot']['n']})")
+    c.ok(r['N']['team'] == r['tot']['n'] and r['N']['n'] == r['needs'] and r['needs'] >= 1, f"unread: Messages' number is the Needs an Answer list, Team the unread lines ({r['N']}, unread {r['tot']['n']}, needs {r['needs']})")
+    # the list itself: the chip's number is its rows, and both are the badge
+    await pg.evaluate("() => { ydMsg.thread = false; ydMsg.chip = 'need'; view = 'chat'; render(); }")
+    await pg.wait_for_timeout(200)
+    L = await pg.evaluate("""() => ({ chip: ((document.querySelector('#yd-chat [data-ydchip="need"] .n') || {}).textContent || '').trim(), rows: document.querySelectorAll('#yd-chat [data-ydmrow]').length })""")
+    c.ok(L['chip'] == str(r['N']['n']) and L['rows'] == r['N']['n'], f"unread: the Needs an Answer chip, its rows and the Messages number are one number ({L} vs {r['N']['n']})")
+    await pg.evaluate("() => { setCurrent('p121'); view = 'dash'; render(); }")
+    await pg.wait_for_timeout(200)
     c.ok(r['badges'] and all(x == str(r['N']['n']) for x in r['badges']), f"unread: every Messages entry on screen shows the same number ({r['badges']} vs {r['N']['n']})")
     before = r['N']['n']
     # the thread list (desktop): row and total agree with the badge; open a different thread so 121's row stays unread
@@ -238,17 +286,18 @@ async def t_unread(c, p):
     r = await pg.evaluate("""() => { const row = document.querySelector('#msg-side [data-msgopen="job:p121"]'), tot = document.querySelector('#msg-side .msg-tot'),
          tab = k => { const b = document.querySelector(`#v-chat .p2n-mtabs [data-p2nmt="${k}"]`); return b ? +((b.querySelector('.n') || {}).textContent || 0) : null; };
        return { row: row ? (row.querySelector('.n') || {}).textContent : null, at: row ? !!row.querySelector('.msg-atn') : false, tot: tot ? tot.textContent : '', total: msgUnreadTotal().n,
-         tabs: { team: tab('team'), mail: tab('mail'), field: tab('field') }, mailRows: cmNeedsAnswer().length, fieldRows: p2nFieldRows().length, N: p2nMsgN().n,
+         tabs: { team: tab('team'), mail: tab('mail'), field: tab('field') }, mailRows: cmNeedsAnswer().length, fieldRows: p2nFieldRows().length, N: p2nMsgN().n, needs: ydMsgNeeds().length,
          badges: [...document.querySelectorAll('#tb-chat, [data-v="chat"], [data-mv="chat"], [data-tab="chat"], [data-sub="chat"]')].filter(e => e.getClientRects().length).map(e => (e.querySelector('.n') || {}).textContent || '') } }""")
     c.ok(r['row'] == '2' and r['at'], f"unread: the thread's row reads 2 and marks the mention ({r})")
     t = r['tabs']
     c.ok(t['team'] == r['total'] and r['tot'] == str(r['N']), f"unread: the Team tab counts the unread lines; the list's Messages total is the one number ({r})")
     c.ok((t['mail'] in (None, r['mailRows'])) and (t['field'] in (None, r['fieldRows'])), f"unread: each tab's count is its rows ({t}, mail {r['mailRows']}, field {r['fieldRows']})")
-    c.ok(sum(x or 0 for x in t.values()) == r['N'] and all(x == str(r['N']) for x in r['badges']), f"unread: the badge is the sum of the three tabs ({r})")
+    c.ok(r['N'] == r['needs'] and r['badges'] and all(x == str(r['N']) for x in r['badges']), f"unread: with a thread open the badge is still the Needs an Answer number ({r})")
     await open_thread(pg, 'job:p121')
-    r = await pg.evaluate("() => ({ total: msgUnreadTotal().n, N: p2nMsgN().n, badges: [...document.querySelectorAll('#tb-chat, [data-sub=\"chat\"], [data-v=\"chat\"]')].filter(e => e.getClientRects().length).map(e => (e.querySelector('.n') || {}).textContent || '') })")
-    want = '' if before - 2 == 0 else str(before - 2)
-    c.ok(r['total'] == 0 and r['N'] == before - 2 and all(x == want for x in r['badges']), f'unread: reading the thread lowers every place by its 2 ({before} to {r})')
+    r = await pg.evaluate("() => ({ total: msgUnreadTotal().n, N: p2nMsgN().n, needs: ydMsgNeeds().length, badges: [...document.querySelectorAll('#tb-chat, [data-sub=\"chat\"], [data-v=\"chat\"]')].filter(e => e.getClientRects().length).map(e => (e.querySelector('.n') || {}).textContent || '') })")
+    # one row per thread: reading it takes its row off Needs an Answer, and its 2 lines off Team
+    want = '' if before - 1 == 0 else str(before - 1)
+    c.ok(r['total'] == 0 and r['N'] == before - 1 and r['N'] == r['needs'] and all(x == want for x in r['badges']), f'unread: reading the thread takes its row off every place ({before} to {r})')
     # the phone: the back bar carries the same number as the tab
     b2, pg2, errs2 = await fresh(p, 'u_alberto', phone=True)
     await pg2.evaluate("() => { const t = msgDirectWith('u_chen', true); t.t.msgs.push({ id: 'pm1', by: 'Chen Biron', fromUid: 'u_chen', text: 'Can you bring the ladder back to the shop?', t: '9/3, 10:00 AM', at: '2026-09-03T10:00:00', files: [] }); setCurrent('p121'); msgOpen('job:p121'); }")
@@ -341,7 +390,7 @@ async def t_client(c, p):
 async def main():
     c = Checks()
     async with async_playwright() as p:
-        for t in (t_migrate, t_dm, t_field_money, t_assistant, t_task, t_unread, t_phone, t_client):
+        for t in (t_migrate, t_dm, t_field_money, t_assistant, t_task, t_list_keeps, t_unread, t_phone, t_client):
             try:
                 await t(c, p)
             except Exception as e:
