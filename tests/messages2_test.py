@@ -342,12 +342,27 @@ async def t_voice(c, p):
 VISIBLE = "s => { const e = document.querySelector(s); return !!(e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden') }"
 
 
+async def to_list(pg, c=None, who=''):
+    """From the office's Messages page (Needs an Answer first, the approved Your Day page) to the list of conversations,
+    as a person gets there: New Message asks who it is to; Cancel leaves the list behind it (search, every chat, a job's
+    chat, the owner's All Chats). 12-20: these walks still expected the old list straight from the bottom bar."""
+    if await pg.locator('#yd-chat [data-ydnewmsg]:visible').count():
+        await pg.click('#yd-chat [data-ydnewmsg]'); await pg.wait_for_timeout(300)
+        t = await pg.evaluate("() => { const h = document.querySelector('#mbm .mbm-hd h3'); return h && h.getClientRects().length ? h.innerText.trim() : ''; }")
+        if c: c.ok(bool(t), f'{who}: New Message on Messages asks who it is to ({t!r})')
+        if t: await pg.click('#mbm #mbm-cancel'); await pg.wait_for_timeout(250)
+
+
 async def t_screen(c, p):
     # the phone: Chat in the bottom bar opens the list, no job chrome
     b, pg, errs = await fresh(p, 'u_alan', phone=True)
     await pg.evaluate("() => { setCurrent('p121'); view = 'dash'; render(); }")
     await pg.click('.mtabs [data-mv="chat"]')
     await pg.wait_for_timeout(300)
+    # the bottom bar's Messages is the Messages page (yourday_test walks it); no job chrome on it
+    y = await pg.evaluate(f"""() => {{ const vis = {VISIBLE}; return {{ view, yd: vis('#yd-chat'), sub: vis('#subnav'), hdr: vis('#projhdr') }} }}""")
+    c.ok(y['view'] == 'chat' and y['yd'] and not y['sub'] and not y['hdr'], f"screen: the bottom bar's Messages opens the Messages page, not a job ({y})")
+    await to_list(pg, c, 'screen')
     r = await pg.evaluate(f"""() => {{ const vis = {VISIBLE};
         return {{ view, list: vis('#msg-side'), thread: vis('.msg-main'), sub: vis('#subnav'), hdr: vis('#projhdr'), h2: (document.querySelector('#msg-side h2') || {{}}).innerText,
           rows: [...document.querySelectorAll('#msg-side .msg-row')].map(e => [Math.round(e.getBoundingClientRect().height), !!e.querySelector('.msg-av')]), search: vis('#msg-q'), compose: vis('#msg-new'), sw: document.documentElement.scrollWidth,
@@ -412,6 +427,7 @@ async def t_screen(c, p):
     await pg.evaluate("() => { setCurrent('p121'); view = 'dash'; render(); }")
     await pg.click('#tb-chat')
     await pg.wait_for_timeout(300)
+    await to_list(pg)
     r = await pg.evaluate(f"""() => {{ const vis = {VISIBLE}, a = document.querySelector('#msg-side').getBoundingClientRect(), m = document.querySelector('.msg-main').getBoundingClientRect(), c = document.querySelector('#v-chat .chat-compose').getBoundingClientRect();
         return {{ side: vis('#msg-side'), main: vis('.msg-main'), beside: a.right <= m.left + 1 && Math.abs(a.top - m.top) < 4, sub: vis('#subnav'), hdr: vis('#projhdr'), crumbs: document.getElementById('crumbs').innerText.trim(),
           cur: (msgCur() || {{}}).key, top: msgRowsOf(msgThreadsFor(), msgMe())[0].T.key, pinned: c.bottom <= innerHeight && innerHeight - c.bottom < 40 }} }}""")
@@ -445,8 +461,10 @@ async def t_screen(c, p):
     # the job's own tabs: Mail and Chat, never two that read as chat
     await pg.evaluate("() => { setCurrent('p121'); view = 'dash'; render(); }")
     await pg.wait_for_timeout(200)
-    tabs = await pg.evaluate("() => [...document.querySelectorAll('#subnav [data-sub]')].map(e => e.innerText.trim())")
-    c.ok('Mail' in tabs and 'Chat' not in tabs and 'Messages' not in tabs, f"screen: the job's tabs read Mail; Chat is the header's and the bar's, never a second chat tab ({[x for x in tabs if x in ('Mail', 'Chat', 'Messages')]})")
+    # (the job page's eight tabs, src/jobpage.js: Overview to Documents; its mail is no longer a tab, so the rule left to
+    # hold is that no job tab reads as a second chat)
+    tabs = await pg.evaluate("() => [...document.querySelectorAll('#subnav button, #subnav a')].filter(e => e.getClientRects().length).map(e => e.innerText.trim())")
+    c.ok(len(tabs) >= 6 and 'Overview' in tabs and 'Chat' not in tabs and 'Messages' not in tabs, f"screen: the job's tabs carry no second chat; Messages is the header's and the bar's ({tabs})")
     c.ok(not errs, f'screen desktop: no page errors {errs[:2]}')
     await b.close()
 
@@ -474,8 +492,9 @@ async def new_chat(pg, keys, title='', extra=None):
 async def t_newchat(c, p):
     b, pg, errs = await fresh(p, 'u_chen')
     await go(pg, 'chat')
-    await pg.click('#msg-new')
-    await pg.wait_for_timeout(200)
+    # New Message on the Messages page is the sheet itself (it was the list's own New Message, one page further in)
+    await pg.click('#yd-chat [data-ydnewmsg]' if await pg.locator('#yd-chat [data-ydnewmsg]:visible').count() else '#msg-new')
+    await pg.wait_for_timeout(300)
     r = await pg.evaluate("""() => { const m = document.getElementById('mbm');
         return { groups: [...m.querySelectorAll('.msg-pgh')].map(e => e.innerText.trim()), sarah: !!m.querySelector('[data-f="p_u:u_klein"]'), maya: [...m.querySelectorAll('.msg-person')].some(e => /Maya/.test(e.innerText) && /Architect/.test(e.innerText)),
           vendor: [...m.querySelectorAll('.msg-person')].some(e => /Satish Electric/.test(e.innerText) && /by email/.test(e.innerText)), mobile: [...m.querySelectorAll('.msg-person.off')].map(e => e.innerText).join(' | '),
@@ -569,6 +588,7 @@ async def t_owner(c, p):
     std0 = await pg.evaluate("() => JSON.stringify((DB.company || {}).standard || null).length")
     await pg.click('.mtabs [data-mv="chat"]')
     await pg.wait_for_timeout(250)
+    await to_list(pg)
     mine = await pg.evaluate("() => [...document.querySelectorAll('#msg-side .msg-row')].map(e => e.dataset.msgopen)")
     c.ok('dm:th_seed_dm' not in mine, f"owner: My Chats holds only his own ({len(mine)} rows)")
     await pg.tap('[data-msgscope="all"]')
