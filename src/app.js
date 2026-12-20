@@ -195516,7 +195516,9 @@ function flMeetAsk(c, R) {
       const ch = flMailChoice(c, R);
       if (ch) {
         // the card leads with the client's own words ("honed Calacatta"), then the option it records
-        const said = ((ch.sentence.match(/\b(?:go with|choose|chose|pick|picked|like|decided on)\s+(?:the\s+)?([^,.;—]+?)(?=\s+for\b|[,.;—]|$)/i) || [])[1] || "").trim(),
+        // "we'd like to go with the honed Calacatta": "like to" is not the choice, the verb after it is (the card read
+        // “to go with the honed…” once Today cut a title at nine words, and nobody could tell what was chosen)
+        const said = ((ch.sentence.match(/\b(?:go with|choose|chose|pick|picked|like(?!\s+to\b)|decided on)\s+(?:the\s+)?([^,.;—]+?)(?=\s+for\b|[,.;—]|$)/i) || [])[1] || "").trim(),
           who0 = (DB.clients.find((x) => x.id === R.clientId) || {}).name || "The client";
         ch.summary = `${who0}: “${said || ch.sentence.slice(0, 60)}” for ${ch.d.clientTitle || ch.d.name}, chosen by email${ch.option ? ` — records ${ch.option.label}` : ""}`;
       }

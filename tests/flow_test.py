@@ -73,8 +73,10 @@ async def sync(pg, *uids):
     for u in uids: await pg.evaluate("async u => { __MS.as(u); return await __MS.sync(u); }", u)
 
 async def home(pg, uid):
-    # Home is Today (lane "today"): All opened in full is every row the person has there, as Caught for You's "more" is
-    await pg.evaluate("u => { __MS.as(u); try { tdCatchAll = true; tdyTabSet('all'); tdyAllOpen = true; } catch (e) {} view = 'home'; render(); }", uid); await pg.wait_for_timeout(400)
+    # Home is Today (lane "today"): All opened in full is every row the person has there, as Caught for You's "more" is.
+    # Today keeps Caught for You behind the quiet line at its foot (src/today2.js): the person opens that line to
+    # reach a catch, so the walk does too.
+    await pg.evaluate("u => { __MS.as(u); try { tdCatchAll = true; tdyTabSet('all'); tdyAllOpen = true; } catch (e) {} try { td2QuietOpen = true; } catch (e) {} view = 'home'; render(); }", uid); await pg.wait_for_timeout(400)
 
 ROWS = """() => [...document.querySelectorAll('#v-home .td-do .td-card, #v-home .td-catch .td-card, #v-home .h4r[data-ea]')].filter(e => e.getClientRects().length)
   .map(e => ({ text: e.innerText.replace(/\\s+/g, ' ').slice(0, 220), data: e.dataset.ea || '', verb: ((e.querySelector('[data-tdverb], [data-tdcatch], .h4-act, em') || {}).innerText || '').trim() }))"""
@@ -527,7 +529,9 @@ async def s_owner(p, c):
     b, pg, errs = await fresh(p, ['u_owner'], '2026-09-23')
     try:
         await inject(pg, 'E206'); await sync(pg, 'u_owner')
-        v = await press_any(pg, 'u_owner', r'PW1', r'^Make It a Task$')
+        # Today cuts a row's title at nine words (src/today2.js), so the row reads "The Alt-2 filing for 45 Cranberry
+        # needs the owner…" with the date beside it; the PW1 is named on the task sheet it opens
+        v = await press_any(pg, 'u_owner', r'PW1|Alt-2 filing for 45 Cranberry', r'^Make It a Task$')
         m = await modal(pg)
         c.ok(v and m and m['fields'].get('due') == '2026-09-28' and 'PW1' in m['fields'].get('title', ''), f"owner: the PW1 deadline opens a task due 9/28 ({m and m['fields']})")
         if m:
