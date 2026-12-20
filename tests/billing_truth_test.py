@@ -484,7 +484,12 @@ async def t_labels(C, p, phone):
     # $104,999.32 since the Accounting lane's set-aside (BACKLOG §1.35 item 1); the check not yet deposited stays outside it
     # ($104,538.77 since lane F, 11-12: 121 State earns $460.55 less once its cost on no estimate line is in its EAC, so
     # $460.55 more of the cash received is set aside)
-    C.ok(abs(t['safe'] - 104538.77) < 0.01, f'LBL {dev}: outside Safe to Spend (still $104,538.77): {t}')
+    # ($103,010.54 since 12-17, commit 831d73e: only approved hours post to job cost (Alan, 12-16). 121 State's 30.07
+    # submitted hours, $1,365.28, are no longer cost, so it earns $1,528.23 less and that much more of its cash is set
+    # aside. Approving those hours gives back $104,538.77, which the next check proves.)
+    C.ok(abs(t['safe'] - 103010.54) < 0.01, f'LBL {dev}: outside Safe to Spend (still $103,010.54): {t}')
+    ap = await js(pg, "const T = (DB.time || []).filter(x => (x.projectId === 'p121' || x.project === 'p121') && 'submitted' === x.status); T.forEach(x => x.status = 'approved'); const v = PRED.safeToSpend.figure(); T.forEach(x => x.status = 'submitted'); return { n: T.length, safe: v, back: PRED.safeToSpend.figure() };")
+    C.ok(ap['n'] > 0 and abs(ap['safe'] - 104538.77) < 0.01 and abs(ap['back'] - 103010.54) < 0.01, f'LBL {dev}: the hours not approved are the whole gap: approved, Safe to Spend is $104,538.77: {ap}')
     await sign_in(pg, 'u_owner')
     await nav_to(pg, 'jobs', 'ovjobs')
     tt = await pg.evaluate("() => (document.getElementById('v-ovjobs') || document.body).innerText")
