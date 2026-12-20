@@ -155646,6 +155646,22 @@ function clWireStrip(root) {
                     )}${/[.!?]$/.test(String(src.note || src.notes).trim()) ? "" : "."}`
                 : ""
             }`));
+        // The foreman's working words (a staff name, a cost guess) never reach the client's copy. The app does not
+        // draft what its own send gate refuses (cxGate): those sentences go to Internal Notes, once, for the PM.
+        if ("dec" !== link.kind && "function" == typeof cxHits) {
+          const cl = clientOf(p),
+            re = cxStaffRe(cl),
+            kept = new Set(),
+            tidy = (txt, must) => {
+              const H = cxHits(txt, cl, re);
+              if (!H.length) return txt;
+              const out = cxClean(txt, cl, re);
+              return must && !out ? txt : (H.forEach((h) => kept.add(h)), out);
+            };
+          (co.title = tidy(co.title, !0)), (co.memo = tidy(co.memo));
+          (co.lines || []).forEach((l) => ((l.item = tidy(l.item, !0)), (l.desc = tidy(l.desc))));
+          kept.size && (co.internal = [co.internal || "", `From the field note, kept off the client's copy: ${[...kept].join(" ")}`].filter(Boolean).join("\n"));
+        }
         clTaskSweep();
         save(),
           render(),
