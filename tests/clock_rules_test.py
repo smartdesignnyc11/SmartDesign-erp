@@ -553,10 +553,54 @@ async def s_review2(p):
 CLOSE_M = "() => { try { mbCloseModal(); } catch (e) {} document.querySelectorAll('#mbm').forEach(e => e.remove()); }"
 
 
+# ------------------------------------------------------------------------------------------- the foreman's own lunch
+FM_CARD = """(sel) => { const c = document.querySelector('#ftoday-body ' + sel); if (!c) return null; scrollTo(0, 0); const r = c.getBoundingClientRect(), b = c.querySelector('[data-tkpin], [data-tksa="in"]'), br = b ? b.getBoundingClientRect() : null;
+  const blue = [...document.querySelectorAll('#ftoday-body .btn.primary')].filter(x => { const q = x.getBoundingClientRect(); return q.height && q.top < innerHeight; }).map(x => x.innerText.trim().split('\\n')[0]);
+  return { text: c.innerText.replace(/\\n+/g, ' / '), folded: !!c.closest('.pr-more'), seen: r.height > 0 && r.bottom <= innerHeight, btn: b ? b.innerText.trim() : '', btnSeen: !!br && br.height >= 40 && br.bottom <= innerHeight, blue } }"""
+
+
+async def s_foreman(p):
+    """found 12-20: the foreman's Today folded the clock's own cards under More for Today, closed, so on lunch his screen
+    still read Clock Out, offered no Clock In and never asked Still on lunch?"""
+    b, ctx, pg, errs = await new_phone(p)
+    await at(pg, '08:00'); await sign_in(pg, 'u_angel'); await go(pg, 'ftoday')
+    await tap(pg, '.view.on [data-fclock="in"]'); await pg.wait_for_timeout(800)
+    await at(pg, '12:00'); await go(pg, 'ftoday')
+    await clock_out_choice(pg, 'lunch'); await pg.wait_for_timeout(500)
+    e = await entry(pg, 'em1')
+    c = await pg.evaluate(FM_CARD, '[data-tkpause]')
+    ok('R11', e and e['paused'] and c and 'On lunch since 12:00 PM' in c['text'], f'the foreman on lunch: his Today says so ({c and c["text"][:60]!r})')
+    ok('R11', c and not c['folded'] and c['seen'] and c['btn'] == 'Clock In' and c['btnSeen'], f'with Clock In on the first screen, not under More for Today ({c and (c["folded"], c["seen"], c["btn"], c["btnSeen"])})')
+    ok('R11', c and c['blue'] == ['Clock In'], f'Clock In is the one blue button while he is on lunch ({c and c["blue"]})')
+    ok(0, await side(pg) <= 0, "the foreman's Today on lunch does not scroll sideways")
+    await at(pg, '12:31'); await go(pg, 'ftoday')
+    c = await pg.evaluate(FM_CARD, '[data-tkstill]')
+    ok('R11', c and 'Still on lunch?' in c['text'] and 'Still on Lunch' in c['text'] and not c['folded'] and c['seen'] and c['btnSeen'], f'at 30 minutes his Today asks Still on lunch? on the first screen ({c and (c["text"][:70], c["folded"], c["seen"])})')
+    await tap(pg, '#ftoday-body [data-tkstill] [data-tksa="in"]'); await pg.wait_for_timeout(500)
+    e = await entry(pg, 'em1')
+    left = await pg.evaluate("() => ({ cards: document.querySelectorAll('#ftoday-body [data-tkpause], #ftoday-body [data-tkstill]').length, blue: [...document.querySelectorAll('#ftoday-body .f-hero .btn.primary')].map(x => x.innerText.trim().split('\\n')[0].slice(0, 9)), toast: [...document.querySelectorAll('.toast')].map(t => t.innerText).join(' ') })")
+    ok('R11', e and not e['paused'] and not e['out'] and left['cards'] == 0 and 'Clocked in at' in left['toast'], f'Clock In takes him off lunch, says so, and the card goes ({e and (e["paused"], e["out"])}, {left["cards"]}, {left["toast"][:50]!r})')
+    ok('R11', left['blue'] == ['Clock Out'], f'and Clock Out is the blue button again ({left["blue"]})')
+    # the same page from the field app's Clock tab: a break at 2:00
+    await pg.evaluate("() => { try { localStorage.setItem('sd.fieldapp', '1') } catch (e) {} }")
+    await at(pg, '14:00'); await sign_in(pg, 'u_angel')
+    await pg.wait_for_selector('#fa-bar [data-fa-tab=clock]', timeout=8000)
+    await tap(pg, '#fa-bar [data-fa-tab=clock]'); await pg.wait_for_timeout(500)
+    await clock_out_choice(pg, 'break'); await pg.wait_for_timeout(500)
+    c = await pg.evaluate(FM_CARD, '[data-tkpause]')
+    ok('R11', c and 'On a break since 2:00 PM' in c['text'] and not c['folded'] and c['btnSeen'], f'in the field app, the Clock tab shows his break with Clock In ({c and (c["text"][:50], c["folded"], c["btnSeen"])})')
+    await tap(pg, '#ftoday-body [data-tkpin]'); await pg.wait_for_timeout(500)
+    e = await entry(pg, 'em1')
+    ok('R11', e and not e['paused'] and not e['out'], f'and Clock In there ends the break ({e and (e["paused"], e["out"])})')
+    await pg.evaluate("() => { try { localStorage.removeItem('sd.fieldapp') } catch (e) {} }")
+    ok(0, not errs, f'no page errors on the foreman\'s lunch ({errs[:2]})')
+    await b.close()
+
+
 async def main():
     async with async_playwright() as p:
         want = sys.argv[1:]
-        for fn in (s_location, s_day, s_jobs, s_review, s_review2):
+        for fn in (s_location, s_day, s_jobs, s_review, s_review2, s_foreman):
             if want and fn.__name__[2:] not in want: continue
             try:
                 await fn(p)
@@ -573,7 +617,8 @@ async def main():
              'R7': 'review 7: no site location only on a field job',
              'R8': 'second review 1: the coordinator stands in for the foreman only with a reason',
              'R9': 'second review 2: a day in two punches is judged whole and never locks',
-             'R10': 'second review 3: changed times go back to the first step'}
+             'R10': 'second review 3: changed times go back to the first step',
+             'R11': "the foreman's own lunch and break: where he is and Clock In, on his first screen"}
     bad = 0
     print()
     for r in names:
