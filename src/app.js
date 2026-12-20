@@ -139154,22 +139154,7 @@ function thDecWire(box, dc) {
   const send = box.querySelector("#ops-send");
   send && (send.onclick = () => thDecSend(dc));
   const chase = box.querySelector("#ops-chase");
-  chase &&
-    (chase.onclick = () => {
-      const w = opsPeople().find((x) => x.id === dc.contactId) || null;
-      if (
-        ((dc.chased = (dc.chased || 0) + 1),
-        thDecStamp(dc, `Chased ${w ? w.name : dc.owner}${w && w.phone ? ` · ${w.phone}` : ""}`),
-        log(`Chased ${w ? w.name : dc.owner} on: ${dc.name}`),
-        save(),
-        render(),
-        toastDone(`Chased ${w ? w.name : dc.owner} — ${dc.chased} time${1 === dc.chased ? "" : "s"} now`),
-        w && w.phone)
-      )
-        try {
-          window.location.href = `tel:${w.phone.replace(/[^\d+]/g, "")}`;
-        } catch (e) {}
-    });
+  chase && (chase.onclick = () => thDecChase(dc));
   const decide = box.querySelector("#ops-decide");
   decide &&
     (decide.onclick = () => {
@@ -139177,6 +139162,22 @@ function thDecWire(box, dc) {
     });
   const raise = box.querySelector("#ops-raise");
   raise && (raise.onclick = () => opsRaiseCO({ kind: "dec", id: dc.id }));
+}
+// One Chase for a decision, wherever its button is (the Decisions page's card, the job's Decisions tab): it counts the
+// chase, stamps the decision's timeline and dials the person when a number is on file. From another page the toast
+// carries Open, to the decision.
+function thDecChase(dc, open) {
+  const w = opsPeople().find((x) => x.id === dc.contactId) || null;
+  (dc.chased = (dc.chased || 0) + 1),
+    thDecStamp(dc, `Chased ${w ? w.name : dc.owner}${w && w.phone ? ` · ${w.phone}` : ""}`),
+    log(`Chased ${w ? w.name : dc.owner} on: ${dc.name}`),
+    save(),
+    render(),
+    toastDone(`Chased ${w ? w.name : dc.owner} — ${dc.chased} time${1 === dc.chased ? "" : "s"} now`, "function" == typeof open ? open : void 0);
+  if (w && w.phone)
+    try {
+      window.location.href = `tel:${w.phone.replace(/[^\d+]/g, "")}`;
+    } catch (e) {}
 }
 function thDecSend(dc) {
   const c = clientOf(),
