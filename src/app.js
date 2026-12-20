@@ -3718,6 +3718,7 @@ function applyRole() {
     }),
     ROLE_VIEWS[r].includes(view) ||
       (void 0 !== MB_VIEWS && MB_VIEWS.includes(view) && mbAccess()) ||
+      navPart(r, view) ||
       navBlocked(r, view),
     (navRoleSeen = r);
 }
@@ -3795,6 +3796,17 @@ function roleHome(r) {
     h = IA_HOME[r];
   } catch (e) {}
   return h && V.includes(h) ? h : ["home", "ftoday", "time", "route", "client", "sday", "dash"].find((v) => V.includes(v)) || V[0];
+}
+// A page a role opens in part. The controller opens The Firm (Alan, 2026-12-20): the firm's side of Settings, where the
+// entities and the company block with the license number live, and only those cards (ydFirmScope draws that). A job's
+// Project Settings and the rest of the firm's page stay with the owner and the PM, so "proj" is not in the role's list
+// and every other gate on it stays shut.
+function navPart(r, v) {
+  try {
+    return "controller" === r && "proj" === v && "company" === settingsMode;
+  } catch (e) {
+    return !1;
+  }
 }
 function navBlocked(r, v) {
   const was = navRoleSeen;
@@ -3965,6 +3977,7 @@ let view = "dash",
 function setView(v) {
   ROLE_VIEWS[role()].includes(v) ||
     ("undefined" != typeof MB_VIEWS && MB_VIEWS.includes(v) && mbAccess()) ||
+    navPart(role(), v) ||
     (navBlocked(role(), v), (v = view)),
     (view = v),
     document.querySelector(".rail")?.classList.remove("open"),
@@ -157193,6 +157206,9 @@ const OS_SKIP = new Set([
     ".ph, .hb-head, h1, h2, h3, h4, .card, table, .dg, .gantt-wrap, .lcard, .empty, .t2-list, .board, .oc-board, form, textarea, .fm-row, .fm-card";
 function osIsStrip(el) {
   if (el.matches(OS_TILES) || el.matches(OS_STOP) || el.querySelector(OS_TILES + ", " + OS_STOP)) return !1;
+  // a labelled field of a card's form (.f, and .f2, two of them side by side) is the form, not a strip of controls: on
+  // the phone the Company block's fields were gathered into one row that ran past the card, the license number with them
+  if (el.matches(".f, .f2") && el.closest(".card")) return !1;
   const ctl = [...el.querySelectorAll("button, select, input:not([type=hidden]), [role=tab]")].filter(osVis);
   if (!ctl.length || ctl.length > 14) return !1;
   const c = el.cloneNode(!0);

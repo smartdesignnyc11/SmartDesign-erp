@@ -213,6 +213,67 @@ async def no_bounce(p, phone):
         await b.close()
 
 
+async def controller_firm(p, phone):
+    """Alan, 12-20: the controller opens The Firm in Company Settings: the entities and the company block with the license
+    number, and nothing else of that page (not Users and Roles, the approval rules, the Item Library, Data or a job's
+    Project Settings). The owner and the PM keep the whole page; billing gets no row."""
+    dev = 'phone' if phone else 'desktop'
+    FIRM = """() => { const v = document.getElementById('v-proj'), vis = e => e && e.getClientRects().length > 0;
+      return { view, mode: settingsMode, cards: [...v.querySelectorAll('h3')].filter(vis).map(h => h.textContent.trim().slice(0, 40)),
+        toproj: vis(v.querySelector('#settings-toproj')), lead: ((v.querySelector('#settings-bar .lead') || {}).textContent || '').trim(),
+        bounced: [...document.querySelectorAll('.toast')].map(e => e.innerText.trim()).filter(t => /is opened by|not open to your role/.test(t))[0] || '' } }"""
+    b, pg, errs = await open_app(p, phone)
+    await sign_in(pg, 'u_controller')
+    await go(pg, 'cosettings'); await pg.wait_for_timeout(300)
+    row = pg.locator('.view.on [data-ydrow]:visible', has_text='The Firm').first
+    c.ok(await row.count() == 1, f'controller {dev}: Company Settings offers The Firm')
+    if await row.count():
+        await row.locator('.yd-t').first.click(); await pg.wait_for_timeout(500)
+        r = await pg.evaluate(FIRM)
+        c.ok(r['view'] == 'proj' and r['mode'] == 'company' and not r['bounced'], f'controller {dev}: The Firm opens ({r})')
+        c.ok(len(r['cards']) == 2 and any(x.startswith('Legal Entities') for x in r['cards']) and any(x.startswith('Company') for x in r['cards']),
+             f"controller {dev}: The Firm shows the entities and the company block, nothing else ({r['cards']})")
+        c.ok(not r['toproj'] and 'Users' not in r['lead'] and 'approval' not in r['lead'].lower(), f"controller {dev}: no Project Settings switch, and the heading names only what is there ({r['toproj']}, {r['lead']!r})")
+        over = await pg.evaluate("""() => { const card = document.getElementById('co-lic').closest('.card'), R = card.getBoundingClientRect();
+          return [...card.querySelectorAll('input, select, textarea, button')].filter(e => e.getClientRects().length && (e.getBoundingClientRect().right > R.right - 4 || e.getBoundingClientRect().left < R.left)).map(e => e.id || e.textContent.trim().slice(0, 20)) }""")
+        c.ok(not over, f'controller {dev}: every field of the company block sits inside its card ({over})')
+        await pg.fill('#co-lic', 'HIC 2099-CHK'); await pg.click('#co-save'); await pg.wait_for_timeout(300)
+        lic = await pg.evaluate("() => DB.company.lic")
+        c.ok(lic == 'HIC 2099-CHK', f'controller {dev}: the license number saves ({lic!r})')
+    # a job's Project Settings stays closed, and is not offered on the job
+    await pg.evaluate("() => { document.querySelectorAll('.toast').forEach(t => { t.textContent = ''; }); setCurrent('p121'); setView('dash'); settingsMode = 'project'; setView('proj'); }")
+    await pg.wait_for_timeout(400)
+    r = await pg.evaluate("() => ({ view, mode: settingsMode })")
+    c.ok(r['view'] != 'proj', f"controller {dev}: a job's Project Settings is still not theirs ({r})")
+    await pg.evaluate("() => { setCurrent('p121'); setView('dash'); }"); await pg.wait_for_timeout(400)
+    links = await pg.evaluate("() => [...document.querySelectorAll('.view.on [data-plgo], .view.on .jp-more a, .view.on .jp-more button')].filter(e => e.getClientRects().length).map(e => e.textContent.trim())")
+    c.ok(not any(re.search(r'Job Settings|Project Settings', x) for x in links), f'controller {dev}: the job offers no Job Settings ({links})')
+    # the blank license is theirs to fill in
+    await pg.evaluate("() => { DB.company.lic = ''; save(); }")
+    await go(pg, 'obligations'); await pg.wait_for_timeout(300)
+    await pg.evaluate("() => document.querySelectorAll('.toast').forEach(t => { t.textContent = ''; })")
+    fill = pg.locator('.view.on [data-ydact="lic"]:visible').first
+    c.ok(await fill.count() == 1, f'controller {dev}: the blank license offers Fill It In')
+    if await fill.count():
+        await fill.click(); await pg.wait_for_timeout(500)
+        r = await pg.evaluate(FIRM)
+        c.ok(r['view'] == 'proj' and r['mode'] == 'company' and not r['bounced'] and any(x.startswith('Company') for x in r['cards']), f'controller {dev}: Fill It In lands on the company block ({r})')
+    c.ok(not errs, f'controller {dev} firm: errors {errs[:2]}')
+    # the owner and the PM keep the whole page; billing gets no row
+    for uid in ('u_owner', 'u_alan'):
+        await sign_in(pg, uid)
+        await pg.evaluate("() => { settingsMode = 'company'; setView('proj'); }"); await pg.wait_for_timeout(400)
+        r = await pg.evaluate(FIRM)
+        c.ok(len(r['cards']) >= 10 and any(x.startswith('Users') for x in r['cards']) and r['toproj'], f"{uid} {dev}: the whole Settings page, as before ({len(r['cards'])} cards, {r['toproj']})")
+    await sign_in(pg, 'u_billing')
+    if await pg.evaluate("() => (ROLE_VIEWS[role()] || []).includes('cosettings')"):
+        await go(pg, 'cosettings'); await pg.wait_for_timeout(300)
+        c.ok(await pg.locator('.view.on [data-ydrow]:visible', has_text='The Firm').count() == 0, f'billing {dev}: no row for The Firm')
+    await pg.evaluate("() => { settingsMode = 'company'; setView('proj'); }"); await pg.wait_for_timeout(300)
+    c.ok(await pg.evaluate("() => view") != 'proj', f'billing {dev}: The Firm stays closed')
+    await b.close()
+
+
 async def main():
     only = sys.argv[1:]
     async with async_playwright() as p:
@@ -222,6 +283,7 @@ async def main():
                 if not only or 'team' in only: await team_as(p, uid, phone)
             if not only or 'pages' in only: await owner_pages(p, phone)
             if not only or 'bounce' in only: await no_bounce(p, phone)
+            if not only or 'firm' in only: await controller_firm(p, phone)
         if not only or 'pm' in only: await pm_settings(p)
     sys.exit(c.done())
 
