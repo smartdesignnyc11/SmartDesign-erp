@@ -346,10 +346,14 @@ function jpRisks() {
           A.push({ go: ["ovs", o.key], t: `Over budget: ${ovsWhat(o)}, +${money(o.over)}`, why: `${o.by.length ? `Taken over by ${o.by.map((x) => x.label).join(", ")}. ` : ""}${OVS_MONEY_LINE}`, when: "" }),
         );
   } catch (e) {}
+  // a signed job with no schedule from its contract: nothing is measured, so nothing is ready to bill (src/schedbuild.js)
+  try {
+    "function" == typeof sbRiskRows && A.push(...sbRiskRows());
+  } catch (e) {}
   return A.sort((a, b) => String(a.when || "").localeCompare(String(b.when || "")));
 }
-const JP_RISK_VERB = { ovs: "Review", dec: "Get an Answer", mat: "Expedite", po: "Review the Order", bill: "Review the Bill", task: "Open the Task", insp: "Book It", iss: "Open the RFI", permit: "Open the Permit", action: "Open the Task", view: "Open" };
-const JP_RISK_KIND = { ovs: "Overrun", dec: "Decision", mat: "Order", po: "Order", bill: "Bill", task: "Schedule", insp: "Inspection", iss: "RFI", permit: "Permit", action: "Task", view: "Site" };
+const JP_RISK_VERB = { sched: "Build the Schedule", ovs: "Review", dec: "Get an Answer", mat: "Expedite", po: "Review the Order", bill: "Review the Bill", task: "Open the Task", insp: "Book It", iss: "Open the RFI", permit: "Open the Permit", action: "Open the Task", view: "Open" };
+const JP_RISK_KIND = { sched: "Schedule", ovs: "Overrun", dec: "Decision", mat: "Order", po: "Order", bill: "Bill", task: "Schedule", insp: "Inspection", iss: "RFI", permit: "Permit", action: "Task", view: "Site" };
 function jpApprJob(a) {
   const o = a.open || {};
   if (o.project) return o.project;
@@ -488,7 +492,7 @@ function jpPanelRows(id, p) {
     return jpRisks().map((a, i) => {
       const [k, rid] = a.go,
         line = "mat" === k ? jpBuyLine(rid) : null,
-        key = act(`risk:${i}`, () => ("view" === k ? jpGo(rid) : "ovs" === k ? ovsSheet(rid) : line ? jpBuyOpen(line) : openEditor(k, rid)));
+        key = act(`risk:${i}`, () => ("view" === k ? jpGo(rid) : "ovs" === k ? ovsSheet(rid) : "sched" === k ? sbOpen(rid) : line ? jpBuyOpen(line) : openEditor(k, rid)));
       return { key: key, kind: JP_RISK_KIND[k] || "Item", when: a.when ? fmt(a.when) : "", tone: "bad", title: a.t.replace(/^Decision: /, ""), why: [a.why, a.act].filter(Boolean).map((s) => String(s).trim().replace(/[^.!?]$/, "$&.")).join(" "), act: line && !(line.ordered || line.po) ? "Order" : JP_RISK_VERB[k] || "Open" };
     });
   if ("appr" === id)

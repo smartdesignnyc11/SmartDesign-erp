@@ -1478,8 +1478,21 @@ def j4_friday_review(p):
     for page in REVIEW_PAGES:
         sc = open_job(p, page)
         if page == 'Schedule':
-            p.expect(bool(re.search(r'\b(9/8|9/9|9/1\d|9/2\d|Sep \d)', sc.text)) and not sc.has('No Schedule'),
-                     'the schedule shows 214 Lincoln\'s next three weeks', sc.excerpt('Schedule', 8))
+            # the signed job has no schedule until the PM builds it from the contract and approves it (Alan, 12-20;
+            # src/schedbuild.js): the Schedule says so and Build the Schedule is its one blue button
+            if sc.find('Build the Schedule', exact=True):
+                p.tap('Build the Schedule', exact=True, expect='Approve the Schedule')
+                sh = p.look()
+                p.expect(bool(re.search(r'demolition', sh.text, re.I)) and bool(re.search(r'framing', sh.text, re.I)) and 'Nothing goes on the schedule until you approve' in sh.text,
+                         'Build the Schedule proposes a task for each contract line (demolition, framing, ...) and makes nothing before approval', sh.excerpt('Build the Schedule', 10))
+                p.tap('Approve the Schedule', exact=True)
+                p.expect(bool(re.search(r'schedule approved', p.scr.toast, re.I)), 'a toast that the schedule is approved, with its dates', p.scr.toast)
+                sc = open_job(p, 'Schedule')
+            # a true pass: the contract's own work is on the schedule with dates in the next three weeks, and nothing
+            # still says the contract has lines with no task (the old check passed over an empty schedule)
+            p.expect(bool(re.search(r'\b(9/8|9/9|9/1\d|9/2\d|Sep \d)', sc.text)) and not sc.has('No Schedule') and bool(re.search(r'demolition', sc.text, re.I))
+                     and not re.search(r'contract lines? ha(s|ve) no task', sc.text, re.I),
+                     'the schedule shows 214 Lincoln\'s next three weeks, built from its contract lines', sc.excerpt('Schedule', 8))
         if page == 'Budget':
             p.expect(bool(cost_rows(sc.text)), 'Budget shows budget, committed and actual for each estimate line', sc.excerpt('Budget', 10))
             over = over_lines(sc.text)

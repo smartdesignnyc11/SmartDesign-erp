@@ -9987,13 +9987,18 @@ async function docAction(c, d, a) {
         act(`${d.number} put on ${job.project.name}, ${{ only: "their only job", picked: "the job chosen for it", address: "the client's job at its address" }[ch.why] || "its job"}`)),
       !d.projectId && appConfirm("Create a project for this contract now?"))
     ) {
+      // A job opened by signing starts with no schedule: it is built from this contract's lines and approved by the
+      // PM (src/schedbuild.js). It used to start as a copy of 121 State's 39 tasks, which nobody approved and the
+      // client could see on their Schedule.
       const own = estOwnAddr(d),
-        p = projectFromTemplate(own ? own.split(",")[0].trim() : d.title || c.name, own || c.propertyAddr || "", nextWork(today()), "");
+        p = blankProject(own ? own.split(",")[0].trim() : d.title || c.name, own || c.propertyAddr || "", nextWork(today()), "");
       (p.clientId = c.id), DB.projects.push(p), (d.projectId = p.id);
     }
     {
       const on = (DB.projects || []).find((p) => p.id === d.projectId);
-      toast(`Contract and schedule of values set${on ? " on " + on.project.name : ""}`, estJobOpen(on));
+      // signed with no schedule from its lines: the next step is said here, for the people who may take it
+      ("function" == typeof sbSignedToast && sbSignedToast(on, `Contract and schedule of values set on ${on ? on.project.name : ""}`, estJobOpen(on))) ||
+        toast(`Contract and schedule of values set${on ? " on " + on.project.name : ""}`, estJobOpen(on));
     }
   }
   if ("revise" === a) {
@@ -36706,7 +36711,24 @@ const wd = (a, b) => {
   for (; sign > 0 ? d < e : d > e; ) (d = addDays(d, sign)), d.getDay() > 0 && d.getDay() < 6 && (n += sign);
   return n;
 };
-function lineNeedBy(p, l) {
+function lineNeedBy(p, l, key) {
+  // the task tied to this line (its own, t.lineRef; or the task that uses a supply-only line, t.matLines: the schedule
+  // built from the contract, src/schedbuild.js) dates it before any guess by trade: with one task per contract line,
+  // two plumbing lines no longer both read the first plumbing task
+  try {
+    if (!key) {
+      const c = DB.clients.find((x) => x.id === p.clientId),
+        d = c && [...(c.estimates || []), ...(c.changeOrders || [])].find((x) => (x.lines || []).includes(l));
+      d && (key = ctKey(d, l));
+    }
+    if (key) {
+      const tied = p.tasks.filter((t) => t.lineRef === key || (t.matLines || []).includes(key)).sort((a, b) => a.start.localeCompare(b.start));
+      if (tied.length) {
+        const t = tied.find((x) => "done" !== x.status) || tied[tied.length - 1];
+        return { needBy: t.start, task: t };
+      }
+    }
+  } catch (e) {}
   const code = l.code || codeForLine(l),
     trades = (COST_CODES.find((c) => c[0] === code) || [])[2] || [],
     ts = p.tasks
@@ -43049,7 +43071,8 @@ docAction = async function (c, d, a) {
         (d.title = "Proposal" === d.title ? p.project.name : d.title),
         save(),
         render(),
-        toast(`Job created: ${p.project.name} — schedule, purchasing and costs live there now`, estJobOpen(p));
+        ("function" == typeof sbSignedToast && sbSignedToast(p, `Job created: ${p.project.name}`, estJobOpen(p))) ||
+          toast(`Job created: ${p.project.name} — schedule, purchasing and costs live there now`, estJobOpen(p));
     }
   }
   return (
@@ -130507,45 +130530,10 @@ function opsStudioBoot() {
         "design" !== d.template
       ) {
         const p = DB.projects.find((x) => x.id === d.projectId);
-        if (p && !p.tasks.some((t) => "build" === (t.track || "build") && !t.gen)) {
-          const tpl = projectFromTemplate(p.project.name, p.project.addr, nextWork(today()), ""),
-            map = {};
-          tpl.tasks.forEach((t) => {
-            map[t.id] = uid("t");
-          }),
-            tpl.tasks.forEach((t) => {
-              (t.id = map[t.id]),
-                (t.deps = t.deps.map((x) => map[x] || x)),
-                (t.origStart = t.start),
-                (t.origEnd = t.end),
-                (t.history = []);
-            });
-          (() => p.tasks.find((t) => "sp_done" === t.id))() &&
-            tpl.tasks.filter((t) => !t.deps.length).forEach((t) => t.deps.push("sp_done")),
-            p.tasks.push(...tpl.tasks),
-            tpl.materials.forEach((m) => {
-              m.taskId = map[m.taskId] || m.taskId;
-            }),
-            p.materials.push(...tpl.materials),
-            tpl.inspections.forEach((i) => {
-              (i.gates = map[i.gates] || i.gates), (i.after = map[i.after] || i.after);
-            }),
-            p.inspections.push(...tpl.inspections);
-          const sc = tpl.tasks.find((t) => /substantial completion/i.test(t.name));
-          sc && (p.project.scTaskId = sc.id), (p.project.target = ""), (p.baseline = null);
-          const keep = S;
-          (S = p), applyHolidays();
-          try {
-            log(
-              `${d.number} converted — ${tpl.tasks.length} construction tasks added to the schedule from the template; set the sequence, then the baseline follows the contract`,
-            );
-          } finally {
-            (S = keep), applyHolidays();
-          }
-          opsSetBaseline(p, today(), `contract ${d.number} signed`),
-            // the last toast of a convert names the job it went on, with Open (it said only the task count)
-            toast(`${d.number} converted on ${p.project.name} — ${tpl.tasks.length} construction tasks added; review the sequence on Schedule`, () => (setCurrent(p.id), setView("sched")));
-        } else p && !p.baseline && opsSetBaseline(p, today(), `contract ${d.number} signed`);
+        // Signing no longer copies 121 State's phases onto the job (Alan, 12-20: the schedule is built from this
+        // contract's lines and nothing is scheduled without the PM's approval; src/schedbuild.js). A job that has
+        // its build tasks takes its baseline here; one that has none takes it when the schedule is approved.
+        p && p.tasks.some((t) => "build" === (t.track || "build") && !t.gen) && !p.baseline && opsSetBaseline(p, today(), `contract ${d.number} signed`);
       }
     } catch (e) {
       console.warn("ops convert", e);

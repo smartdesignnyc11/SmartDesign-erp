@@ -93,7 +93,7 @@ function bbLineNeed(p, c, d, l, key, src) {
     leftIssued = null != matIssuedLeft ? Math.min(matIssuedLeft, issuedLeft) : issuedLeft,
     onlyDraft = drafts.length > 0 && leftIssued >= 1 && (sub || left < 1);
   if (!onlyDraft && (remaining < 1 || left < 1)) return null;
-  const { needBy: needBy, task: tk } = lineNeedBy(p, l),
+  const { needBy: needBy, task: tk } = lineNeedBy(p, l, key),
     lead = sub ? BB_BUYOUT_DAYS : l.leadWeeks ? 5 * +l.leadWeeks : 5,
     orderBy = needBy ? addWork(needBy, -lead, !1) : "",
     funds = clientFundsLedger().find((r) => r.key === key);

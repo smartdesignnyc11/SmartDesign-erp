@@ -183,7 +183,8 @@ function td2CatchDue(nm, x) {
       return e ? String(e.by || "").slice(0, 10) : "";
     }
   } catch (e) {}
-  return "";
+  // a detector that knows its own date says it on the row (the signed job with no schedule: the day it was signed)
+  return String((x && x.due) || "").slice(0, 10);
 }
 function td2CatchItems(apprIds) {
   const S = TD2_CATCH_ROWS[role()];
