@@ -241,6 +241,17 @@ async def t_list_keeps(c, p):
             await pg.wait_for_timeout(400)
             r2 = await pg.evaluate("() => ({ team: msgUnreadTotal().n, N: p2nMsgN().n, key: (msgCur() || {}).key, shown: (document.getElementById('chat-list') || {}).innerText || '' })")
             c.ok(r2['key'] == 'job:p121' and 'vanity' in r2['shown'] and r2['team'] == 0 and r2['N'] == r['N'] - 1, f"{d} list: opening the row shows the thread, and then it is read ({r['N']} to { {k: v for k, v in r2.items() if k != 'shown'} })")
+        # New Message draws the old list with a thread behind its sheet: that thread is not read by it either
+        await pg.evaluate("() => { setCurrent('p121'); setView('dash'); }")
+        await sign_in(pg, 'u_alberto')
+        await pg.evaluate("() => { setCurrent('p121'); msgOpen('job:p121'); }")
+        await send(pg, '@Chen the tile is two boxes short')
+        await sign_in(pg, 'u_chen')
+        await pg.evaluate("() => { setCurrent('p121'); setView('chat'); }"); await pg.wait_for_timeout(300)
+        u0 = await pg.evaluate("() => msgUnreadTotal().n")
+        await pg.click('#yd-chat [data-ydnewmsg]'); await pg.wait_for_timeout(400)
+        u1 = await pg.evaluate("() => ({ n: msgUnreadTotal().n, sheet: !!document.getElementById('mbm') && document.getElementById('mbm').getClientRects().length > 0 })")
+        c.ok(u0 >= 1 and u1['sheet'] and u1['n'] == u0, f"{d} list: New Message opens its sheet and reads no thread behind it ({u0} to {u1})")
         c.ok(not errs, f'{d} list: no page errors {errs[:2]}')
         await b.close()
 

@@ -5469,7 +5469,9 @@ function renderProj() {
         ($("#ent-name").value = ""),
         ($("#ent-ein").value = ""),
         save(),
-        renderEntities());
+        // the whole page, not the list alone: the list's Remove buttons are wired when the page draws, and were dead
+        // after an entity was added until the next visit
+        render());
     }),
     document.querySelectorAll("[data-delent]").forEach(
       (b) =>
@@ -5478,12 +5480,18 @@ function renderProj() {
           const id = b.dataset.delent;
           (DB.projects.some((p) => p.entityId === id) &&
             !appConfirm("Projects use this entity; they will move to the first entity. Continue?")) ||
-            ((DB.entities = DB.entities.filter((e) => e.id !== id)),
-            DB.projects.forEach((p) => {
-              p.entityId === id && (p.entityId = DB.entities[0].id);
-            }),
-            save(),
-            renderEntities());
+            (() => {
+              if (!coMoneyRules()) return void toast("The owner removes an entity");
+              const gone = DB.entities.find((e) => e.id === id),
+                moved = DB.projects.filter((p) => p.entityId === id).length;
+              (DB.entities = DB.entities.filter((e) => e.id !== id)),
+                DB.projects.forEach((p) => {
+                  p.entityId === id && (p.entityId = DB.entities[0].id);
+                }),
+                gone && audit("entity", gone.name, "removed", gone, null, moved ? `${moved} project${1 === moved ? "" : "s"} moved to ${DB.entities[0].name}` : ""),
+                save(),
+                render();
+            })();
         }),
     ),
     ($("#plog").innerHTML = S.log.length
@@ -13977,6 +13985,32 @@ const AP_DEFAULTS = {
 function entityName(id) {
   return (DB.entities || []).find((e) => e.id === id)?.name || "—";
 }
+// the company block's fields, as the audit trail names them
+const CO_FIELDS = [
+  ["name", "company name"],
+  ["lic", "license number"],
+  ["addr", "address"],
+  ["phone", "phone"],
+  ["email", "email"],
+  ["terms", "payment terms"],
+  ["ret", "default retainage %"],
+  ["tax", "sales tax %"],
+  ["pe", "estimate prefix"],
+  ["pc", "change order prefix"],
+  ["pi", "invoice prefix"],
+  ["tc", "terms and conditions"],
+  ["costVar", "cost overrun threshold %"],
+  ["minMargin", "minimum margin %"],
+];
+// Who changes the firm's money rules and removes an entity: a role that opens the whole Settings page. A role that
+// opens it in part (navPart: the controller) reads them.
+function coMoneyRules() {
+  try {
+    return (ROLE_VIEWS[role()] || []).includes("proj");
+  } catch (e) {
+    return !1;
+  }
+}
 function audit(kind, refId, action, before, after, note, who) {
   DB.audit.push({
     id: uid("au"),
@@ -22227,23 +22261,30 @@ function wire() {
     }),
     document.querySelectorAll("#p-days button").forEach((b) => (b.onclick = () => b.classList.toggle("on"))),
     ($("#co-save").onclick = () => {
-      const co = DB.company;
+      // The company block prints on every estimate, change order and invoice, and holds the firm's money rules (sales
+      // tax, default retainage, the two leak thresholds). A change is never silent: the audit trail says who changed
+      // what, from what to what. The money rules stay with whoever opens the whole page (coMoneyRules): the
+      // controller's part of it is the name, the license number, the address and the terms.
+      const co = DB.company,
+        before = Object.fromEntries(CO_FIELDS.map(([k]) => [k, co[k]])),
+        rules = coMoneyRules();
       (co.name = $("#co-name").value),
         (co.lic = $("#co-lic").value),
         (co.addr = $("#co-addr").value),
         (co.phone = $("#co-phone").value),
         (co.email = $("#co-email").value),
         (co.terms = $("#co-terms").value),
-        (co.ret = +$("#co-ret").value || 0),
-        (co.tax = +$("#co-tax").value || 0),
+        rules && ((co.ret = +$("#co-ret").value || 0), (co.tax = +$("#co-tax").value || 0)),
         (co.pe = $("#co-pe").value || "EST"),
         (co.pc = $("#co-pc").value || "CO"),
         (co.pi = $("#co-pi").value || "INV"),
         (co.tc = $("#co-tc").value),
-        (co.costVar = +$("#co-var").value || 0),
-        (co.minMargin = +$("#co-margin").value || 0),
+        rules && ((co.costVar = +$("#co-var").value || 0), (co.minMargin = +$("#co-margin").value || 0));
+      const changed = CO_FIELDS.filter(([k]) => String(null == before[k] ? "" : before[k]) !== String(null == co[k] ? "" : co[k]));
+      if (!changed.length) return void toast("Nothing changed in the company block");
+      audit("company", "company", "edited", Object.fromEntries(changed.map(([k]) => [k, before[k]])), Object.fromEntries(changed.map(([k]) => [k, co[k]])), `Changed: ${changed.map(([, l]) => l).join(", ")}`),
         save(),
-        toast("Company saved");
+        toast(`Company saved: ${changed.map(([, l]) => l).join(", ")}`);
     }),
     ($("#chat-send").onclick = () => sendChat()),
     $("#chat-text").addEventListener("keydown", (e) => {
@@ -75586,9 +75627,13 @@ function entEdit(id) {
         submit: id ? "Save" : "Add entity",
         onSubmit: (f) => {
           if (!f.name) return toast("A legal name"), !1;
+          const was = id ? { name: e.name, type: e.type, ein: e.ein } : null,
+            now = { name: f.name, type: f.type, ein: f.ein };
           id
-            ? Object.assign(e, { name: f.name, type: f.type, ein: f.ein })
+            ? Object.assign(e, now)
             : DB.entities.push({ id: uid("ent"), name: f.name, type: f.type, ein: f.ein }),
+            // an entity is who a job, an account, a bill and a payroll run belong to: adding or changing one is on the trail
+            (!id || JSON.stringify(was) !== JSON.stringify(now)) && audit("entity", f.name, id ? "edited" : "created", was, now),
             save(),
             render();
         },
@@ -207537,7 +207582,7 @@ renderChat = function () {
   // before the person had seen it.
   let behind = !1;
   try {
-    behind = "function" == typeof ydOffice && ydOffice() && !ydMsg.thread;
+    behind = "function" == typeof ydOffice && ydOffice() && (!ydMsg.thread || !!ydMsg.composing);
   } catch (e) {}
   !listMode && !behind && "chat" === view && msgSeenSet(T, u) && save();
 };

@@ -499,6 +499,7 @@ function ydFirmScope() {
   // the page is one piece of the document for every role: what was shut for the controller opens again for the next
   // person who signs in on this device
   v.querySelectorAll("[data-ydfirmshut]").forEach((c) => ((c.style.display = ""), c.removeAttribute("data-ydfirmshut")));
+  v.querySelectorAll("[data-ydfirmlock]").forEach((e) => ((e.disabled = !1), e.removeAttribute("data-ydfirmlock"), e.removeAttribute("title")));
   if (!part) return;
   v.querySelectorAll(".card").forEach((c) => {
     if (c.parentElement && c.parentElement.closest(".card")) return;
@@ -506,6 +507,12 @@ function ydFirmScope() {
       t = h ? h.textContent.trim() : "";
     YD_FIRM_PART.some((re) => re.test(t)) || "none" === c.style.display || ((c.style.display = "none"), c.setAttribute("data-ydfirmshut", "1"));
   });
+  // the firm's money rules and removing an entity stay with whoever opens the whole page (coMoneyRules, src/app.js)
+  ["co-ret", "co-tax", "co-var", "co-margin"].forEach((id) => {
+    const e = document.getElementById(id);
+    e && ((e.disabled = !0), e.setAttribute("data-ydfirmlock", "1"), (e.title = "The owner changes this"));
+  });
+  v.querySelectorAll("[data-delent]").forEach((b) => ((b.style.display = "none"), b.setAttribute("data-ydfirmshut", "1")));
   const bar = v.querySelector("#settings-bar");
   if (bar) {
     bar.querySelectorAll(".acts button").forEach((b) => b.remove());

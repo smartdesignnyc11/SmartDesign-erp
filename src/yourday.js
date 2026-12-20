@@ -1257,7 +1257,7 @@ document.addEventListener(
       e.preventDefault();
       // New Message asks who it is to, at once (12-20: it opened the list of conversations, where a second New Message
       // asked). The list is behind the sheet, so a job's chat or an old conversation is still one tap away.
-      return void ("function" == typeof cmCompose ? cmCompose() : "function" == typeof gcCompose ? gcCompose() : ((ydMsg.thread = !0), render(), "function" == typeof msgNewThread && msgNewThread()));
+      return void ("function" == typeof cmCompose ? cmCompose() : "function" == typeof gcCompose ? gcCompose() : ((ydMsg.thread = !0), (ydMsg.composing = !0), render(), (ydMsg.composing = !1), "function" == typeof msgNewThread && msgNewThread()));
     }
     if ((b = at("#yd-chat [data-ydopenmsg]"))) {
       e.preventDefault();

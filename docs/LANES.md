@@ -2,6 +2,17 @@
 
 The chief of staff keeps this board current. A lane is one build agent in its own git worktree (`.claude/worktrees/<name>`, branch `lane-<name>`). Lanes never push or merge. The main session merges them one at a time and runs the full net after each.
 
+## 2026-12-18 to 12-20: main session on `claude/max-window-1217` (no lanes; Alan: "at a normal pace")
+
+| Work | Where | Status |
+|---|---|---|
+| The plus menu's own pages: Flag, Document, Delivery, Meeting, RFI / RFQ, Change Order, Camera | `src/field*.js`, the field walks | On the test site; waiting on Alan's look. Request Material waits on Alberto and Angel |
+| The before-master repairs, each reproduced by a failing check first: Buy Board rows on Today, Reconcile on the phone, buttons that bounced a role Home, the foreman's New Drawings, New Message, Messages marking a hidden thread read, Reply on a team question, Expedite on At Risk, Chase and Ask on a job's Decisions | `src/app.js`, `buyboard.js`, `acctpages.js`, `companypages.js`, `phonerows.js`, `yourday.js`, `jobpage.js`, their suites | Done; on the test site |
+| The controller's Firm (Alan's yes, 12-20): Legal Entities and the Company block only; audit lines on Save Company and entity changes; money rules and Remove held back | `src/app.js` (`navPart`, `coMoneyRules`), `src/companypages.js` (`ydFirmScope`), `tests/company_test.py` | Built; in the pre-merge run |
+| Chief of staff's read | the whole branch | Read 12-20: merge with follow-ups |
+| Merge to master (Alan's yes, 12-20) | `--no-ff` | Waiting on the pre-merge run on the final build |
+| The schedule from the signed contract (Alan's yes, 12-20) | spec first; journey J9 | After the merge |
+
 ## 2026-12-17 evening: the two-hour window (Alan: "max out everything we can in the next 2 hours")
 Eleven agents on the top model, for this window only. Build lanes each in their own worktree from `claude/max-window-1217`; they never push or merge. Every browser run goes through `tests/slot.sh` (four cores, four slots). The main session merges one at a time.
 
@@ -23,8 +34,8 @@ Eight agents were stopped from the app at about 23:05, mid-work. None was restar
 
 | Lane | Branch | Left | Next |
 |---|---|---|---|
-| **FA-Plans** | `worktree-agent-ac50cde66e2589ba9` | Reported; merged into `claude/max-window-1217` (`d01d76c`) | Net on the merge: project 79, plans 56, app 112, hold 77, Spanish 120, baseline 10, phase report 29, all green. Chief of staff's read owed. |
-| **FA-Day** | `worktree-agent-a2b144517578d2e1d` | Reported; merged (`9ab2a23`) | Its own net green; the main session's net on the branch with both merges is running with the task page. Chief of staff's read owed. |
+| **FA-Plans** | `worktree-agent-ac50cde66e2589ba9` | Reported; merged into `claude/max-window-1217` (`d01d76c`) | Net on the merge: project 79, plans 56, app 112, hold 77, Spanish 120, baseline 10, phase report 29, all green. Chief of staff's read 12-20. |
+| **FA-Day** | `worktree-agent-a2b144517578d2e1d` | Reported; merged (`9ab2a23`) | Its own net green; the main session's net on the branch with both merges is running with the task page. Chief of staff's read 12-20. |
 | **LEDGER** | `worktree-agent-aba3410ea9d91ef05` | Reported: Amend Invoice, `amend_invoice_test` 52 of 52; p0money 139 of 140, red on master too | Not merged. Verify, chief of staff's read, then merge. Alan's call: keep both Amend and Edit (default yes). |
 | **FA-Reports** | `worktree-agent-a85496e6c8e9561d5` | Two full commits (reports as PDF, the walk) and a WIP | Not reported. Needs a lane to finish and report. |
 | **FA-Chat** | `worktree-agent-afb729219adab9c91` | One full commit (Save to Job Notes, Create RFI and Punch List, Mute) and a WIP on its walks | Not reported. |

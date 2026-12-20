@@ -237,9 +237,23 @@ async def controller_firm(p, phone):
         over = await pg.evaluate("""() => { const card = document.getElementById('co-lic').closest('.card'), R = card.getBoundingClientRect();
           return [...card.querySelectorAll('input, select, textarea, button')].filter(e => e.getClientRects().length && (e.getBoundingClientRect().right > R.right - 4 || e.getBoundingClientRect().left < R.left)).map(e => e.id || e.textContent.trim().slice(0, 20)) }""")
         c.ok(not over, f'controller {dev}: every field of the company block sits inside its card ({over})')
+        was = await pg.evaluate("() => ({ n: DB.audit.length, tax: DB.company.tax, ret: DB.company.ret, v: DB.company.costVar, m: DB.company.minMargin })")
+        # the firm's money rules (tax, retainage, the two leak thresholds) are not the controller's to change, on the
+        # screen or by the save; and no entity is theirs to remove
+        lock = await pg.evaluate("""() => { const vis = e => e && e.getClientRects().length > 0; const o = {};
+          ['co-ret', 'co-tax', 'co-var', 'co-margin'].forEach(id => { const e = document.getElementById(id); o[id] = !!(e && (e.disabled || e.readOnly)); e && (e.disabled = false, e.readOnly = false, e.value = '99'); });
+          o.remove = [...document.querySelectorAll('#v-proj [data-delent]')].filter(vis).length; return o }""")
+        c.ok(all(lock[k] for k in ('co-ret', 'co-tax', 'co-var', 'co-margin')) and lock['remove'] == 0, f'controller {dev}: tax, retainage and the thresholds are read only, and no entity offers Remove ({lock})')
         await pg.fill('#co-lic', 'HIC 2099-CHK'); await pg.click('#co-save'); await pg.wait_for_timeout(300)
-        lic = await pg.evaluate("() => DB.company.lic")
-        c.ok(lic == 'HIC 2099-CHK', f'controller {dev}: the license number saves ({lic!r})')
+        now = await pg.evaluate("""() => ({ lic: DB.company.lic, tax: DB.company.tax, ret: DB.company.ret, v: DB.company.costVar, m: DB.company.minMargin,
+          au: DB.audit.slice(-3).filter(a => a.kind === 'company').map(a => ({ action: a.action, by: a.by, role: a.role, note: a.note, lic: [(a.before || {}).lic, (a.after || {}).lic] })) })""")
+        c.ok(now['lic'] == 'HIC 2099-CHK', f"controller {dev}: the license number saves ({now['lic']!r})")
+        c.ok([now['tax'], now['ret'], now['v'], now['m']] == [was['tax'], was['ret'], was['v'], was['m']], f"controller {dev}: a forced value on a money rule does not save ({was} to {now})")
+        c.ok(len(now['au']) == 1 and now['au'][0]['role'] == 'controller' and now['au'][0]['lic'][1] == 'HIC 2099-CHK' and 'license' in now['au'][0]['note'].lower(),
+             f"controller {dev}: the change is on the audit trail with who and what ({now['au']})")
+        n1 = await pg.evaluate("() => DB.audit.length")
+        await pg.click('#co-save'); await pg.wait_for_timeout(200)
+        c.ok(await pg.evaluate("() => DB.audit.length") == n1, f'controller {dev}: saving with nothing changed writes no audit line')
     # a job's Project Settings stays closed, and is not offered on the job
     await pg.evaluate("() => { document.querySelectorAll('.toast').forEach(t => { t.textContent = ''; }); setCurrent('p121'); setView('dash'); settingsMode = 'project'; setView('proj'); }")
     await pg.wait_for_timeout(400)
@@ -265,6 +279,16 @@ async def controller_firm(p, phone):
         await pg.evaluate("() => { settingsMode = 'company'; setView('proj'); }"); await pg.wait_for_timeout(400)
         r = await pg.evaluate(FIRM)
         c.ok(len(r['cards']) >= 10 and any(x.startswith('Users') for x in r['cards']) and r['toproj'], f"{uid} {dev}: the whole Settings page, as before ({len(r['cards'])} cards, {r['toproj']})")
+        ow = await pg.evaluate("""() => { const vis = e => e && e.getClientRects().length > 0; return { locked: ['co-ret', 'co-tax', 'co-var', 'co-margin'].filter(id => { const e = document.getElementById(id); return e.disabled || e.readOnly }), remove: [...document.querySelectorAll('#v-proj [data-delent]')].filter(vis).length } }""")
+        c.ok(not ow['locked'] and ow['remove'] >= 1, f'{uid} {dev}: the money rules and Remove are theirs as before ({ow})')
+    await sign_in(pg, 'u_owner')
+    await pg.evaluate("() => { settingsMode = 'company'; setView('proj'); }"); await pg.wait_for_timeout(300)
+    await pg.fill('#ent-name', 'Check Holdings LLC'); await pg.click('#ent-add'); await pg.wait_for_timeout(300)
+    eid = await pg.evaluate("() => (DB.entities.find(e => e.name === 'Check Holdings LLC') || {}).id")
+    n0 = await pg.evaluate("() => DB.audit.length")
+    await pg.evaluate("id => { const b = document.querySelector(`#v-proj [data-delent=\"${id}\"]`); b && b.click(); }", eid); await pg.wait_for_timeout(300)
+    au = await pg.evaluate("n => DB.audit.slice(n).filter(a => a.kind === 'entity').map(a => ({ action: a.action, ref: a.refId, by: a.by }))", n0)
+    c.ok(any(x['action'] == 'removed' and x['ref'] == 'Check Holdings LLC' for x in au) and not await pg.evaluate("() => DB.entities.some(e => e.name === 'Check Holdings LLC')"), f'owner {dev}: removing an entity is on the audit trail ({au})')
     await sign_in(pg, 'u_billing')
     if await pg.evaluate("() => (ROLE_VIEWS[role()] || []).includes('cosettings')"):
         await go(pg, 'cosettings'); await pg.wait_for_timeout(300)
