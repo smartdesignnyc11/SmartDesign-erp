@@ -112,6 +112,8 @@ async def two_jobs(c, pg):
     async def convert(eid):
         await pg.evaluate("([cid, eid]) => { clientOpen = cid; clientTab = 'fin'; finTab = 'estimates'; docOpen = {kind: 'estimate', id: eid}; view = 'clients'; render(); }", [r['cid'], eid])
         await pg.wait_for_timeout(300)
+        # a toast with links stays up while the mouse rests on it; a person taps it away before pressing what is under it
+        await pg.evaluate("() => { const t = document.getElementById('toast'); t && t.classList.contains('on') && t.click(); }")
         await pg.locator(f'#doc-{eid} [data-docact="convert"]').first.click(); await pg.wait_for_timeout(300)
         return await pg.evaluate("() => { const m = document.getElementById('mbm'); return m ? m.innerText : ''; }")
     m1 = await convert(r['e1'])
@@ -294,6 +296,8 @@ async def job_tasks(c, pg):
     async def pick_then_cancel(val):
         await pg.evaluate("([cid, eid]) => { try { mbCloseModal(); } catch (e) {} clientOpen = cid; clientTab = 'fin'; finTab = 'estimates'; docOpen = {kind: 'estimate', id: eid}; view = 'clients'; render(); }", [cid, eid])
         await pg.wait_for_timeout(300)
+        # a toast with links stays up while the mouse rests on it; a person taps it away before pressing what is under it
+        await pg.evaluate("() => { const t = document.getElementById('toast'); t && t.classList.contains('on') && t.click(); }")
         await pg.locator(f'#doc-{eid} [data-docact="convert"]').first.click(); await pg.wait_for_timeout(300)
         await pg.locator('#mbm [data-f="job"]').select_option(val); await pg.locator('#mbm #mbm-ok').click(); await pg.wait_for_timeout(400)
         await pg.locator('#mbm').get_by_role('button', name='Cancel').first.click(); await pg.wait_for_timeout(900)
