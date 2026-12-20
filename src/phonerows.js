@@ -518,11 +518,18 @@ PR_PAGE.ftoday = (v) => {
     // Materials to Check (a request for quote's quantities, src/app.js rfqForemanCardHtml) is his to do today: never folded
     // New Drawings (a revision waiting for his acknowledgement, plForYouHtml) is never folded either: work built from the
     // old sheet is a redo. It sat under More for Today, closed (12-20; plans_test had been red on it, and was not run)
-    keep = [hero, body.querySelector(":scope > .tkr-offers"), body.querySelector(":scope > .tkg-remind"), body.querySelector(":scope > .pl-fyou"), body.querySelector(":scope > .f-mine"), body.querySelector(":scope > .f-work"), body.querySelector(":scope > .f3-arriving"), body.querySelector(":scope > .rfq-fm"), body.querySelector(":scope > .f-you")].filter(Boolean),
+    // the clock's own cards (on lunch or a break with Clock In, Still on lunch?, hours held until he confirms when he
+    // left; tkHoldMount, src/fieldclock.js) come first, above the clock as on the crew's Clock page, and are never
+    // folded: folded, a foreman on lunch read Clock Out, had no Clock In and was never asked (12-20)
+    tk = [...body.querySelectorAll(":scope > .tkh-card")],
+    keep = [...tk, hero, body.querySelector(":scope > .tkr-offers"), body.querySelector(":scope > .tkg-remind"), body.querySelector(":scope > .pl-fyou"), body.querySelector(":scope > .f-mine"), body.querySelector(":scope > .f-work"), body.querySelector(":scope > .f3-arriving"), body.querySelector(":scope > .rfq-fm"), body.querySelector(":scope > .f-you")].filter(Boolean),
     clock = hero && hero.querySelector("[data-fclock]");
-  clock && clock.classList.add("primary");
+  // off the clock for lunch or a break, the safe next step is Clock In on that card, so it is the blue one
+  const back = tk.map((c) => c.querySelector('[data-tkpin], [data-tksa="in"]')).find(Boolean);
+  clock && clock.classList.toggle("primary", !back);
   // the one blue button is the clock: a blue elsewhere on the first two screens would be a second
-  keep.slice(1).forEach((c) => c.querySelectorAll(".btn.primary").forEach((b) => b.classList.remove("primary")));
+  keep.filter((c) => c !== hero).forEach((c) => c.querySelectorAll(".btn.primary").forEach((b) => b.classList.remove("primary")));
+  back && back.classList.add("primary");
   let more = body.querySelector(":scope > details.pr-more");
   if (!more) {
     more = document.createElement("details");

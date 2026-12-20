@@ -169,7 +169,8 @@ const FA_MENU = [
   { k: "req", t: "Material Requests", ic: "material", to: () => (faMay("req") ? { v: "req" } : null) },
   { k: "recv", t: "Deliveries", ic: "delivery", to: () => (faMay("recv") ? { v: "recv" } : faMay("fsite") ? { v: "fsite", at: "h:Deliveries" } : null) },
   // the driver's Documents page is his Receipts (MENU.driver); nobody else has a receipts page
-  { k: "receipts", t: "Receipts", ic: "receipt", to: () => ("driver" === role() && faMay("files") ? { v: "files" } : null) },
+  // it opens on his receipts (the page is the job's files; he came for the ones he snapped)
+  { k: "receipts", t: "Receipts", ic: "receipt", to: () => ("driver" === role() && faMay("files") ? { v: "files", pre: () => "undefined" != typeof fileFilter && (fileFilter = "receipt") } : null) },
   { k: "cos", t: "Change Orders", ic: "co", to: () => (faMay("jbill") && faMay("billing") ? { v: "billing", tab: "co" } : null) },
   { k: "safety", t: "Safety", ic: "safety", to: () => (faMay("fcrew") ? { v: "fcrew", at: "h:Safety" } : null) },
 ];
@@ -323,6 +324,7 @@ function faMenuGo(k) {
     to = it && it.to();
   if (!to) return faDraw();
   if (to.own) return faGoOwn(to.own);
+  to.pre && to.pre();
   faOpenView(to.v, it.t, to.at, null, to.tab);
 }
 function faSignOut() {

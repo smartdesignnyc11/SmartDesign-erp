@@ -13553,6 +13553,7 @@ async function uploadFiles(fileList, opts = {}) {
           cat: opts.cat || guessCat(f.name, f.type || ""),
           date: today(),
           by: S.project.userName || "",
+          byId: ("function" == typeof paMe && paMe().id) || "",
           link: opts.link || null,
           notes: opts.notes || "",
           shareClient: !1,
@@ -130963,14 +130964,26 @@ Object.assign(FILE_CATS, {
 // also stop sending them to a field phone (BACKLOG: before the live jobs load).
 const FILE_MONEY_CATS = ["purchase-order", "change-order", "contract", "invoice", "estimate"],
   fileIsMoney = (f) => !!f && FILE_MONEY_CATS.includes(f.cat),
-  fileFieldRole = () => "function" == typeof role && ["foreman", "crew", "driver"].includes(role());
+  fileFieldRole = () => "function" == typeof role && ["foreman", "crew", "driver"].includes(role()),
+  // a vendor's invoice the office filed carries the vendor's prices as well, and it shares its type with the store
+  // receipt the field snaps: a field person sees the receipts they added themselves and nobody else's (the driver's
+  // Receipts, the crew's Photos and the foreman's Documents listed and opened the invoices the coordinator filed)
+  fileMine = (f) => {
+    try {
+      const u = paMe();
+      return !!f && (f.byId ? f.byId === u.id : !!f.by && (f.by === (S && S.project && S.project.userName) || f.by === u.name));
+    } catch (e) {
+      return !1;
+    }
+  },
+  fileFieldHides = (f) => fileIsMoney(f) || (!!f && "receipt" === f.cat && !fileMine(f));
 // what a field person counts is what they see: the Documents tiles read the same list, without the money documents
 // (counts lint, 2026-10-21: the foreman's Added This Week read 11 over 8 rows)
 const fileFieldOnly = (fn) =>
   function () {
     if (!fileFieldRole() || !S || !Array.isArray(S.files)) return fn.apply(this, arguments);
     const all = S.files;
-    S.files = all.filter((f) => !fileIsMoney(f));
+    S.files = all.filter((f) => !fileFieldHides(f));
     try {
       return fn.apply(this, arguments);
     } finally {
@@ -130984,7 +130997,7 @@ const fileFieldOnly = (fn) =>
     if (!fileFieldRole() || !S || !Array.isArray(S.files)) return base.apply(this, arguments);
     const all = S.files;
     FILE_MONEY_CATS.includes(fileFilter) && (fileFilter = "all");
-    S.files = all.filter((f) => !fileIsMoney(f));
+    S.files = all.filter((f) => !fileFieldHides(f));
     try {
       return base.apply(this, arguments);
     } finally {
@@ -131013,6 +131026,8 @@ const fileFieldOnly = (fn) =>
 {
   const base = openFile;
   openFile = async function (id) {
+    // a field person never opens a document with prices, from a link in a chat or a task either
+    if (fileFieldRole() && S && fileFieldHides((S.files || []).find((x) => x.id === id))) return void toast("The office keeps this document");
     const f = fileWriteOk() ? (S.files || []).find((x) => x.id === id) : null;
     if (f && f.autoKey && f.link) {
       f.seen = !0;
