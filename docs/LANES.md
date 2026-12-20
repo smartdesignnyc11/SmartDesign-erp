@@ -10,8 +10,9 @@ The chief of staff keeps this board current. A lane is one build agent in its ow
 | The before-master repairs, each reproduced by a failing check first: Buy Board rows on Today, Reconcile on the phone, buttons that bounced a role Home, the foreman's New Drawings, New Message, Messages marking a hidden thread read, Reply on a team question, Expedite on At Risk, Chase and Ask on a job's Decisions | `src/app.js`, `buyboard.js`, `acctpages.js`, `companypages.js`, `phonerows.js`, `yourday.js`, `jobpage.js`, their suites | Done; on the test site |
 | The controller's Firm (Alan's yes, 12-20): Legal Entities and the Company block only; audit lines on Save Company and entity changes; money rules and Remove held back | `src/app.js` (`navPart`, `coMoneyRules`), `src/companypages.js` (`ydFirmScope`), `tests/company_test.py` | Built; in the pre-merge run |
 | Chief of staff's read | the whole branch | Read 12-20: merge with follow-ups |
-| Merge to master (Alan's yes, 12-20) | `--no-ff` | Waiting on the pre-merge run on the final build |
-| The schedule from the signed contract (Alan's yes, 12-20) | spec first; journey J9 | After the merge |
+| Merge to master (Alan's yes, 12-20) | `--no-ff` | **Merged 12-20** on build `120b6358`: suites green, screen lint 511 (master 513), cycle walk 1 of 10 per device, 61 failed checks (same as master). Not on the live site |
+| The driver's Receipts and the foreman's way back from Lunch (the chief of staff's follow-ups) | `src/fieldapp.js`, the field walks | Next; each reproduced first |
+| The schedule from the signed contract (Alan's yes, 12-20) | spec in `docs/PLAN.md`; journey J9 | After those two |
 
 ## 2026-12-17 evening: the two-hour window (Alan: "max out everything we can in the next 2 hours")
 Eleven agents on the top model, for this window only. Build lanes each in their own worktree from `claude/max-window-1217`; they never push or merge. Every browser run goes through `tests/slot.sh` (four cores, four slots). The main session merges one at a time.
