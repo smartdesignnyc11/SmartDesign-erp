@@ -387,7 +387,8 @@ async def run_meeting(c, p, uid, phone):
         opened = await pg.evaluate("""(id) => { const a = [...document.querySelectorAll('[data-tdrec]')].find(a => /^Minutes:/.test(a.innerText.trim())); if (!a) return false; a.click(); return true; }""", m['id'])
         await pg.wait_for_timeout(300)
         shown = await pg.evaluate("() => !!document.querySelector('#mbm .mm-minutes')")
-        c.ok(opened and shown, f'{tag}: {who} opens the minutes from Today')
+        seen = [] if opened and shown else await pg.evaluate("() => ({ view, tab: (typeof tdyTab !== 'undefined' ? tdyTab : ''), rows: document.querySelectorAll('[data-tdrec]').length, minutes: [...document.querySelectorAll('.view.on *')].filter(e => !e.children.length && /Minutes/.test(e.textContent)).map(e => e.textContent.slice(0, 60) + ' @' + e.className).slice(0, 5), more: [...document.querySelectorAll('.view.on .td-more')].map(e => e.innerText.slice(0, 30)), model: (() => { try { const T = td2Model(); return { tab: T.tab, all: (T.M.all || []).filter(i => i.kind === 'tdyMinutes').length, rows: T.rows.filter(x => x.it.kind === 'tdyMinutes').map(x => [x.sec, x.title]), shown: T.shown.filter(x => x.it.kind === 'tdyMinutes').length, hidden: T.hidden, open: tdyAllOpen, secs: T.secs.map(s => [s.k, s.rows.length, s.n]) }; } catch (e) { return String(e); } })() })")
+        c.ok(opened and shown, f'{tag}: {who} opens the minutes from Today ({opened}, {shown}, {seen})')
         if who == 'u_alan':
             c.ok(await pg.evaluate("() => /You owe/.test(document.querySelector('#mbm').innerText)"), f'{tag}: Alan sees what he owes first')
         await pg.evaluate("() => mbCloseModal()")

@@ -805,7 +805,10 @@ td2Model = function () {
         // dated later still waits on them and is never dropped)
         // an offer waits on the person's yes or no today, whatever its due date (lane T1)
         const offer = !!(x.it && "tdyTask" === x.it.kind && x.it.t && x.it.t.offeredToUid && x.it.t.offeredToUid === ((tdyMe() || {}).id || "-")),
-          sec = x.appr ? "appr" : "now" === x.sec || x.late || (x.due && x.due <= td) || offer ? "now" : "coming";
+          // the unread minutes of a meeting that has ended are today's to read, never Coming Up: they carry no due
+          // date (td2DueOf), so they fell to Coming Up and Today did not show them (meeting_mode_test, 12-20)
+          read = !!(x.it && "tdyMinutes" === x.it.kind),
+          sec = x.appr ? "appr" : "now" === x.sec || x.late || (x.due && x.due <= td) || offer || read ? "now" : "coming";
         void wk;
         return Object.assign(x, { sec: sec });
       })
@@ -1078,8 +1081,11 @@ function ydForward() {
   // its pass (Every Chain: the bank lines to review, the WIP, the money facts) stays a part of Ask's Findings tab
   if ("cos" === v && ydMay("home")) return (view = "home");
   if ("comms" === v && !ydMsgKeep && !("undefined" != typeof cmOpen && cmOpen) && !("undefined" != typeof cmSel && cmSel)) return (view = "chat"), (ydMsg.chip = "need"), (ydMsg.thread = !1);
-  // the Changes register (a change proposed to the price book, a rule) keeps its page: its Approve lives there
-  if ("meetings" === v && !ydMsgKeep && !("undefined" != typeof mtOpen && mtOpen) && !("undefined" != typeof mtTab && "changes" === mtTab) && ydMay("chat")) return (view = "chat"), (ydMsg.chip = "meet"), (ydMsg.thread = !1);
+  // Only the list of meetings moved to Messages. Every other tab of the Meetings page keeps its page, because it has
+  // no other home: the Changes register (its Approve lives there), Settings (the team meeting days, the watched
+  // folders) and what was learned. Forwarding them sent Settings and two toasts' Open links to Messages, so nobody
+  // could reach the meeting days.
+  if ("meetings" === v && !ydMsgKeep && !("undefined" != typeof mtOpen && mtOpen) && !("undefined" != typeof mtTab && mtTab && "meetings" !== mtTab) && ydMay("chat")) return (view = "chat"), (ydMsg.chip = "meet"), (ydMsg.thread = !1);
   if ("calendar" === v && ydMay("tkall") && !ydCalKeep) return (view = "tkall"), (tkMode = "cal");
 }
 {
@@ -1100,6 +1106,10 @@ function ydForward() {
       v = "tkall";
     }
     "calendar" !== v && (ydCalKeep = !1);
+    // leaving the Meetings page forgets its tab, so the next link to Meetings is the list again (in Messages)
+    try {
+      "meetings" !== v && "meetings" === view && "undefined" != typeof mtTab && (mtTab = "meetings");
+    } catch (e) {}
     const r = base.call(this, v);
     ydMsgKeep = !1;
     return r;
