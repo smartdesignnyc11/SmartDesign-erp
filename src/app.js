@@ -207515,8 +207515,14 @@ renderChat = function () {
   try {
     "job" === T.kind && !listMode && "function" == typeof CHAT_FIELD && CHAT_FIELD() ? chatDmBar() : document.getElementById("chat-dm")?.remove();
   } catch (e) {}
-  // read: the open thread is seen when it is on the screen
-  !listMode && "chat" === view && msgSeenSet(T, u) && save();
+  // read: the open thread is seen when it is on the screen. The office's Messages opens on its one list with the
+  // thread drawn behind it: that is not on the screen, and marking it read took the question off Needs an Answer
+  // before the person had seen it.
+  let behind = !1;
+  try {
+    behind = "function" == typeof ydOffice && ydOffice() && !ydMsg.thread;
+  } catch (e) {}
+  !listMode && !behind && "chat" === view && msgSeenSet(T, u) && save();
 };
 // what the empty box says: short, so it fits a phone on one line
 function msgPlaceholder(T, u) {

@@ -371,6 +371,8 @@ function ydMsgRows(chip) {
         return { id: c.id, at: x.at, title: `${ydMsgWho(c)}: ${ydMsgAbout(c)}`, meta: [ydMsgKind(c), ydMsgWhere(c)].filter(Boolean).join(" · "), when: ydAge(c.date), late: !0, act: "call" === c.channel ? "Call Back" : "Reply", run: () => ydMsgOpen(c), c: c };
       }
       const it = x.it;
+      // a team line's Reply opens its thread (it carries the thread's key, no destination): it used to fall through to
+      // the Messages list, the page the person was already on
       if ("raise" === x.kind) {
         let c = null;
         try {
@@ -378,7 +380,7 @@ function ydMsgRows(chip) {
         } catch (e) {}
         return { id: String(x.id), at: x.at, title: tdPlain((c && td2Txt(c.line1)) || it.title || "A question from the site"), meta: `From the site \u00b7 ${tdPlain((c && td2Txt(c.why)) || it.detail || "")}`, when: ydWhen(x.at), late: !0, act: "Answer", run: () => (c ? c.run() : mGo(it.open)) };
       }
-      return { id: String(x.id), at: x.at, title: tdPlain(it.title || "A message"), meta: tdPlain(it.detail || "Team"), when: ydWhen(x.at), late: !0, act: "Reply", run: () => (it.open ? mGo(it.open) : setView("chat")) };
+      return { id: String(x.id), at: x.at, title: tdPlain(it.title || "A message"), meta: tdPlain(it.detail || "Team"), when: ydWhen(x.at), late: !0, act: "Reply", run: () => (it.key && "function" == typeof msgOpen ? msgOpen(it.key) : it.open ? mGo(it.open) : setView("chat")) };
     });
   // To Decide: the Inbox's own list (cmToDecide), mail with something read from it to apply (a bill to enter, a COI to
   // file, a delivery date, a permit window): the work a message carries, oldest first. Each opens the message with
