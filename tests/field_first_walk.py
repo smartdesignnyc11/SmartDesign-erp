@@ -64,13 +64,17 @@ SETUP = """() => {
   if (!e) return false;
   e.breakMin = 0; e.pauses = [];
   save(); return true; }"""
-# a counter on the browser's two asks (location, notifications), installed before the app loads
+# a counter on the browser's two asks (location, notifications), installed before the app loads. The browser is one
+# that has not been asked about notifications yet (a new phone): a headless browser can start at "denied", where the app
+# rightly asks nothing, and then the walk could not see the ask on any build.
 ASK_INIT = """(() => { window.__ffAsk = { geo: 0, note: 0 };
   try { const G = navigator.geolocation; if (G) { const g = G.getCurrentPosition.bind(G), w = G.watchPosition.bind(G);
     G.getCurrentPosition = function (a, b, c) { window.__ffAsk.geo++; return g(a, b, c); };
     G.watchPosition = function (a, b, c) { window.__ffAsk.geo++; return w(a, b, c); }; } } catch (e) {}
   try { if (window.Notification) { const r = Notification.requestPermission.bind(Notification);
-    Notification.requestPermission = function () { window.__ffAsk.note++; return r.apply(null, arguments); }; } } catch (e) {} })();"""
+    let state = 'default';
+    Object.defineProperty(Notification, 'permission', { configurable: true, get: () => state });
+    Notification.requestPermission = function () { window.__ffAsk.note++; state = 'denied'; try { return Promise.resolve(r.apply(null, arguments)).then(() => state, () => state); } catch (e) { return Promise.resolve(state); } }; } } catch (e) {} })();"""
 
 results = []
 def step(ok, msg):
