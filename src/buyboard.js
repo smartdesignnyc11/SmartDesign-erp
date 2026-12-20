@@ -831,7 +831,12 @@ if ("function" == typeof poRefuse) {
 function bbQuote(L) {
   const R = L.filter(Boolean),
     why = bbPickWhy(R, "quote");
-  if (why) return toast(why);
+  if (why) {
+    // one need with no line to quote from is never a dead end: the refusal carries Link to a Line (as a draft order's
+    // refusal carries Link the Line), and the request is asked again from the line once it is linked
+    const miss = 1 === R.length && !["ffe", "request", "sub"].includes(R[0].kind) && !R[0].lineKey && bbLinkTarget(R[0]) ? R[0] : null;
+    return toast(why, miss ? { label: "Link to a Line", run: () => bbLinkLine(miss) } : void 0);
+  }
   const pid = R[0].p.id,
     req = R.filter((r) => "request" === r.kind);
   if (req.length) return bbPick.clear(), reqRfq(pid, req[0].q.id);

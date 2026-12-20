@@ -397,12 +397,48 @@ async def forwards(p):
     await b.close()
 
 
+async def buy_rows(p, phone):
+    """Every Buy Board row on the coordinator's Today does what its button says (12-20: Ask for Bids, Fix and Open did
+    nothing when pressed; the old Home's click listener took every press on a row and acted on four kinds only. The
+    labels were checked, and only Order was ever pressed)."""
+    who = f'u_chen {"phone" if phone else "desktop"}'
+    b, pg, errs = await open_app(p, phone)
+    await sign_in(pg, 'u_chen')
+    await go(pg, 'home')
+    verbs = await pg.evaluate("() => [...new Set([...document.querySelectorAll('.view.on .td-do .td-card[data-kind=\"tdyBuy\"]')].map(e => e.dataset.verb))]")
+    c.ok(len(verbs) >= (1 if phone else 2), f'{who}: the Buy Board rows on Today carry {verbs}, want a kind to press (two on the desktop)')
+    for v in verbs:
+        await go(pg, 'home'); await pg.wait_for_timeout(150)
+        hit = await pg.evaluate("""v => { const r = [...document.querySelectorAll('.view.on .td-do .td-card[data-kind="tdyBuy"]')].find(e => e.dataset.verb === v);
+          const b = r && (r.querySelector('[data-tdverb]') || (r.classList.contains('sel') && document.querySelector('.view.on [data-td2lead]')));
+          if (!b) return null; b.scrollIntoView({ block: 'center' }); b.setAttribute('data-ydpress', '1'); return (r.querySelector('[data-tdrec]') || r).innerText.trim().slice(0, 60); }""", v)
+        if not hit:
+            c.ok(False, f'{who}: no button to press on the {v} row'); continue
+        await pg.click('[data-ydpress]'); await pg.wait_for_timeout(600)
+        st = await pg.evaluate("""() => { const h = document.querySelector('#mbm .mbm-hd h3'), vis = e => !!e && e.getClientRects().length > 0;
+          const t = [...document.querySelectorAll('.toast')].filter(vis).map(e => e.innerText.trim()).filter(x => !/^Signed in/.test(x));
+          return { view, modal: vis(h) ? h.innerText.trim() : '', sheet: [...document.querySelectorAll('.sheet, .m-sheet, [role=dialog], .drawer.on')].filter(vis).length, toast: t[0] || '',
+            primary: [...document.querySelectorAll('#mbm .btn.primary')].filter(vis).map(b => b.innerText.trim()) }; }""")
+        c.ok(st['view'] != 'home' or st['modal'] or st['sheet'] or st['toast'], f'{who}: {v} on "{hit}" does nothing ({st})')
+        # the press does what the button says: asking for quotes or bids is a request, never the order sheet
+        if v in ('Ask for Quotes', 'Ask for Bids'):
+            # (a need with no estimate or change-order line cannot be quoted yet: it says so and offers Link to a Line)
+            link = await pg.evaluate("() => [...document.querySelectorAll('.toast')].filter(e => e.getClientRects().length && /no estimate or change-order line/.test(e.innerText)).map(e => [...e.querySelectorAll('a, button')].map(x => x.innerText.trim()).join('|'))[0] || ''")
+            c.ok('Issue PO' not in st['primary'] and (re.search(r'Quote|Bid', st['modal']) or 'Link to a Line' in link), f'{who}: {v} on "{hit}" opens {st["modal"]!r} with {st["primary"]} (toast link {link!r}), want the request or Link to a Line, never the order')
+        await pg.evaluate("() => { try { 'function' == typeof closeDrawer && closeDrawer(); } catch (e) {} }")
+        await pg.evaluate("() => { try { 'function' == typeof mbCloseModal && mbCloseModal(); } catch (e) {} }")
+    c.ok(not errs, f'{who} buy rows: errors {errs[:2]}')
+    await b.close()
+
+
 async def main():
     only = sys.argv[1:]
     async with async_playwright() as p:
         if not only or 'exceptions' in only: await exceptions(p)
         if not only or 'approvals' in only: await approvals(p)
         if not only or 'forwards' in only: await forwards(p)
+        for phone in (False, True):
+            if not only or 'buyrows' in only: await buy_rows(p, phone)
         for uid in ROLES:
             for phone in (False, True):
                 if not only or 'today' in only: await today_as(p, uid, phone)

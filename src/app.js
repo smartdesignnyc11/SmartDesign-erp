@@ -73892,6 +73892,10 @@ const h4HomeBase_ea = h4Home;
       } catch (err) {
         return;
       }
+      // this listener acts on the kinds below and no others. A row of another kind (Today's Buy Board rows: Ask for
+      // Bids, Fix, Open) keeps its press: its own button, name and row handlers run (12-20: every press on such a row
+      // was taken here and dropped, so the button did nothing)
+      if (!(d.ack || d.note || d.chase || d.suggest || d.doc || d.billId || d.view || d.ctl)) return;
       if ((e.stopPropagation(), e.preventDefault(), d.ack))
         return (
           requestAction(d.ack.pid, d.ack.rid, "ack"),
@@ -195290,6 +195294,10 @@ document.addEventListener(
     } catch (x) {
       return;
     }
+    // Today's rows carry their own action (the Buy Board row's next step: Ask for Quotes, Order behind the stock check).
+    // This listener is for the cards that have none (12-20: "Ask for Quotes" on Today opened the order sheet, with
+    // Issue PO as its blue button, because the press was taken here before the row's button ran)
+    if (el.classList.contains("td2-row")) return;
     d && d.order && (e.stopPropagation(), e.preventDefault(), buyOrderDialog(d.order));
   },
   !0,
