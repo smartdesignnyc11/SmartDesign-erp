@@ -248,7 +248,7 @@ function ydInsNeeds() {
         ? { act: "Draft the Renewal", run: () => flRenewDraft(o), act2: "filing" === o.kind ? "Record the Filing" : "Record the Renewal", run2: () => flRenewDialog(o) }
         : { act: "Renew", run: () => ("function" == typeof bnObModal ? bnObModal(o.id) : setView("obligations")) }) });
   });
-  DB.company && !String(DB.company.lic || "").trim() && out.push({ id: "lic", sec: "need", title: "The license number on our documents is blank", meta: "estimates, contracts and invoices print it; Company Settings holds it", when: "Blank", late: !0, act: "Fill It In", run: () => ydOpenSettings("firm") });
+  DB.company && !String(DB.company.lic || "").trim() && out.push({ id: "lic", sec: "need", title: "The license number on our documents is blank", meta: ydMay("proj") ? "estimates, contracts and invoices print it; Company Settings holds it" : `estimates, contracts and invoices print it; ${navWhoOpens("proj") || "the Owner"} can fill it in`, when: "Blank", late: !0, ...(ydMay("proj") ? { act: "Fill It In", run: () => ydOpenSettings("firm") } : {}) });
   return out;
 }
 function ydObNew(R) {
@@ -509,8 +509,10 @@ function ydSettingsRender() {
   ydActs = {};
   const row = (id, title, meta, run, act) => (ydAct(id, run), { id: id, sec: "set", title: title, meta: meta, act: act || "Open", run: run });
   const money_ok = ["owner", "controller"].includes(role());
-  const firm = !money_ok ? [] : [row("firm", "The Firm", "entities, the company block, documents, appearance, the license number", () => ydOpenSettings("firm"))];
-  const money_ = !money_ok ? [] : [row("limits", "Approval Limits", "each person's, on their page in Team; only the owner changes one", () => ydOpenPerson((currentUser() || {}).id)), row("items", "Item Library", "every line an estimate or a PO fills from", () => ydOpenSettings("firm"))];
+  // (a row is offered only to a seat that may open the page behind it: the controller sees Approval Limits, and not
+  // The Firm or the Item Library, which sit in Project Settings and answered "opened by the Owner, the PM…", 12-20)
+  const firm = !money_ok || !ydMay("proj") ? [] : [row("firm", "The Firm", "entities, the company block, documents, appearance, the license number", () => ydOpenSettings("firm"))];
+  const money_ = !money_ok ? [] : [row("limits", "Approval Limits", "each person's, on their page in Team; only the owner changes one", () => ydOpenPerson((currentUser() || {}).id)), ...(ydMay("proj") ? [row("items", "Item Library", "every line an estimate or a PO fills from", () => ydOpenSettings("firm"))] : [])];
   const sales = ydMay("hbsettings") ? [row("hbsettings", "Sales Settings", "pipelines and stages (Design Proposal), properties, products", () => ydOpenSettings("hbsettings"))] : [];
   const data = [
     ydMay("rdata") ? row("rdata", "Your Own Data", `${n} people, ${(DB.clients || []).length} clients, ${(DB.vendors || []).length} vendors, ${(DB.projects || []).length} jobs; backups and imports`, () => ydOpenSettings("rdata")) : null,

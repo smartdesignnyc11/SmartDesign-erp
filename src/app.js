@@ -199638,7 +199638,7 @@ function plPinnedHtml(p, max) {
     n = max || 8,
     pend = plPendingAcks(p.id),
     holds = plHolds(p.id);
-  return `<div class="card pl-pinned" id="pl-pinned"><div class="hd"><h3>Pinned Plans</h3><span class="small muted">${cur.length} current</span></div>${holds.length ? `<div class="small" style="color:var(--warn)"><b>In revision:</b> ${esc(holds.map((h) => (plRoom(h.roomId) || {}).name).filter(Boolean).join(", "))}</div>` : ""}${pend.length ? `<div class="small" style="color:var(--warn)"><b>Waiting for acknowledgment:</b> ${esc(pend.map((x) => plRev(x.s)).join(", "))}</div>` : ""}${cur.slice(0, n).map((s) => `<div class="pl-pin"><button type="button" class="btn sm" data-plopen="${s.id}">${esc(plRev(s))}</button><span class="small">${esc(s.title)}</span></div>`).join("")}${cur.length > n ? `<div class="small muted">${cur.length - n} more on the Drawings page</div>` : ""}<div style="margin-top:8px"><button type="button" class="btn sm" data-plgo="${p.id}">All Drawings</button></div></div>`;
+  return `<div class="card pl-pinned" id="pl-pinned"><div class="hd"><h3>Pinned Plans</h3><span class="small muted">${cur.length} current</span></div>${holds.length ? `<div class="small" style="color:var(--warn)"><b>In revision:</b> ${esc(holds.map((h) => (plRoom(h.roomId) || {}).name).filter(Boolean).join(", "))}</div>` : ""}${pend.length ? `<div class="small" style="color:var(--warn)"><b>Waiting for acknowledgment:</b> ${esc(pend.map((x) => plRev(x.s)).join(", "))}</div>` : ""}${cur.slice(0, n).map((s) => `<div class="pl-pin"><button type="button" class="btn sm" data-plopen="${s.id}">${esc(plRev(s))}</button><span class="small">${esc(s.title)}</span></div>`).join("")}${cur.length > n ? `<div class="small muted">${cur.length - n} more on the Drawings page</div>` : ""}${(ROLE_VIEWS[role()] || []).includes("plans") ? `<div style="margin-top:8px"><button type="button" class="btn sm" data-plgo="${p.id}">All Drawings</button></div>` : ""}</div>`;
 }
 // ---- the field: Today's For You, the Started warning, the look-ahead
 function plForYouHtml() {
@@ -200134,7 +200134,7 @@ let plLastView = "";
           document.getElementById("pl-sched")?.remove();
           if (v && held.length) {
             const at = v.querySelector("#track-cards") || v.querySelector(".ph");
-            at && at.insertAdjacentHTML("beforebegin", `<div class="note warn pl-sched" id="pl-sched"><b>Held by the Drawings</b> ${held.length} task${1 === held.length ? "" : "s"}: ${held.map((x) => `${esc(x.t.name)} (${esc(x.R[0].text)})`).join("; ")}. <button type="button" class="btn sm" data-plgo="${S.id}">Open Plans</button></div>`);
+            at && at.insertAdjacentHTML("beforebegin", `<div class="note warn pl-sched" id="pl-sched"><b>Held by the Drawings</b> ${held.length} task${1 === held.length ? "" : "s"}: ${held.map((x) => `${esc(x.t.name)} (${esc(x.R[0].text)})`).join("; ")}.${(ROLE_VIEWS[role()] || []).includes("plans") ? ` <button type="button" class="btn sm" data-plgo="${S.id}">Open Plans</button>` : ""}</div>`);
             held.forEach((x) => v.querySelectorAll(`[data-id="${x.t.id}"]`).forEach((el) => el.classList.add("pl-held")));
           }
         }

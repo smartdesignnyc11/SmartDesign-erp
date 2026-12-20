@@ -186,6 +186,33 @@ async def pm_settings(p):
     await b.close()
 
 
+async def no_bounce(p, phone):
+    """A button a page offers never throws the person back to their Home (12-20, the tap-label lint: the controller's
+    Open on The Firm and Fill It In on the blank license, and billing's All Drawings on a job, each answered "… is opened
+    by the Owner, the PM …" and left them on Home). A page the person may not open is not offered as a button."""
+    dev = 'phone' if phone else 'desktop'
+    for uid, v, sel in (('u_controller', 'cosettings', '[data-ydact], [data-ydrow]'), ('u_controller', 'obligations', '[data-ydact]'), ('u_billing', 'dash', '[data-plgo]')):
+        b, pg, errs = await open_app(p, phone)
+        await sign_in(pg, uid)
+        if not await pg.evaluate("v => (ROLE_VIEWS[role()] || []).includes(v)", v):
+            await b.close(); continue
+        await go(pg, v); await pg.wait_for_timeout(300)
+        n = await pg.evaluate("s => [...document.querySelectorAll('.view.on ' + s.split(', ').join(', .view.on '))].filter(e => e.getClientRects().length).length", sel)
+        for i in range(min(n, 14)):
+            await go(pg, v); await pg.wait_for_timeout(200)
+            lab = await pg.evaluate("""([s, i]) => { const L = [...document.querySelectorAll('.view.on ' + s.split(', ').join(', .view.on '))].filter(e => e.getClientRects().length), e = L[i];
+              if (!e) return null; const t = (e.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 50);
+              if (/Clear Everything|Turn the Demo|Sign Out|Delete|Remove/.test(t)) return ''; e.scrollIntoView({ block: 'center' });
+              (e.matches('button') ? e : (e.querySelector('.yd-t') || e)).click(); return t; }""", [sel, i])
+            if not lab: continue
+            await pg.wait_for_timeout(350)
+            st = await pg.evaluate("() => ({ view, toast: [...document.querySelectorAll('.toast')].map(e => e.innerText.trim()).filter(t => /is opened by|not open to your role/.test(t))[0] || '' })")
+            c.ok(not st['toast'], f'{uid} {dev} {v}: "{lab}" is offered and answers {st["toast"][:90]!r}')
+            await pg.evaluate("() => { try { mbCloseModal(); } catch (e) {} document.querySelectorAll('.toast').forEach(t => { t.textContent = ''; }); }")
+        c.ok(not errs, f'{uid} {dev} {v} no bounce: errors {errs[:2]}')
+        await b.close()
+
+
 async def main():
     only = sys.argv[1:]
     async with async_playwright() as p:
@@ -194,6 +221,7 @@ async def main():
                 if not only or 'hub' in only: await hub_as(p, uid, phone)
                 if not only or 'team' in only: await team_as(p, uid, phone)
             if not only or 'pages' in only: await owner_pages(p, phone)
+            if not only or 'bounce' in only: await no_bounce(p, phone)
         if not only or 'pm' in only: await pm_settings(p)
     sys.exit(c.done())
 
