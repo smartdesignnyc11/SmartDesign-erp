@@ -46,6 +46,7 @@ The canvas's third page, in the listing style. The five hooks and the guardrails
 | Capital Check | The Zestimate for sponsors and owners: an address gives an estimated Score and who would fund it; Track Monthly or Post This Deal | `E_CapitalCheck.dc.html` |
 | Activity | Saved deals that changed, network, your markets; ends at "all caught up" | `E_Activity.dc.html` |
 | Firm profile | Followers, closed volume, a photo grid of the track record, reviews, tagged closings | `E_Profile.dc.html` |
+| Deal page, phone and web | Alan, 12-21: "Let's see the deal page for this concept". Video first, the sponsor named with Follow, who in your network is on it, the key numbers, sponsor updates as posts, the ask, the score, public Q&A with "asked too" counts, the record, similar deals. Save and Request Access pinned. No soft-circle progress shown (guardrail) | `E_Deal.dc.html`, `E_DealWeb.dc.html` |
 
 Guardrails: no nudge to commit money (no confetti, streaks, countdowns or "others invested" counts); the feed ends; equity only to verified accredited investors; securities counsel reviews the feed and Capital Check before launch.
 
