@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home feed</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit}
+a{text-decoration:none;color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; font-family: Inter, system-ui, sans-serif; color: #1B1F27; display: flex; flex-direction: column; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 6px; padding: 10px 12px 4px 16px">
+<div style="font-size: 18px; font-weight: 700; flex: 1">[Platform name]</div>
+<a href="E_Activity.dc.html" aria-label="Activity, 6 new" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; position: relative"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10a6 6 0 0112 0c0 5 2 6.5 2 6.5H4S6 15 6 10z"/><path d="M10 19.5a2 2 0 004 0"/></svg><span style="position: absolute; top: 6px; right: 6px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #C2410C; color: #FFFFFF; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">6</span></a>
+<button aria-label="Search" style="width: 44px; height: 44px; border: 0; background: none; color: #1B1F27; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
+</div>
+
+<div style="display: flex; gap: 12px; padding: 4px 16px 10px 16px; overflow: hidden">
+<a href="E_Story.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; flex: none">
+<div style="width: 64px; height: 64px; border-radius: 32px; border: 3px solid #C2410C; box-sizing: border-box; padding: 3px"><div data-picture-slot style="width: 100%; height: 100%; border-radius: 50%; background: #D5DDE4; font-size: 9px; color: #4A5565; display: flex; align-items: center; justify-content: center">Photo</div></div>
+<span style="font-size: 11px; font-weight: 700; color: #C2410C">LIVE</span>
+</a>
+<a href="E_Story.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; flex: none">
+<div style="width: 64px; height: 64px; border-radius: 32px; border: 3px solid #0B6E5F; box-sizing: border-box; padding: 3px"><div data-picture-slot style="width: 100%; height: 100%; border-radius: 50%; background: #D5DDE4; font-size: 9px; color: #4A5565; display: flex; align-items: center; justify-content: center">Logo</div></div>
+<span style="font-size: 11px; color: #1B1F27; white-space: nowrap">Pinebrook</span>
+</a>
+<a href="E_Story.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; flex: none">
+<div style="width: 64px; height: 64px; border-radius: 32px; border: 3px solid #0B6E5F; box-sizing: border-box; padding: 3px"><div data-picture-slot style="width: 100%; height: 100%; border-radius: 50%; background: #D5DDE4; font-size: 9px; color: #4A5565; display: flex; align-items: center; justify-content: center">Logo</div></div>
+<span style="font-size: 11px; color: #1B1F27; white-space: nowrap">Closed</span>
+</a>
+<a href="E_Story.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; flex: none">
+<div style="width: 64px; height: 64px; border-radius: 32px; border: 3px solid #0B6E5F; box-sizing: border-box; padding: 3px"><div data-picture-slot style="width: 100%; height: 100%; border-radius: 50%; background: #D5DDE4; font-size: 9px; color: #4A5565; display: flex; align-items: center; justify-content: center">Logo</div></div>
+<span style="font-size: 11px; color: #1B1F27; white-space: nowrap">Ridgeline</span>
+</a>
+<a href="E_Story.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; flex: none">
+<div style="width: 64px; height: 64px; border-radius: 32px; border: 3px solid #C9CDD3; box-sizing: border-box; padding: 3px"><div data-picture-slot style="width: 100%; height: 100%; border-radius: 50%; background: #D5DDE4; font-size: 9px; color: #4A5565; display: flex; align-items: center; justify-content: center">Logo</div></div>
+<span style="font-size: 11px; color: #5A6170; white-space: nowrap">Markets</span>
+</a>
+</div>
+
+<div style="position: relative; flex: 1; margin: 0 8px; border-radius: 16px; overflow: hidden">
+<div data-picture-slot style="position: absolute; inset: 0; background: #9FB0BF; display: flex; align-items: flex-start; justify-content: center; padding-top: 120px; box-sizing: border-box; color: #2C3644; font-size: 14px">Sponsor's video walkthrough, or photos</div>
+<div style="position: absolute; left: 12px; top: 12px; display: flex; gap: 6px">
+<span style="font-size: 12px; font-weight: 700; color: #FFFFFF; background: #0B6E5F; border-radius: 5px; padding: 4px 8px">NEW IN YOUR BOX</span>
+<span style="font-size: 12px; font-weight: 600; color: #FFFFFF; background: rgba(20, 24, 32, 0.72); border-radius: 5px; padding: 4px 8px; display: flex; align-items: center; gap: 4px"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>0:48</span>
+</div>
+<div style="position: absolute; right: 10px; bottom: 150px; display: flex; flex-direction: column; gap: 14px; align-items: center">
+<button aria-label="Save, 214 saves" style="width: 48px; border: 0; background: none; color: #FFFFFF; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0"><span style="width: 46px; height: 46px; border-radius: 23px; background: rgba(20, 24, 32, 0.55); display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg></span><span style="font-size: 12px; font-weight: 700; background: rgba(14, 18, 26, 0.72); border-radius: 8px; padding: 1px 6px">214</span></button>
+<button aria-label="Questions, 9 answered" style="width: 48px; border: 0; background: none; color: #FFFFFF; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0"><span style="width: 46px; height: 46px; border-radius: 23px; background: rgba(20, 24, 32, 0.55); display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v10H9l-4 4z"/></svg></span><span style="font-size: 12px; font-weight: 700; background: rgba(14, 18, 26, 0.72); border-radius: 8px; padding: 1px 6px">9</span></button>
+<button aria-label="Share to a colleague" style="width: 48px; border: 0; background: none; color: #FFFFFF; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0"><span style="width: 46px; height: 46px; border-radius: 23px; background: rgba(20, 24, 32, 0.55); display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4L10 14M20 4l-6 16-4-6-6-4z"/></svg></span><span style="font-size: 12px; font-weight: 700; background: rgba(14, 18, 26, 0.72); border-radius: 8px; padding: 1px 6px">Share</span></button>
+<button aria-label="Pass, with a reason" style="width: 48px; border: 0; background: none; color: #FFFFFF; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0"><span style="width: 46px; height: 46px; border-radius: 23px; background: rgba(20, 24, 32, 0.55); display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span><span style="font-size: 12px; font-weight: 700; background: rgba(14, 18, 26, 0.72); border-radius: 8px; padding: 1px 6px">Pass</span></button>
+</div>
+<a href="B_DealPhone.dc.html" style="position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, rgba(14, 18, 26, 0.92), rgba(14, 18, 26, 0.75) 70%, rgba(14, 18, 26, 0)); color: #FFFFFF; padding: 40px 72px 14px 14px; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; gap: 6px"><span style="font-size: 12px; font-weight: 700; color: #1B1F27; background: #FFFFFF; border-radius: 4px; padding: 3px 7px">Score 82</span><span style="font-size: 12px; font-weight: 700; background: #0B6E5F; border-radius: 4px; padding: 3px 7px">Fit 94%</span></div>
+<div style="display: flex; align-items: baseline; gap: 6px; margin-top: 4px"><span style="font-size: 24px; font-weight: 700">$6.5M</span><span style="font-size: 14px; color: #D8DDE5">LP equity · 17.2% IRR</span></div>
+<div style="font-size: 15px; font-weight: 600">184-unit garden apartments, Charlotte, NC</div>
+<div style="font-size: 13px; color: #D8DDE5">Saved by 3 people you follow · Tap for the full record</div>
+</a>
+</div>
+<div style="text-align: center; font-size: 12px; color: #5A6170; padding: 6px 0 2px 0">Swipe up for the next of 4 new deals</div>
+
+<div style="display: flex; align-items: center; background: #FFFFFF; border-top: 1px solid #E3E5E8; padding: 4px 2px 12px 2px">
+<a href="E_Feed.dc.html" style="flex: 1; height: 54px; color: #0B6E5F; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/></svg><span style="font-size: 11px; font-weight: 700">Home</span></a>
+<a href="B_ForYou.dc.html" style="flex: 1; height: 54px; color: #3D4452; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.5a1 1 0 011-1h4a1 1 0 011 1v2M3.5 12.5h17"/></svg><span style="font-size: 11px; font-weight: 500">Deals</span></a>
+<div style="flex: 1; display: flex; justify-content: center"><a href="E_CapitalCheck.dc.html" aria-label="Post a deal, or check what your property could raise" style="width: 50px; height: 50px; border-radius: 25px; background: #1B1F27; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a></div>
+<a href="E_Profile.dc.html" style="flex: 1; height: 54px; color: #3D4452; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><circle cx="17" cy="9.5" r="2.3"/><path d="M16.5 14.2c2.4.2 4 1.9 4 4.8"/></svg><span style="font-size: 11px; font-weight: 500">Network</span></a>
+<button style="flex: 1; height: 54px; border: 0; background: none; color: #3D4452; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 000 7M15.5 8.5a5 5 0 010 7M5.6 5.6a9 9 0 000 12.8M18.4 5.6a9 9 0 010 12.8"/></svg><span style="font-size: 11px; font-weight: 500">Live</span></button>
+<button style="flex: 1; height: 54px; border: 0; background: none; color: #3D4452; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13.5L6.2 5.5h11.6L20 13.5V19H4z"/><path d="M4 13.5h5l1.2 2h3.6l1.2-2h5"/></svg><span style="font-size: 11px; font-weight: 500">Inbox</span></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

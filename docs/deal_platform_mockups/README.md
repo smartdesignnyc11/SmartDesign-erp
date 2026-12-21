@@ -33,4 +33,20 @@ On the canvas's second page, so the two looks compare screen for screen on the s
 | C1 | For You, phone: photo listing cards | `B_ForYou.dc.html` |
 | C4 | Deal page, phone: photo, then the data, full scroll | `B_DealPhone.dc.html` |
 
-Round 2 (post a deal D1-D6, My Deals D7) waits until Alan picks a look.
+Alan picked Version B (12-21: "Go with the listing style").
+
+## Engagement (12-21): why people open it every day (Alan: "something that makes people want to be on the app. Some addicting aspect to it like instagram and Zillow.")
+
+The canvas's third page, in the listing style. The five hooks and the guardrails are on the canvas as notes.
+
+| Board | What it is | File |
+|---|---|---|
+| Home as a feed | Stories row (live session, sponsor updates, closings, markets), then one deal at a time, video first; save, ask, share, pass on the side; ends at "4 new deals" | `E_Feed.dc.html` |
+| Story | A closing tombstone that tags the lender, LP count, counsel and insurer, so every party shares it | `E_Story.dc.html` |
+| Capital Check | The Zestimate for sponsors and owners: an address gives an estimated Score and who would fund it; Track Monthly or Post This Deal | `E_CapitalCheck.dc.html` |
+| Activity | Saved deals that changed, network, your markets; ends at "all caught up" | `E_Activity.dc.html` |
+| Firm profile | Followers, closed volume, a photo grid of the track record, reviews, tagged closings | `E_Profile.dc.html` |
+
+Guardrails: no nudge to commit money (no confetti, streaks, countdowns or "others invested" counts); the feed ends; equity only to verified accredited investors; securities counsel reviews the feed and Capital Check before launch.
+
+Next: round 2 (post a deal D1-D6, My Deals D7) in the listing style, with Capital Check as the front door to posting.
