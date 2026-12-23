@@ -54229,7 +54229,9 @@ function cloudSignInScreen() {
           }
         else cloudStatus("Type your email first", !0);
       }),
-      setTimeout(() => box.querySelector(email0 ? "#cl-pass" : "#cl-email")?.focus(), 50);
+      // the cursor goes to the first empty box, unless the person is already in the form: moving it then puts what
+      // they type next into the wrong box (12-23: a test typed the password into the email box, in clear)
+      setTimeout(() => box.contains(document.activeElement) || box.querySelector(email0 ? "#cl-pass" : "#cl-email")?.focus(), 50);
   });
 }
 function cloudApply(name, data) {

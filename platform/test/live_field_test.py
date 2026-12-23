@@ -14,7 +14,8 @@ Slice 1, the job reaches the field and a message crosses:
   2. the PM puts them on: the job and its team chat arrive on both phones;
   3. the crew member writes in the team chat: the foreman, the PM and the owner see the line;
   4. the foreman opens the chat: the crew member's Who Read It names him;
-  5. a field phone holds no money.
+  5. with everyone idle, no phone saves the job again (the save storm, 12-23);
+  6. a field phone holds no money.
 
 Signing in is typed into the real form. Every other step is a tap or a read of the screen.
 
@@ -38,7 +39,7 @@ if not SITE:
     os.environ.setdefault('PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK', '1')
 JOB = os.environ.get('SD_FIELD_JOB', 'p121')            # the demo job the walk works on
 TOKEN = 'walk%d' % (int(time.time()) % 1000000)        # this run's own words, so an old run's lines are never read as this one's
-FAILS = []; N = [0]
+FAILS = []; N = [0]; SAVES = []
 
 def step(ok, msg):
     N[0] += 1
@@ -85,11 +86,28 @@ async def person(b, who, phone=True):
     ctx = await b.new_context(viewport=vp, is_mobile=phone, has_touch=phone)
     pg = await ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    # every save of a job this phone sends to the server, for the step that counts them while nobody touches anything
+    def on_req(r):
+        if 'rpc/save_collections' in r.url:
+            try: SAVES.extend((time.time(), who, it.get('name')) for it in (json.loads(r.post_data or '{}').get('p_items') or []) if str(it.get('name', '')).startswith('project:'))
+            except Exception: pass
+    pg.on('request', on_req)
     await pg.goto(SITE + ('/?field=1' if phone else '/'))
     await pg.wait_for_selector('#cl-email', timeout=60000)
     await pg.fill('#cl-email', QA[who]['email']); await pg.fill('#cl-pass', QA[who]['password'])
     await pg.click('#cl-form button[type=submit]')
-    await pg.wait_for_function("document.body.dataset.booted==='1'", timeout=150000)
+    # a start that never finishes says why: what the page shows, what it was still waiting for, what it logged
+    log, open_reqs = [], {}
+    pg.on('console', lambda m: log.append(f'{m.type}: {m.text[:200]}'))
+    pg.on('request', lambda r: open_reqs.__setitem__(id(r), r.method + ' ' + r.url.split('?')[0][-70:]))
+    pg.on('requestfinished', lambda r: open_reqs.pop(id(r), None)); pg.on('requestfailed', lambda r: (open_reqs.pop(id(r), None), log.append(f'request failed: {r.url.split("?")[0][-70:]} {r.failure}')))
+    try:
+        await pg.wait_for_function("document.body.dataset.booted==='1'", timeout=int(os.environ.get('SD_BOOT_SECS', '90')) * 1000)
+    except Exception:
+        state = await pg.evaluate("() => ({ booted: document.body.dataset.booted || '', signin: !!document.querySelector('#cl-email') && document.querySelector('#cl-email').getClientRects().length > 0, db: typeof DB !== 'undefined' && !!DB, jobs: typeof DB !== 'undefined' && DB ? (DB.projects || []).length : -1, cloud: window.Cloud && Cloud.state ? JSON.stringify(Cloud.state).slice(0, 300) : '', text: document.body.innerText.replace(/\\n+/g, ' | ').slice(0, 300) })")
+        print(f'DID NOT START as {who}: {state}\n  page errors {errs[:5]}\n  still waiting on {list(open_reqs.values())[:10]}\n  console (last 30)\n    ' + '\n    '.join(l for l in log[-30:] if '501' not in l), flush=True)
+        step(False, f'{who}: signs in through the real form and the app starts (it had not started after {os.environ.get("SD_BOOT_SECS", "90")} s)')
+        raise SystemExit('the walk stops here: a person whose app does not start can do none of the steps after it')
     await pg.wait_for_timeout(2500)
     if phone:
         step(await pg.evaluate("() => typeof faOn === 'function' && faOn()"), f'{who}: signs in through the real form and the field app opens')
@@ -114,18 +132,18 @@ async def set_crew(pg, on):
     if not await tap(pg, '#fa-top [data-fc-info]'): return False
     if not await tap(pg, f'[data-fc-crew="{JOB}"]'): return False
     for uid in ('u_angel', 'u_alberto'):
-        box = pg.locator(f'#mbm [name="c_{uid}"]').first
+        box = pg.locator(f'#mbm [data-f="c_{uid}"]').first
         if not await box.count():
             print('  (no tick box for ' + uid + ')', flush=True); return False
         if (await box.is_checked()) != on:
-            try: await box.tap(timeout=3000)
-            except Exception: await pg.locator(f'#mbm label:has([name="c_{uid}"])').first.tap(timeout=3000)
+            await pg.locator(f'#mbm label:has([data-f="c_{uid}"])').first.tap(timeout=3000)
     ok = await tap(pg, '#mbm #mbm-ok, #mbm [type=submit]')
     await pg.wait_for_timeout(1500)
     return ok
 
-MONEY = """() => { const bad = []; const keys = ['bills', 'payroll', 'gl', 'txns', 'payments', 'employees', 'accounts'];
+MONEY = """() => { const bad = []; const keys = ['bills', 'payroll', 'txns', 'payments', 'employees', 'accounts'];
   keys.forEach((k) => { const v = DB[k]; (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0) && bad.push(k); });
+  ((DB.gl || {}).journals || []).length && bad.push('ledger journals');            // the empty ledger every phone starts with is not money
   (DB.projects || []).forEach((p) => { const s = JSON.stringify(p); /"(contract|unitPrice|unitCost|billRate|payRate)":\\s*[1-9]/.test(s) && bad.push('job ' + p.id + ' carries a price'); });
   return bad; }"""
 
@@ -197,7 +215,14 @@ async def main():
             await crew.wait_for_timeout(5000)
         step('Angel' in who_read, f'crew: Who Read It on his line names the foreman ({who_read.strip()[:80]!r}, {round(time.time() - t0)} s)')
 
-        # 5. no money on a field phone
+        # 5. nobody touches anything for 30 seconds: no phone saves the job again (12-23: three phones saved it 47 times in 30 s)
+        await home(crew); await home(foreman); await home(pm)
+        await pm.wait_for_timeout(8000)
+        t0 = time.time(); await pm.wait_for_timeout(30000)
+        idle = [f'{w} {nm}' for (t, w, nm) in SAVES if t >= t0]
+        step(not idle, f'four devices idle on the job for 30 s: nobody saves it again ({len(idle)} saves: {sorted(set(idle))}; {len(SAVES)} in the whole walk)')
+
+        # 6. no money on a field phone
         for who, pg in (('foreman', foreman), ('crew', crew)):
             bad = await pg.evaluate(MONEY)
             step(not bad, f'{who}: the phone holds no money records ({bad})')

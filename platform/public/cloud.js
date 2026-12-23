@@ -23,6 +23,25 @@ window.Cloud = (() => {
   const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) | 0; } return h + ':' + s.length; };
   const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
   const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // ---- has this device changed a row? (12-23: the save storm)
+  // A row is in step with the server when its content is, whatever the text looks like. The database returns a
+  // row's keys in its own order and the app rebuilds records in another; the server strips money from what a field
+  // phone receives and the app puts the empty fields back (cost: "", budget: {}). Comparing text, every arrival
+  // looked like an edit and was saved again, each save an arrival for the other phones: a PM, a foreman and a crew
+  // member on one job saved it 47 times in 30 seconds with nobody touching anything. So content is compared: keys in
+  // one order, and for a field role without the money keys the server never keeps from it.
+  const stable = (v, noMoney) => Array.isArray(v) ? '[' + v.map(x => stable(x, noMoney)).join(',') + ']'
+    : v && typeof v === 'object' ? '{' + Object.keys(v).filter(f => !(noMoney && MONEY.has(f))).sort().map(f => JSON.stringify(f) + ':' + stable(v[f], noMoney)).join(',') + '}'
+    : JSON.stringify(v);
+  const sig = str => str === undefined ? 'u' : hash(stable(JSON.parse(str), isField()));      // of a row's JSON text
+  const sameRow = (a, b) => sig(JSON.stringify(a)) === sig(JSON.stringify(b));
+  const raw = {};       // name -> the last text found in step, with the content it matched: most checks end here
+  function inStep(name, str) {
+    if (last[name] === undefined || str === undefined) return false;
+    const h = hash(str) + '|' + last[name]; if (raw[name] === h) return true;
+    if (sig(str) !== last[name]) return false;
+    raw[name] = h; return true;
+  }
 
   // ---- role lists (the server enforces the same lists in schema.sql; these only avoid sending what it refuses)
   const OFFICE = ['owner', 'pm', 'coord', 'designer', 'design_mgr', 'billing', 'controller'];
@@ -33,6 +52,13 @@ window.Cloud = (() => {
     'priceWatch', 'slBench', 'sourcing', 'lib', 'catalog', 'entities', 'integrations', 'conn', 'learn', 'brainQueue', 'lessons',
     'hub', 'budgetPlan', 'studio'];
   const FIELD_READONLY = ['__meta', 'company', 'clients', 'users', 'vendors', 'stock', 'inventory', 'obligations', 'watches', 'migrations'];
+  // The keys the server strips from everything a field phone reads and ignores in everything it saves
+  // (schema.sql money_keys; test/cloud_echo_test.mjs fails when the two lists differ).
+  const MONEY = new Set(['rate', 'burden', 'billRate', 'price', 'unitPrice', 'cost', 'unitCost', 'total', 'subtotal', 'amount', 'amt', 'contract',
+    'retainer', 'budget', 'margin', 'minMargin', 'markup', 'gross', 'net', 'taxes', 'tax', 'fee', 'deposit', 'paid', 'balance', 'bank', 'routing',
+    'account', 'accountNumber', 'ein', 'ssn', 'tin', 'salary', 'pay', 'payRate', 'wage', 'payroll', 'bills', 'invoices', 'payments', 'changeOrders',
+    'estimates', 'costVar', 'ap', 'ar', 'txns', 'accounts', 'byCode', 'sov', 'lines_price', 'retainage', 'credit', 'value', 'eac', 'profit',
+    'overhead', 'cash']);
   const isOffice = () => OFFICE.includes(profile && profile.role);
   const isField = () => FIELD.includes(profile && profile.role);
   const mayWrite = name => name.startsWith('meettx:') ? isOffice() : name.startsWith('own:') || name.startsWith('thread:') || isOffice() || (isField() && !FIELD_HIDDEN.includes(name) && !FIELD_READONLY.includes(name));
@@ -359,7 +385,7 @@ window.Cloud = (() => {
     return k;
   }
   function remember(name, data, version) {
-    last[name] = hash(JSON.stringify(data)); base[name] = clone(data); versions[name] = version;
+    const str = JSON.stringify(data); last[name] = sig(str); raw[name] = (str === undefined ? 'u' : hash(str)) + '|' + last[name]; base[name] = clone(data); versions[name] = version;
     if (name.startsWith('own:')) ownIds[name] = [...new Set([...(ownIds[name] || []), ...(Array.isArray(data) ? data.map(idOf).filter(x => x !== null) : isObj(data) ? Object.keys(data) : [])])];
   }
   function assemble(rows) {
@@ -408,7 +434,7 @@ window.Cloud = (() => {
   // The server moved past us on `name`: merge our unsynced edits into its copy.
   function absorb(name, row) {
     const DB = dbRef(); const local = DB ? shards(DB)[name] : undefined;
-    const dirty = local !== undefined && last[name] !== undefined && hash(JSON.stringify(local)) !== last[name];
+    const dirty = local !== undefined && last[name] !== undefined && !inStep(name, JSON.stringify(local));
     const conf = {n: 0};
     const merged = dirty ? merge3(base[name], local, row.data, conf, name) : row.data;
     remember(name, row.data, row.version);
@@ -422,7 +448,7 @@ window.Cloud = (() => {
     if (!profile) { try { await getProfile(); } catch (e) {} }
     if (!isOffice() && !isField()) return {ok: false, msg: 'This account has no access yet: ask the owner to set your role'};
     const s = shards(DB); const items = []; const names = new Set(Object.keys(s));
-    for (const [name, data] of Object.entries(s)) { if (!mayWrite(name)) continue; const str = JSON.stringify(data); if (str === undefined || last[name] === hash(str)) continue; items.push({name, data, base: versions[name] || 0}); }
+    for (const [name, data] of Object.entries(s)) { if (!mayWrite(name)) continue; const str = JSON.stringify(data); if (str === undefined || inStep(name, str)) continue; items.push({name, data, base: versions[name] || 0}); }
     if (items.length) mark(items.map(i => i.name));
     if (!state.online) { state.pending = true; return {ok: false, msg: 'Offline: saved on this phone, will sync when back'}; }
     if (state.syncing) { state.pending = true; return {ok: true, msg: 'queued'}; }
@@ -435,7 +461,7 @@ window.Cloud = (() => {
         const sent = new Map(items.map(i => [i.name, i.data]));
         for (const r of (res || [])) {
           if (r.conflict) { const row = await pullOne(r.name); if (row) { absorb(r.name, row); again = true; } }
-          else if (r.refused) { if (!drop(r.name)) last[r.name] = hash(JSON.stringify(sent.get(r.name))); }   // a job taken off this person goes
+          else if (r.refused) { if (!drop(r.name)) last[r.name] = sig(JSON.stringify(sent.get(r.name))); }   // a job taken off this person goes
           else remember(r.name, sent.get(r.name), r.version);
         }
       }
@@ -469,7 +495,7 @@ window.Cloud = (() => {
       const mine = s[r.name]; const conf = {n: 0};
       const merged = merge3(await ancestor(r.name, vs[r.name]), mine, row.data, conf, r.name);
       conflicts += conf.n;
-      if (!eq(merged, row.data)) { const {data: res2} = await sb.rpc('save_collections', {p_items: [{name: r.name, data: merged, base: row.version}]}); if (res2 && res2[0] && !res2[0].conflict) kept++; }
+      if (!sameRow(merged, row.data)) { const {data: res2} = await sb.rpc('save_collections', {p_items: [{name: r.name, data: merged, base: row.version}]}); if (res2 && res2[0] && !res2[0].conflict) kept++; }
     }
     if (conflicts) { state.conflicts += conflicts; state.noteAt = Date.now(); state.note = `Merged with another device's change; ${conflicts} ${conflicts === 1 ? 'edit' : 'edits'} kept the other device's value`; }
     unmark();
@@ -575,5 +601,5 @@ window.Cloud = (() => {
     workspace, workspaceChanged, switchWorkspace, openTeamWorkspace,
     listProfiles, updateProfile, aiSpend, enablePush, disablePush, signOutEverywhere, invite, joinThread, seal, verifyServer, revoked: () => revoked, listSignals: none, setSignalStatus: async () => true, listClips: none, claimClips: async () => 0,
     saveClipToken: async () => true, screenPoint: async () => null, state, shards, merge3, cfg,
-    _test: {session: s => { session = s; }, profile: p => { profile = p; }, setPart: (DB, n, d) => setPart(DB, n, d), sb: x => { sb = x; }, versions, subscribe: cb => { onChange = cb; }, remember, pollOnce, drop, anc: x => { anc = x || idbAnc; }}};
+    _test: {moneyKeys: [...MONEY], session: s => { session = s; }, profile: p => { profile = p; }, setPart: (DB, n, d) => setPart(DB, n, d), sb: x => { sb = x; }, versions, subscribe: cb => { onChange = cb; }, remember, pollOnce, drop, anc: x => { anc = x || idbAnc; }}};
 })();
