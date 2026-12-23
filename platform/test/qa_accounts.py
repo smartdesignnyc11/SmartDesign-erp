@@ -8,14 +8,20 @@ Uses the Supabase management API (the session's injected credentials) to read th
 import json, os, secrets, sys, urllib.request, urllib.error
 REF = os.environ.get('SDP_SUPABASE_REF', 'eenpabyrmiltfqvzirhw'); BASE = f'https://{REF}.supabase.co'
 ROLES = {'owner': 'owner', 'foreman': 'foreman', 'crew': 'crew', 'nobody': 'none', 'client': 'client',
-         'pm': 'pm', 'coord': 'coord', 'billing': 'billing', 'controller': 'controller', 'loopowner': 'owner'}   # the last five: the loop's experts (10-26)
+         'pm': 'pm', 'coord': 'coord', 'billing': 'billing', 'controller': 'controller', 'loopowner': 'owner',   # the last five: the loop's experts (10-26)
+         # the field app's five seats on two phones (Alan, 12-23), in a workspace of their own, 'qa-field'
+         'f-owner': 'owner', 'f-pm': 'pm', 'f-foreman': 'foreman', 'f-crew': 'crew', 'f-controller': 'controller'}
 PEOPLE = {'owner': 'u_owner', 'foreman': 'u_angel', 'crew': 'u_alberto',   # the demo people they act as (the owner has a Demo Workspace)
-          'pm': 'u_alan', 'coord': 'u_chen', 'billing': 'u_billing', 'controller': 'u_controller', 'loopowner': 'u_owner'}
+          'pm': 'u_alan', 'coord': 'u_chen', 'billing': 'u_billing', 'controller': 'u_controller', 'loopowner': 'u_owner',
+          'f-owner': 'u_owner', 'f-pm': 'u_alan', 'f-foreman': 'u_angel', 'f-crew': 'u_alberto', 'f-controller': 'u_controller'}
 # The loop's experts work in a workspace of their own, 'qa-loop' (a demo workspace: the first office sign-in fills it with
 # the demo company). The live database checks empty 'qa' and leave bare test jobs in it, which pulled the records from
 # under a live turn and stopped the app from starting (10-26); nothing but the loop's accounts and the live journeys
 # check touches 'qa-loop'.
-WORKSPACE = {'pm': 'qa-loop', 'coord': 'qa-loop', 'billing': 'qa-loop', 'controller': 'qa-loop', 'loopowner': 'qa-loop'}
+WORKSPACE = {'pm': 'qa-loop', 'coord': 'qa-loop', 'billing': 'qa-loop', 'controller': 'qa-loop', 'loopowner': 'qa-loop',
+             # the field app's two-phone walks (test/live_field_test.py) keep to 'qa-field': the database checks empty 'qa',
+             # and the loop's experts work in 'qa-loop'
+             'f-owner': 'qa-field', 'f-pm': 'qa-field', 'f-foreman': 'qa-field', 'f-crew': 'qa-field', 'f-controller': 'qa-field'}
 out_path = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith('--') else sys.exit(__doc__)
 repo = os.path.realpath(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 if not os.path.isabs(out_path) or os.path.realpath(out_path).startswith(repo + os.sep): sys.exit('the accounts file must be an absolute path outside the repo')
