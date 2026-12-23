@@ -171,6 +171,9 @@ const FA_MENU = [
   // the driver's Documents page is his Receipts (MENU.driver); nobody else has a receipts page
   // it opens on his receipts (the page is the job's files; he came for the ones he snapped)
   { k: "receipts", t: "Receipts", ic: "receipt", to: () => ("driver" === role() && faMay("files") ? { v: "files", pre: () => "undefined" != typeof fileFilter && (fileFilter = "receipt") } : null) },
+  // what waits on this person's yes (hours a foreman passed up, requests, raised problems): the phone's own Approvals
+  // page, with its number. An office seat had no door to it in the field app: its To Do is the Tasks page (12-23).
+  { k: "approvals", t: "Approvals", ic: "check", to: () => (faMay("mapprove") ? { v: "mapprove", n: "function" == typeof mApproveCount ? mApproveCount() : 0 } : null) },
   { k: "cos", t: "Change Orders", ic: "co", to: () => (faMay("jbill") && faMay("billing") ? { v: "billing", tab: "co" } : null) },
   { k: "safety", t: "Safety", ic: "safety", to: () => (faMay("fcrew") ? { v: "fcrew", at: "h:Safety" } : null) },
 ];
@@ -503,7 +506,7 @@ function faMenuHtml(u) {
     pages = L.filter((x) => "hours" !== x.it.k);
   return `<div class="fa-scrim" data-fa-close></div><nav class="fa-drawer" aria-label="Menu"><div class="fa-who"><span class="fa-av round big" aria-hidden="true" data-nocase>${faEsc(String(u.name || "?").charAt(0).toUpperCase())}</span><span class="fa-mid"><b data-nocase>${faEsc(u.name || "")}</b><span class="fa-l2"><span>${faEsc(String(rn).toLowerCase())}</span>${job ? ` · <span data-nocase>${faEsc(job)}</span>` : ""}</span></span></div>${
     hours.length ? `<div class="fa-hr"></div>${hours.map((x) => row(x.it.k, x.it.ic, x.it.t, x.to.v)).join("")}` : ""
-  }${pages.length ? `<div class="fa-hr"></div>${pages.map((x) => row(x.it.k, x.it.ic, x.it.t, x.to.v)).join("")}` : ""}<div class="fa-hr"></div>${faEsOpen(u) ? row("language", "language", "Language", "", `<span data-es-skip>${"es" === u.lang ? "Espa\u00f1ol" : "English"}</span>`) : ""}${row("settings", "settings", "Settings", "")}${row("help", "help", "Help", "")}${row(
+  }${pages.length ? `<div class="fa-hr"></div>${pages.map((x) => row(x.it.k, x.it.ic, x.it.t, x.to.v, x.to.n ? `<span data-fa-n="${x.it.k}">${x.to.n}</span>` : "")).join("")}` : ""}<div class="fa-hr"></div>${faEsOpen(u) ? row("language", "language", "Language", "", `<span data-es-skip>${"es" === u.lang ? "Espa\u00f1ol" : "English"}</span>`) : ""}${row("settings", "settings", "Settings", "")}${row("help", "help", "Help", "")}${row(
     "signout",
     "signout",
     "Sign Out",

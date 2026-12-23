@@ -15,7 +15,9 @@ Slice 1, the job reaches the field and a message crosses:
   3. the crew member writes in the team chat: the foreman, the PM and the owner see the line;
   4. the foreman opens the chat: the crew member's Who Read It names him;
   5. with everyone idle, no phone saves the job again (the save storm, 12-23);
-  6. a field phone holds no money.
+  6. the clock: the crew member clocks in and out on his phone, the foreman approves the day from To Do, the PM
+     approves it, and the desk has it for payroll;
+  7. a field phone holds no money.
 
 Signing in is typed into the real form. Every other step is a tap or a read of the screen.
 
@@ -141,11 +143,27 @@ async def set_crew(pg, on):
     await pg.wait_for_timeout(1500)
     return ok
 
-MONEY = """() => { const bad = []; const keys = ['bills', 'payroll', 'txns', 'payments', 'employees', 'accounts'];
+MONEY = """() => { const bad = []; const keys = ['bills', 'payroll', 'txns', 'payments', 'accounts'];
   keys.forEach((k) => { const v = DB[k]; (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0) && bad.push(k); });
-  ((DB.gl || {}).journals || []).length && bad.push('ledger journals');            // the empty ledger every phone starts with is not money
+  ((DB.gl || {}).journals || []).length && bad.push('ledger journals');
+  (DB.employees || []).some((e) => ['rate', 'burden', 'salary', 'pay', 'payRate', 'wage', 'ssn'].some((f) => f in e)) && bad.push('pay on the roster');   // names and ids are the phone's; pay is not            // the empty ledger every phone starts with is not money
   (DB.projects || []).forEach((p) => { const s = JSON.stringify(p); /"(contract|unitPrice|unitCost|billRate|payRate)":\\s*[1-9]/.test(s) && bad.push('job ' + p.id + ' carries a price'); });
   return bad; }"""
+
+# The app's clock, moved to a time of the working day (the hosted copy runs on the real clock, and this walk runs at
+# any hour). Time keeps running from there; the day does not change.
+SHIFT = """(hm) => { const R = window.__RD || (window.__RD = Date), s = (c) => { const p = String(c).split(':').map(Number); return 3600 * p[0] + 60 * p[1] + (p[2] || 0); };
+  window.Date = R; const off = Math.round((s(hm) - s(appClock())) * 1000);
+  function D(...a) { if (!new.target) return new R(R.now() + off).toString(); return Reflect.construct(R, a.length ? a : [R.now() + off], new.target); }
+  D.prototype = R.prototype; D.now = () => R.now() + off; D.parse = R.parse; D.UTC = R.UTC; window.Date = D; return today() + ' ' + String(appClock()).slice(0, 5); }"""
+ENTRY = "() => (DB.time || []).filter((t) => t.empId === 'em2' && t.date === today()).map((t) => ({ id: t.id, in: String(t.in || '').slice(11, 16), out: String(t.out || '').slice(11, 16), status: t.status, fm: !!t.fmOk, by: t.approvedBy || '', h: typeof hoursOf === 'function' ? hoursOf(t) : null }))"
+SCREEN = "() => (document.querySelector('.view.on') || document.querySelector('#fa-main') || document.body).innerText.replace(/\\n+/g, ' | ').slice(0, 260)"
+async def bar(pg, tab):
+    await pg.evaluate("() => document.querySelectorAll('#mbm #mbm-cancel').forEach((b) => b.click())")
+    for _ in range(4):
+        if not await pg.locator('#fa-top [data-fa-back]').count(): break
+        await tap(pg, '#fa-top [data-fa-back]'); await pg.wait_for_timeout(300)
+    await tap(pg, f'#fa-bar [data-fa-tab="{tab}"]'); await pg.wait_for_timeout(700)
 
 async def main():
     async with async_playwright() as p:
@@ -222,7 +240,75 @@ async def main():
         idle = [f'{w} {nm}' for (t, w, nm) in SAVES if t >= t0]
         step(not idle, f'four devices idle on the job for 30 s: nobody saves it again ({len(idle)} saves: {sorted(set(idle))}; {len(SAVES)} in the whole walk)')
 
-        # 6. no money on a field phone
+        # 6. the clock, from the crew member's phone to payroll's desk
+        # set-up, not a step: hours an earlier run of this walk left on the test day are removed at the desk
+        await owner.evaluate("() => { const d = today(); DB.time = (DB.time || []).filter((t) => !(t.date === d && ['em1', 'em2'].includes(t.empId))); save(); }")
+        await until(crew, "() => !(DB.time || []).some((t) => t.empId === 'em2' && t.date === today())", None, 30)
+        for pg in (owner, pm, foreman, crew): await pg.evaluate(SHIFT, '09:10')
+        await bar(crew, 'clock')
+        step(await crew.locator('#clock-in').count() > 0, f'crew: the Clock page knows who he is and offers Clock In ({await crew.evaluate(SCREEN)!r})')
+        await tap(crew, '#clock-in'); await crew.wait_for_timeout(2500)
+        if await crew.locator('#mbm #mbm-ok').count(): await tap(crew, '#mbm #mbm-ok')     # no location in a test browser: the phone asks which job
+        await crew.wait_for_timeout(1200)
+        e = await crew.evaluate(ENTRY)
+        step(len(e) == 1 and e[0]['in'] == '09:10' and not e[0]['out'], f'crew: Clock In at 9:10 starts one clock ({e})')
+        s = await until(foreman, "() => (DB.time || []).some((t) => t.empId === 'em2' && t.date === today() && !t.out)")
+        await bar(foreman, 'projects'); await tap(foreman, f'[data-fp-open="{JOB}"], [data-fa-job="{JOB}"]'); await foreman.wait_for_timeout(900)
+        on_site = await foreman.evaluate("() => (document.querySelector('#fa-main') || document.body).innerText.replace(/\\n+/g, ' | ')")
+        step(s >= 0 and 'Alberto' in on_site, f'foreman: the job\'s page names Alberto on the clock without a reload ({s} s; {on_site[:200]!r})')
+
+        for pg in (owner, pm, foreman, crew): await pg.evaluate(SHIFT, '15:40')
+        await bar(crew, 'clock')
+        await tap(crew, '#clock-out'); await crew.wait_for_timeout(900)
+        asks = await crew.evaluate("() => (document.querySelector('#mbm') || {}).innerText || ''")
+        step(all(x in asks for x in ('Lunch', 'Break', 'Done for the Day')), f'crew: Clock Out asks Lunch, Break or Done for the Day ({asks[:80]!r})')
+        await tap(crew, '#mbm [data-tko="done"]'); await crew.wait_for_timeout(1800)
+        if await crew.locator('#mbm #mbm-ok').count(): await tap(crew, '#mbm #mbm-ok'); await crew.wait_for_timeout(900)
+        # the day sheet, answered the way he would: lunch yes, nothing needed, the hours on the job, sent
+        for sel in ('.view.on [data-tklsa="yes"]', '#ask-no', '#work-fill', '#work-submit'):
+            if await crew.locator(sel).count(): await tap(crew, sel); await crew.wait_for_timeout(900)
+        e = await crew.evaluate(ENTRY)
+        step(len(e) == 1 and e[0]['out'] == '15:40' and e[0]['status'] == 'submitted', f'crew: Done for the Day, the day sheet answered, the day is sent for approval ({e}; {await crew.evaluate(SCREEN)!r})')
+        tid = e[0]['id'] if e else ''
+
+        await bar(foreman, 'todo')
+        s = await until(foreman, "() => !!document.querySelector('[data-ff-hrsjob]')", None, 60)
+        step(s >= 0, f'foreman: To Do shows Hours to Approve without a reload ({s} s; {(await foreman.evaluate(SCREEN))[:160]!r})')
+        await tap(foreman, f'[data-ff-hrsjob="{JOB}"]'); await foreman.wait_for_timeout(900)
+        row = await foreman.evaluate("(id) => { const r = document.querySelector('[data-fhrs=\"' + id + '\"]'); return r ? r.innerText.replace(/\\n+/g, ' | ') : ''; }", tid)
+        step('Alberto' in row and '$' not in row, f'foreman: the row is Alberto\'s day, hours and no money ({row[:200]!r})')
+        if await foreman.locator(f'#fcrew-body [data-tklunch="took"][data-tkid="{tid}"]').count(): await tap(foreman, f'#fcrew-body [data-tklunch="took"][data-tkid="{tid}"]'); await foreman.wait_for_timeout(700)
+        await tap(foreman, f'#fcrew-body [data-fappr="{tid}"]'); await foreman.wait_for_timeout(1200)
+        e = await foreman.evaluate(ENTRY)
+        said = await foreman.evaluate("() => ((document.querySelector('#toast') || {}).innerText || '') + ' ' + ((document.querySelector('#mbm') || {}).innerText || '')")
+        step(bool(e) and e[0]['fm'], f'foreman: Approve passes Alberto\'s day to the PM ({e}; the phone said {said.strip()[:140]!r})')
+
+        s = await until(pm, "(id) => (DB.time || []).some((t) => t.id === id && t.fmOk)", tid)
+        # the PM's door on the phone: the menu's Approvals, with its number
+        await bar(pm, 'chats'); await tap(pm, '#fa-top [data-fa-menu]'); await pm.wait_for_timeout(600)
+        door = await pm.evaluate("() => { const b = document.querySelector('[data-fa-item=\"approvals\"]'); return b ? b.innerText.replace(/\\s+/g, ' ').trim() : ''; }")
+        if door: await tap(pm, '[data-fa-item="approvals"]'); await pm.wait_for_timeout(900)
+        ROW = f'.view.on .m-appr[data-mk="time"][data-mid="{tid}"], .view.on .td-card[data-kind="time"][data-id="{tid}"]'
+        found = await pm.locator(ROW).count() > 0
+        row = (await pm.locator(ROW).first.inner_text()).replace('\n', ' | ') if found else ''
+        step(s >= 0 and found and 'Alberto' in row, f'PM: the menu\'s Approvals ({door!r}) has the day the foreman approved ({s} s to arrive; the row: {row[:200]!r}{"" if found else "; the screen: " + (await pm.evaluate(SCREEN))[:200]})')
+        if not found:      # the walk goes on by the office's Approvals page, so the steps after this one are still read
+            await pm.evaluate("() => { view = 'mapprove'; render(); }"); await pm.wait_for_timeout(800)
+        await tap(pm, ', '.join(x.strip() + ' [data-myes], ' + x.strip() + ' .td-verb' for x in ROW.split(','))); await pm.wait_for_timeout(1200)
+        if await pm.locator('#mbm #mbm-ok').count(): await tap(pm, '#mbm #mbm-ok'); await pm.wait_for_timeout(900)
+        e = await pm.evaluate(ENTRY)
+        step(bool(e) and e[0]['status'] == 'approved', f'PM: Approve makes the day approved ({e})')
+        s = await until(crew, "(id) => (DB.time || []).some((t) => t.id === id && t.status === 'approved')", tid)
+        await bar(crew, 'clock')
+        step(s >= 0, f'crew: his phone has the day as approved without a reload ({s} s)')
+        s = await until(owner, "(id) => (DB.time || []).some((t) => t.id === id && t.status === 'approved')", tid)
+        await owner.evaluate("() => { view = 'time'; render(); }"); await owner.wait_for_timeout(900)
+        await owner.locator('#btn-payrollfromtime').first.click(timeout=5000); await owner.wait_for_timeout(1200)
+        said = await owner.evaluate("() => ((document.querySelector('#toast') || {}).innerText || '').replace(/\\s+/g, ' ')")
+        run = await owner.evaluate("(id) => { const t = (DB.time || []).find((x) => x.id === id) || {}, e = (DB.employees || []).find((x) => x.id === 'em2') || {}; return { run: t.payrollId || '', pay: +e.rate > 0, roster: !!e.roster }; }", tid)
+        step(s >= 0 and bool(run['run']) and run['pay'] and not run['roster'], f'owner at the desk: Build Payroll from Approved Time takes Alberto\'s day into the pay run, at the pay rate the office holds ({s} s to arrive; {run}; the desk said {said[:150]!r})')
+
+        # 7. no money on a field phone
         for who, pg in (('foreman', foreman), ('crew', crew)):
             bad = await pg.evaluate(MONEY)
             step(not bad, f'{who}: the phone holds no money records ({bad})')

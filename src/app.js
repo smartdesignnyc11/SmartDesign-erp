@@ -54234,6 +54234,17 @@ function cloudSignInScreen() {
       setTimeout(() => box.contains(document.activeElement) || box.querySelector(email0 ? "#cl-pass" : "#cl-email")?.focus(), 50);
   });
 }
+// The server keeps the employee records (they hold pay) off a field phone. What the phone needs of them is who is
+// who: the id the clock writes on a person's hours and the names a foreman reads beside the crew's. Both are on the
+// users list, which the phone does receive, with no pay on it. The phone never sends this list back (cloud.js).
+function cloudFieldRoster() {
+  if (!cloudOn() || !Cloud.isField || !Cloud.isField()) return;
+  const have = new Set((DB.employees = DB.employees || []).map((e) => e.id));
+  (DB.users || []).forEach((u) => {
+    const id = u.employeeId || u.empId;
+    id && !have.has(id) && (have.add(id), DB.employees.push({ id: id, name: u.name, role: u.trade || "", active: !1 !== u.active, roster: !0 }));
+  });
+}
 function cloudApply(name, data) {
   if (null === data)
     if (name.startsWith("project:")) {
@@ -54249,6 +54260,7 @@ function cloudApply(name, data) {
     const i = DB.projects.findIndex((p) => p.id === data.id);
     i >= 0 ? (DB.projects[i] = data) : DB.projects.push(data), S && S.id === data.id && setCurrent(data.id);
   } else DB[name] = data;
+  "users" === name && cloudFieldRoster();
   if (document.body.dataset.booted && !document.querySelector("#editor.on, #mbm"))
     try {
       render();
@@ -54333,6 +54345,7 @@ load = async function (opts = {}) {
     !remote && teamWs && (DB = twsSkeleton(window.__sdWs)),
     remote && teamWs && !DB.__teamWs && (DB.__teamWs = { id: window.__sdWs.id, name: window.__sdWs.name || "", at: tzNow() }), // wall clock: when the real team workspace was joined
     await loadBase_cl({ skipStorage: !!remote || teamWs });
+  cloudFieldRoster();
   try {
     const pr = await Cloud.profile(),
       em = (Cloud.user().email || "").toLowerCase();
