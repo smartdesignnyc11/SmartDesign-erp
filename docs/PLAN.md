@@ -23,6 +23,10 @@
 
 **Fix order:** the storm (a failing offline check and a failing step in the walk first), then the lost-or-late line, then the walk's own faults, then the next slices (the clock, a flag, a plan hold, hours to payroll).
 
+**Queued for the main ERP (Alan, 12-23): the sales pipeline moves on its own from activity with the lead.** An estimate sent moves its deal and sets the deal's value from the estimate; so does whatever else was sent or said to the client. Behind the field app. Spec notes and the one call for Alan (documents act alone, words propose) are in DECISIONS, 12-23. First step when it starts: read what sending an estimate does to its deal today, then a journey step that fails.
+
+**The live site and the save storm, checked 12-23.** Three office seats idle on the sync code that is live today (with the new app build): 175 saves in about 30 s, across every job. The firm's own workspace on the live database shows no sign of it so far: its busiest row has 409 versions and nothing has been saved there since 12-17 (version counters only were read, no record content). So no separate hotfix is recommended; the repair rides with the field build, and the risk grows with every person who has the live site open at once.
+
 **The App Store (Alan, 12-23: "submit the app the apple App Store when it's completed"):** I cannot press Submit. It needs his Apple developer account (enrollment not started), the installed shell (not built) and a Mac or a cloud build service. I prepare everything else; the enrollment is his to start now, because it is the longest wait.
 
 **Step 1, first look, 12-23 (the owner's and the controller's seats; every bar tab and menu entry pressed once at 390 px, read and looked at; not yet a full day):**

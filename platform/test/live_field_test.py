@@ -28,7 +28,7 @@ import pwlaunch  # noqa: E402,F401  (browser fallback, see tests/pwlaunch.py)
 from playwright.async_api import async_playwright  # noqa: E402
 
 QA = json.load(open(os.environ.get('SD_QA_USERS') or sys.exit('set SD_QA_USERS')))
-PUB = os.path.join(HERE, '..', 'public')
+PUB = os.environ.get('SDP_PUB') or os.path.join(HERE, '..', 'public')   # SDP_PUB: another copy of the hosted build
 SITE = os.environ.get('SDP_SITE', '')
 if not SITE:
     class _H(http.server.SimpleHTTPRequestHandler):
