@@ -17,7 +17,8 @@ Slice 1, the job reaches the field and a message crosses:
   5. with everyone idle, no phone saves the job again (the save storm, 12-23);
   6. the clock: the crew member clocks in and out on his phone, the foreman approves the day from To Do, the PM
      approves it, and the desk has it for payroll;
-  7. a field phone holds no money.
+  7. the look a field person picks and the finished walkthrough survive opening the app again, and a second phone;
+  8. a field phone holds no money.
 
 Signing in is typed into the real form. Every other step is a tap or a read of the screen.
 
@@ -308,7 +309,22 @@ async def main():
         run = await owner.evaluate("(id) => { const t = (DB.time || []).find((x) => x.id === id) || {}, e = (DB.employees || []).find((x) => x.id === 'em2') || {}; return { run: t.payrollId || '', pay: +e.rate > 0, roster: !!e.roster }; }", tid)
         step(s >= 0 and bool(run['run']) and run['pay'] and not run['roster'], f'owner at the desk: Build Payroll from Approved Time takes Alberto\'s day into the pay run, at the pay rate the office holds ({s} s to arrive; {run}; the desk said {said[:150]!r})')
 
-        # 7. no money on a field phone
+        # 7. what a field person chose stays chosen: the look and the finished walkthrough, after the app is opened
+        #    again and on a second phone (12-23: both were lost at every start, and the walkthrough ran again)
+        MINE = "() => { const u = faMe() || {}; return { look: u.faLook || 'mono', done: !!(u.faFirst && u.faFirst.done), tour: !!document.querySelector('#ff-first [data-ff-page]') }; }"
+        await bar(crew, 'chats'); await tap(crew, '#fa-top [data-fa-menu]'); await crew.wait_for_timeout(500)
+        await tap(crew, '[data-fa-item="settings"]'); await crew.wait_for_timeout(700)
+        was = (await crew.evaluate(MINE))['look']; pick = 'paper' if was != 'paper' else 'blue'
+        await tap(crew, f'[data-fa-look="{pick}"]'); await crew.wait_for_timeout(7000)
+        await crew.reload(); await crew.wait_for_function("document.body.dataset.booted==='1'", timeout=90000); await crew.wait_for_timeout(2500)
+        m = await crew.evaluate(MINE)
+        step(m['look'] == pick and m['done'] and not m['tour'], f'crew: picks another look ({was} to {pick}), opens the app again: the look is kept and the walkthrough does not run again ({m})')
+        crew2, e_cr2 = await person(b, 'f-crew')
+        m = await crew2.evaluate(MINE)
+        step(m['look'] == pick and m['done'], f'crew: on a second phone the look and the finished walkthrough are there ({m})')
+        await crew2.context.close()
+
+        # 8. no money on a field phone
         for who, pg in (('foreman', foreman), ('crew', crew)):
             bad = await pg.evaluate(MONEY)
             step(not bad, f'{who}: the phone holds no money records ({bad})')

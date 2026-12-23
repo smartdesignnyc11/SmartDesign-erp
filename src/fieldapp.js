@@ -12,7 +12,7 @@
 
    The three looks (Alan 12-17): White and Black (the default: the main platform's html.mono values), Ink and Paper,
    Blue. Every color the frame draws is a named variable (--fa-*); the person's choice rides on their user record
-   (u.faLook) through save(), so it follows them to another phone on the hosted copy.
+   (u.faLook) through save(); on the hosted copy a field person's choice travels in their own row (cloudMineKeep, src/app.js).
 
    Design gate (BACKLOG §1.16, recorded in docs/LANES.md): the frame extends the message thread list (msgThreadsFor,
    msgRowsOf, msgUnread: one question, one number), the job list (the jobs the person may open: tdyActiveJobs and, for

@@ -304,6 +304,7 @@ window.Cloud = (() => {
     conn: {kind: 'keyed'},                                                                // each person's Google connection
     asst: {kind: 'keyed'},                                                                // each person's assistant: thread, memory, delegation
     msgSeen: {kind: 'keyed'},                                                             // where each person stopped reading each conversation
+    mine: {kind: 'keyed'},                                                                // a field person's own settings (look, walkthrough, assistant's name, language): cloudMineKeep in the app
     rpSessions: {kind: 'list', priv: it => !!(it && it.owner)},                           // each person's recorded feedback sessions (src/fbsession.js)
   };
   const meApp = () => window.__cloudPerson || null;                                         // the person in the app (DB.users id)
@@ -468,6 +469,9 @@ window.Cloud = (() => {
       if (isOffice()) { const gone = Object.keys(last).filter(n => n.startsWith('project:') && !names.has(n)); if (gone.length) { const {error} = await sb.rpc('delete_collections', {p_names: gone}); if (error) throw error; gone.forEach(n => { delete last[n]; delete base[n]; delete versions[n]; }); } }
       state.err = ''; state.syncing = false;
       if (again && depth < 3) return push(dbRef(), depth + 1);
+      // still behind the server after four tries (a busy job): the change is not saved, so the unsent mark stays and
+      // the phone tries again by itself. It used to clear the mark and answer as if the save had gone through.
+      if (again) { state.pending = true; setTimeout(() => push(dbRef()), 2000); return {ok: true, msg: 'queued'}; }
       unmark();
       if (state.pending) setTimeout(() => push(dbRef()), 300);
       return {ok: true, n: items.length, note: state.note};

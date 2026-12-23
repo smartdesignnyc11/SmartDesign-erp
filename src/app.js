@@ -54245,6 +54245,28 @@ function cloudFieldRoster() {
     id && !have.has(id) && (have.add(id), DB.employees.push({ id: id, name: u.name, role: u.trade || "", active: !1 !== u.active, roster: !0 }));
   });
 }
+// A field person's own settings (the look, the first-day walkthrough, the assistant's name, the language) are written
+// on the person, in the users list, and the server lets no field sign-in save that list. So they never left the phone
+// and the next start, which takes the users list from the server, wiped them: the walkthrough ran again every time the
+// app opened and the look went back (12-23). They also ride in the person's own row (DB.mine, own:<sign-in>:mine in
+// cloud.js), which every sign-in may save, and go back on the person at start and whenever the users list arrives.
+// A new store, because the one that holds them is closed to the field by the server's rule; office seats do not use it.
+const CLOUD_MINE = ["faLook", "faFirst", "faAsst", "lang"],
+  cloudMineSeen = new WeakSet(); // the person records this device has put the settings back on: only those are copied out
+const cloudMineMe = () => (cloudOn() && Cloud.isField && Cloud.isField() && window.__cloudPerson && (DB.users || []).find((x) => x.id === window.__cloudPerson)) || null;
+function cloudMineApply() {
+  const u = cloudMineMe();
+  if (!u) return;
+  const m = (DB.mine || {})[u.id];
+  m && CLOUD_MINE.forEach((k) => void 0 !== m[k] && (u[k] = JSON.parse(JSON.stringify(m[k]))));
+  cloudMineSeen.add(u);
+}
+function cloudMineKeep() {
+  const u = cloudMineMe();
+  if (!u || !cloudMineSeen.has(u)) return;
+  const m = ((DB.mine = DB.mine || {})[u.id] = DB.mine[u.id] || {});
+  CLOUD_MINE.forEach((k) => (void 0 === u[k] ? delete m[k] : (m[k] = JSON.parse(JSON.stringify(u[k])))));
+}
 function cloudApply(name, data) {
   if (null === data)
     if (name.startsWith("project:")) {
@@ -54261,6 +54283,7 @@ function cloudApply(name, data) {
     i >= 0 ? (DB.projects[i] = data) : DB.projects.push(data), S && S.id === data.id && setCurrent(data.id);
   } else DB[name] = data;
   "users" === name && cloudFieldRoster();
+  ("users" === name || "mine" === name) && cloudMineApply();
   if (document.body.dataset.booted && !document.querySelector("#editor.on, #mbm"))
     try {
       render();
@@ -54374,6 +54397,7 @@ load = async function (opts = {}) {
   } catch (e) {
     console.warn("profile", e);
   }
+  cloudMineApply();
   try {
     Cloud.subscribe(cloudApply);
   } catch (e) {
@@ -54385,6 +54409,7 @@ load = async function (opts = {}) {
 const persistBase_cl = persist;
 persist = async function (attempt) {
   if (!cloudOn() || !Cloud.user()) return persistBase_cl(attempt);
+  cloudMineKeep();
   docAmountsSync();
   const str = JSON.stringify(DB);
   if (str === lastSaved) return;
