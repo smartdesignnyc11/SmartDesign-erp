@@ -92,6 +92,29 @@ create or replace function public.keep_team(old jsonb, nw jsonb) returns jsonb l
                    || case when old ? 'teamAt' then jsonb_build_object('teamAt', old->'teamAt') else '{}'::jsonb end end;
 $$;
 
+-- ---------------------------------------------------------------- a person's own language
+-- "Both the office and the user can set the language" (Alan, 12-23). The users list is the office's to write, and a
+-- field sign-in may not save it. This changes one field (lang) of the caller's own record in that list and nothing
+-- else, so the office's Team list and other people's phones (the translator) know what the person reads.
+create or replace function public.set_my_language(p_lang text) returns integer language plpgsql security definer set search_path = public as $$
+declare ws text := public.my_workspace(); me text := public.my_app_user(); v integer;
+begin
+  if auth.uid() is null or not (public.is_office() or public.is_field()) then raise exception 'not signed in'; end if;
+  if coalesce(ws, '') = '' or me is null then raise exception 'this account is not linked to a person'; end if;
+  if p_lang is null or p_lang not in ('en', 'es') then raise exception 'unknown language'; end if;
+  update public.collections c
+     set data = (select jsonb_agg(case when t.u->>'id' = me then t.u || jsonb_build_object('lang', p_lang) else t.u end order by t.ord)
+                   from jsonb_array_elements(c.data) with ordinality as t(u, ord)),
+         version = c.version + 1, updated_by = auth.uid(), updated_at = now()
+   where c.workspace_id = ws and c.name = 'users' and jsonb_typeof(c.data) = 'array'
+     and exists (select 1 from jsonb_array_elements(c.data) x where x->>'id' = me)
+  returning c.version into v;
+  if v is null then raise exception 'person not found'; end if;
+  return v;
+end $$;
+revoke all on function public.set_my_language(text) from public, anon;
+grant execute on function public.set_my_language(text) to authenticated;
+
 -- ---------------------------------------------------------------- what field roles may not see or write
 -- Collections a field phone never receives (money, books, bank, people's pay, deals and investors).
 create or replace function public.field_hidden() returns text[] language sql immutable as $$

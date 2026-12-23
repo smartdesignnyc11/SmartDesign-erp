@@ -252,6 +252,28 @@ ok(other['id'] == 'mtPM' and not other['merged'] and len(view('owner')['meetings
 rows, err = as_('owner', "select public.meet_file('qa', '{\"id\":\"x\"}'::jsonb, null);")
 ok(err and 'permission' in err.lower(), f'meet_file is the server\'s only: {err[:120]}')
 
+# ---- a person's own language (Alan, 12-23: "Both the office and the user can set the language")
+people = [{'id': 'u_owner', 'name': 'Owner', 'role': 'owner'}, {'id': 'u_angel', 'name': 'Angel', 'role': 'foreman', 'lang': 'en'}, {'id': 'u_alberto', 'name': 'Alberto', 'role': 'crew', 'employeeId': 'em2'}]
+r = save('owner', [{'name': 'users', 'data': people, 'base': ver('owner', 'users')}])['users']
+v0 = r.get('version')
+ok(v0, f'the owner saves the users list: {r}')
+r = save('crew', [{'name': 'users', 'data': [dict(u, lang='es') if u['id'] == 'u_alberto' else u for u in people], 'base': v0}])['users']
+ok(r.get('refused'), f'a crew member still cannot save the users list: {r}')
+rows, err = as_('crew', "select public.set_my_language('es');")
+U = view('owner')['users']
+ok(not err and int(rows[0]) == v0 + 1, f'a crew member sets his own language, and the list takes a new version so every device hears it: {rows} {err[:200]}')
+ok([u.get('lang') for u in U] == [None, 'en', 'es'] and [u['id'] for u in U] == ['u_owner', 'u_angel', 'u_alberto'] and U[2]['employeeId'] == 'em2' and U[2]['role'] == 'crew', f'only his own language changed; the order, the others and the rest of his record are as they were: {U}')
+ok(next(u for u in view('foreman')['users'] if u['id'] == 'u_alberto').get('lang') == 'es', 'the foreman\'s phone reads it')
+rows, err = as_('crew', "select public.set_my_language('xx');")
+ok('unknown language' in err, f'an unknown language is refused: {err[:120]}')
+rows, err = as_('driver', "select public.set_my_language('es');")
+ok('not linked' in err, f'a sign-in the owner has not linked to a person is refused: {err[:120]}')
+r = psql("set role anon; select public.set_my_language('es');", check=False)
+ok(r.returncode != 0 and 'permission denied' in r.stderr, f'nobody signed out can call it: {r.stderr[:120]}')
+people2 = [dict(u, lang='en') if u['id'] == 'u_alberto' else u for u in view('owner')['users']]
+r = save('owner', [{'name': 'users', 'data': people2, 'base': v0 + 1}])['users']
+ok(r.get('version') == v0 + 2 and next(u for u in view('crew')['users'] if u['id'] == 'u_alberto')['lang'] == 'en', f'the office sets it too, and the last one to set it wins: {r}')
+
 psql(f'drop database if exists {DBN};', db='postgres')
 print('ALL PASS' if not fails else f'{len(fails)} FAILED', f'({n} checks)')
 sys.exit(1 if fails else 0)

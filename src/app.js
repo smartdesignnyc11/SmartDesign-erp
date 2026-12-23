@@ -54251,7 +54251,9 @@ function cloudFieldRoster() {
 // app opened and the look went back (12-23). They also ride in the person's own row (DB.mine, own:<sign-in>:mine in
 // cloud.js), which every sign-in may save, and go back on the person at start and whenever the users list arrives.
 // A new store, because the one that holds them is closed to the field by the server's rule; office seats do not use it.
-const CLOUD_MINE = ["faLook", "faFirst", "faAsst", "lang"],
+// The language is not one of them: the office and the translator have to know it, so it stays on the shared record and
+// a field person's own choice goes to the server by its own door (cloudMyLang).
+const CLOUD_MINE = ["faLook", "faFirst", "faAsst"],
   cloudMineSeen = new WeakSet(); // the person records this device has put the settings back on: only those are copied out
 const cloudMineMe = () => (cloudOn() && Cloud.isField && Cloud.isField() && window.__cloudPerson && (DB.users || []).find((x) => x.id === window.__cloudPerson)) || null;
 function cloudMineApply() {
@@ -54266,6 +54268,31 @@ function cloudMineKeep() {
   if (!u || !cloudMineSeen.has(u)) return;
   const m = ((DB.mine = DB.mine || {})[u.id] = DB.mine[u.id] || {});
   CLOUD_MINE.forEach((k) => (void 0 === u[k] ? delete m[k] : (m[k] = JSON.parse(JSON.stringify(u[k])))));
+}
+// "Both the office and the user can set the language" (Alan, 12-23). The office saves the users list; a field person
+// may not, so their own choice goes through the server's set_my_language, which changes that one field of their own
+// record. A choice made with no signal waits on the phone and goes at the next start.
+const cloudLangKey = () => "sdp:lang:unsent:" + ((Cloud.user() || {}).id || "");
+function cloudMyLang(lang) {
+  if (!cloudOn() || !Cloud.isField || !Cloud.isField() || !Cloud.setMyLanguage) return;
+  try {
+    localStorage.setItem(cloudLangKey(), lang);
+  } catch (e) {}
+  Cloud.setMyLanguage(lang)
+    .then(() => {
+      try {
+        localStorage.getItem(cloudLangKey()) === lang && localStorage.removeItem(cloudLangKey());
+      } catch (e) {}
+    })
+    .catch((e) => console.warn("language not saved yet", e));
+}
+function cloudMyLangUnsent() {
+  let lang = "";
+  try {
+    lang = (cloudOn() && Cloud.isField && Cloud.isField() && localStorage.getItem(cloudLangKey())) || "";
+  } catch (e) {}
+  const u = lang && (DB.users || []).find((x) => x.id === window.__cloudPerson);
+  u && ((u.lang = lang), cloudMyLang(lang));
 }
 function cloudApply(name, data) {
   if (null === data)
@@ -54398,6 +54425,7 @@ load = async function (opts = {}) {
     console.warn("profile", e);
   }
   cloudMineApply();
+  cloudMyLangUnsent();
   try {
     Cloud.subscribe(cloudApply);
   } catch (e) {

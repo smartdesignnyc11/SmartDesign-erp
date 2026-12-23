@@ -600,7 +600,9 @@ window.Cloud = (() => {
   // Not rebuilt yet (M&B signals, the web clipper): the screens that call these show nothing rather than fail.
   const none = async () => [];
 
-  return {on, init, isOffice, isField, token: () => (session && session.access_token) || '', setDbRef: f => { dbRef = f; }, user, profile: getProfile,
+  // A person's own language, by its own door: the users list is the office's to save (schema.sql set_my_language).
+  async function setMyLanguage(lang) { const {data, error} = await sb.rpc('set_my_language', {p_lang: lang}); if (error) throw error; pollOnce().catch(() => {}); return data; }
+  return {on, init, isOffice, isField, setMyLanguage, token: () => (session && session.access_token) || '', setDbRef: f => { dbRef = f; }, user, profile: getProfile,
     signIn, signInGoogle, authError, magicLink, resetPassword, signOut, pullAll, pullOne, push, pushPending, hasPending, subscribe, pollOnce, putBlob, getBlob,
     workspace, workspaceChanged, switchWorkspace, openTeamWorkspace,
     listProfiles, updateProfile, aiSpend, enablePush, disablePush, signOutEverywhere, invite, joinThread, seal, verifyServer, revoked: () => revoked, listSignals: none, setSignalStatus: async () => true, listClips: none, claimClips: async () => 0,

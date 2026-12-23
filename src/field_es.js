@@ -335,6 +335,8 @@ function esSetLang(uid, lang) {
   if (was === lang) return !0;
   u.lang = lang;
   "function" == typeof audit && audit("user", u.id, `language ${was} → ${lang}`);
+  // on the hosted copy a field person's own choice goes to the server by its own door (cloudMyLang, src/app.js)
+  "function" == typeof cloudMyLang && uid === window.__cloudPerson && cloudMyLang(lang);
   save(), render();
   const me = esUser();
   toast(me && me.id === uid ? ("es" === lang ? "Listo: la app está en español" : "Done: the app is in English") : `${u.name} reads ${"es" === lang ? "Spanish" : "English"} on the field screens`);

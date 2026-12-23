@@ -18,7 +18,8 @@ Slice 1, the job reaches the field and a message crosses:
   6. the clock: the crew member clocks in and out on his phone, the foreman approves the day from To Do, the PM
      approves it, and the desk has it for payroll;
   7. the look a field person picks and the finished walkthrough survive opening the app again, and a second phone;
-  8. a field phone holds no money.
+  8. the language: the office sets a person's, the person sets their own, and every device hears both;
+  9. a field phone holds no money.
 
 Signing in is typed into the real form. Every other step is a tap or a read of the screen.
 
@@ -324,7 +325,27 @@ async def main():
         step(m['look'] == pick and m['done'], f'crew: on a second phone the look and the finished walkthrough are there ({m})')
         await crew2.context.close()
 
-        # 8. no money on a field phone
+        # 8. the language: the office sets it, and the person sets it ("Both the office and the user can set the language")
+        LANG = "() => ((DB.users || []).find((x) => x.id === 'u_alberto') || {}).lang || 'en'"
+        await owner.evaluate("() => { settingsMode = 'company'; setView('proj'); }"); await owner.wait_for_timeout(900)      # the firm's Settings
+        sel = owner.locator('#users-list [data-ulang="u_alberto"]').first
+        try: await sel.select_option('es', timeout=5000); await owner.wait_for_timeout(1500)
+        except Exception as ex: print('  (the Team list\'s language control could not be used: ' + str(ex)[:160] + ')', flush=True)
+        step(await owner.evaluate(LANG) == 'es', f'owner at the desk: sets Alberto\'s language to Spanish on the Team list ({await owner.evaluate(LANG)})')
+        s1 = await until(crew, "() => ((DB.users || []).find((x) => x.id === 'u_alberto') || {}).lang === 'es' && document.documentElement.lang === 'es'")
+        await bar(crew, 'chats'); await tap(crew, '#fa-top [data-fa-menu]'); await crew.wait_for_timeout(600)
+        has = await crew.locator('[data-fa-item="language"]').count() > 0
+        step(s1 >= 0 and has, f'crew: his phone turns to Spanish without a reload and the menu has Idioma ({s1} s; in the menu: {has})')
+        if has: await tap(crew, '[data-fa-item="language"]'); await crew.wait_for_timeout(700)
+        await tap(crew, '[data-fa-lang="en"]'); await crew.wait_for_timeout(1500)
+        step(await crew.evaluate(LANG) == 'en', f'crew: picks English himself on the Language page ({await crew.evaluate(LANG)})')
+        s1 = await until(owner, "() => ((DB.users || []).find((x) => x.id === 'u_alberto') || {}).lang === 'en'")
+        s2 = await until(pm, "() => ((DB.users || []).find((x) => x.id === 'u_alberto') || {}).lang === 'en'")
+        step(s1 >= 0 and s2 >= 0, f'owner at the desk and the PM\'s phone: Alberto\'s own choice arrives without a reload (desk {s1} s, PM {s2} s)')
+        await crew.reload(); await crew.wait_for_function("document.body.dataset.booted==='1'", timeout=90000); await crew.wait_for_timeout(2500)
+        step(await crew.evaluate(LANG) == 'en', f'crew: opens the app again and it is still English ({await crew.evaluate(LANG)})')
+
+        # 9. no money on a field phone
         for who, pg in (('foreman', foreman), ('crew', crew)):
             bad = await pg.evaluate(MONEY)
             step(not bad, f'{who}: the phone holds no money records ({bad})')
