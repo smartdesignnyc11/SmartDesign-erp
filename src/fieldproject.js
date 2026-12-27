@@ -75,17 +75,8 @@ const FP_TABS = [
   ["tasks", "Tasks"],
 ];
 // Alan's folders, in his order (12-16)
-const FP_FOLDERS = [
-  ["arch", "Architectural"],
-  ["lpc", "LPC"],
-  ["interior", "Interior Design"],
-  ["millwork", "Millwork"],
-  ["cd", "CD Set"],
-  ["mep", "MEP"],
-  ["sprink", "Sprinklers"],
-  ["struct", "Structural"],
-  ["spec", "Spec Sheets"],
-];
+// the nine folders and their order are Alan's (src/houserules.js, plan.folders); the keys are this file's
+const FP_FOLDERS = ["arch", "lpc", "interior", "millwork", "cd", "mep", "sprink", "struct", "spec"].map((k, i) => [k, HR("plan.folders")[i]]);
 const FP_IC = {
   warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -107,7 +98,7 @@ const fpOnScreen = () => {
 // who sees the schedule (Alan 12-17: foremen, assistant foremen, lead plumbers and electricians, PMs and himself; not
 // crew). The platform marks no lead or assistant foreman on a person, so the role decides, and u.faSchedule === true is
 // the per-person rule an admin sets for a lead or an assistant foreman.
-const FP_SCHED_ROLES = ["foreman", "pm", "owner"];
+const FP_SCHED_ROLES = HR("sched.roles");
 // the three marks a PM or the owner puts on a crew member on a job (p.leads[uid]); a marked person sees its schedule
 const FP_LEAD = { plumber: "Lead Plumber", electric: "Lead Electrician", asst: "Assistant Foreman" };
 const fpLeadOf = (p, u) => (p && u && p.leads && FP_LEAD[p.leads[u.id]] ? p.leads[u.id] : "");
@@ -124,7 +115,7 @@ try {
       Object.defineProperty(F_TYPES, "done", { value: { n: "Report Done", d: "A phase is done: the PM marks it on the schedule", to: "pm", hrs: 24, ico: "check" }, enumerable: !1, configurable: !0 }),
     // a changed plan: the PM verifies within one hour, then it is the owner's (fTick); the foreman stopped work
     F_TYPES.planverify ||
-      Object.defineProperty(F_TYPES, "planverify", { value: { n: "Verify Plan Change", d: "A revised sheet is posted: the PM verifies it within one hour", to: "pm", hrs: 1, ico: "ruler" }, enumerable: !1, configurable: !0 }),
+      Object.defineProperty(F_TYPES, "planverify", { value: { n: "Verify Plan Change", d: "A revised sheet is posted: the PM verifies it within one hour", to: "pm", hrs: HR("plan.verifyHours"), ico: "ruler" }, enumerable: !1, configurable: !0 }),
     F_TYPES.planstop ||
       Object.defineProperty(F_TYPES, "planstop", { value: { n: "Work Stopped", d: "The foreman stopped work on a changed sheet and waits for the PM", to: "pm", hrs: 1, ico: "flag" }, enumerable: !1, configurable: !0 }));
 } catch (e) {}

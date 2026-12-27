@@ -469,7 +469,7 @@ function ydStdRender() {
   rows.forEach((r) => ydAct(r.id, r.run));
   const s = document.getElementById("v-standard");
   // The Document is the page as it was, under the chips
-  ydOwn(s, "open" === ydStdChip);
+  ydOwn(s, "doc" !== ydStdChip);
   let ver = "";
   try {
     const S0 = standard();
@@ -478,11 +478,13 @@ function ydStdRender() {
   h.innerHTML = `<div class="yd-ph"><div class="grow"><h2>The SmartDesign Standard</h2><div class="yd-sub">${esc(ver)} · every person, agent and assistant works by it</div></div></div>${ydChipsHtml(
     [
       { k: "open", label: "Open Today", n: rows.length || "" },
+      // the rules and hard values Alan set while building, one register (src/houserules.js)
+      { k: "rules", label: "Rules We Set", n: "undefined" != typeof HOUSE_RULES ? HOUSE_RULES.length : "" },
       { k: "doc", label: "The Document", n: "" },
     ],
     ydStdChip,
     "std",
-  )}${"open" === ydStdChip ? ydSectionHtml("Open Today", rows.length, "each measured line with what breaks it today", rows, "Every measured line is met today.") : ""}`;
+  )}${"open" === ydStdChip ? ydSectionHtml("Open Today", rows.length, "each measured line with what breaks it today", rows, "Every measured line is met today.") : "rules" === ydStdChip && "function" == typeof hrHtml ? hrHtml() : ""}`;
 }
 
 // ---- Company Settings and the hub -------------------------------------------------------------------------------------

@@ -69,9 +69,9 @@ const fcRoleOf = (u) => String((u && u.role) || ""),
   fcRoleName = (u) => String(("undefined" != typeof ROLE_NAMES && ROLE_NAMES[fcRoleOf(u)]) || fcRoleOf(u) || "").toLowerCase(),
   fcIni = (n) => (String(n || "?").trim().charAt(0) || "?").toUpperCase();
 // who may tag Everyone (Alan 12-17: "only foremen, PMs and above")
-const FC_EVERYONE_ROLES = ["foreman", "pm", "owner"];
+const FC_EVERYONE_ROLES = HR("chat.everyone");
 // who opens Who Read It on any message (Alan 12-16: "the sender, plus PMs, designers, Jeanette, or higher")
-const FC_READ_ROLES = ["pm", "designer", "coord", "owner"];
+const FC_READ_ROLES = HR("chat.readRoles");
 const fcOnScreen = () => {
   try {
     return faOn() && "chat" === faScr;

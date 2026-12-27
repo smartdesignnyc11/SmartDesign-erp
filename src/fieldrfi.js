@@ -40,7 +40,7 @@ let frqOn = !1,
   frqLineAt = -1,
   // set when the form was filled or cleared by the page itself: the next draw does not read the boxes back
   frqFresh = !1;
-const FRQ_ROLES = ["owner", "pm", "coord", "billing", "controller", "foreman", "designer", "design_mgr"],
+const FRQ_ROLES = HR("rfi.roles"),
   FRQ_STOP_HRS = 4;
 const FRQ_IC = {
   rfq: '<path d="M4 6.500h16v11H4z"/><path d="M7.500 10.500h6M7.500 13.500h4M16.500 10v4.500"/>',

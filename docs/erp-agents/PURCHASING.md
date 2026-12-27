@@ -138,6 +138,13 @@ So the app is a decision desk. Every row that reaches the person arrives prepare
 - **It teaches.** Losses by reason and by job over time become lessons (small parts into the lock box at delivery), proposed to the owner, by job and never as a score against a person.
 - **The same number across all projects** shows on the Dashboard and on the Controller's and CFO's lists.
 
+**The schedules (Alan, 12-27, fourth message).** "The purchasing app and agents should have the construction and design schedule available to them. They need to use it to stay on track and prevent delays. The construction and design estimate get created from estimates, change orders and invoices but are approved by the designer and PM."
+
+- The app and every purchasing agent read the job's construction schedule and its design schedule. Order-by dates, bid windows, critical items and "close to or past the needed date" are worked out from them, never typed.
+- *My reading, to confirm:* the last sentence is about the schedules: they are drafted from the estimates, change orders and invoices, and approved by the designer (the design schedule) and the PM (the construction schedule) before anything runs on them.
+- *What this extends:* the ERP already drafts a construction schedule from the signed contract (`src/schedbuild.js`) and the Buy Board already works order-by dates back from it. The design schedule as its own approved schedule is thinner and is to be walked.
+- *Thought past this:* a schedule change must move the order-by dates the same day and tell the purchasing manager what moved and what is now at risk; an item ordered against an unapproved schedule is flagged; when a delivery date slips, the agent shows which schedule task it now threatens.
+
 *What this extends (design gate).* The list is the ERP's own item table (Alan, 11-06: Invoice, Lead Time, Item #, Description, Qnty, Room, Budget Price, Purchased Price, Vendor, Status, Delivery Date), which is the Buy Board's Table view today. The app makes it the main page; it is the same rows and the same counts.
 
 *Thought past the ask (recommended).*

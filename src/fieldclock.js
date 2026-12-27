@@ -42,11 +42,12 @@
    - In on arrival; a person already there is on the clock when the site opens (changing clothes is not paid).
    - The hour never stops the clock and the app never clocks anyone back in: it asks (tkStillCheck).
    ---------------------------------------------------------------------------------------------------------------- */
-const TKG_AWAY_MIN = 3,
+// the numbers Alan set live in one place, src/houserules.js (HR); this file reads them
+const TKG_AWAY_MIN = HR("clock.awayMin"),
   TKG_EARLY_MIN = 15,
   TKG_SEEN_GAP_MIN = 15,
   TKG_LOT_M = 15,
-  TKG_LINE_M = 22.86,
+  TKG_LINE_M = Math.round(HR("clock.lineFeet") * 30.48) / 100,
   TKG_COARSE_M = 100,
   TKG_NOTICE_V = 2;
 // the site line of a job, in metres: its lot's radius plus 75 feet
@@ -596,8 +597,8 @@ function tkStillDayH(t, at) {
 //   long   "Are you still working?" past 8 h 15 paid: Still Working, or Clock Out
 // Nothing closes a punch or ends a pause on silence. Unanswered for 30 minutes, the phone reminds him once; unanswered
 // 30 minutes after the reminder, the question goes to the foreman (his Crew page, tkStillCrewSay).
-const TKG_LUNCH_MIN = 30,
-  TKG_BREAK_MIN = 15,
+const TKG_LUNCH_MIN = HR("clock.lunchMin"),
+  TKG_BREAK_MIN = HR("clock.breakMin"),
   TKG_PAUSE_AGAIN = 15;
 function tkStillAsk(t, why, at, h) {
   const x = (t.still = t.still || { answers: [], n: 0 });
@@ -1701,9 +1702,9 @@ CATCH.push({
    Design gate (BACKLOG 1.16): no new store, list, queue or menu item. Pauses, the past-closing answer and the first
    approval ride on the time entry (DB.time); the reminders and a job with no site location are Caught for You rows.
 --------------------------------------------------------------------------------------------------------------------- */
-const TKG_PAST_FREE_MIN = 20,
+const TKG_PAST_FREE_MIN = HR("clock.pastCloseFreeMin"),
   TKG_LATE_GRACE_MIN = 5,
-  TKG_BREAK_PAID = 2;
+  TKG_BREAK_PAID = HR("clock.breaksPaid");
 const tkPauseOpen = (e) => (e && Array.isArray(e.pauses) ? e.pauses.find((x) => x && !x.to) : null) || null;
 const tkMinBetween = (a, b) => Math.max(0, Math.round((tkgMs(b) - tkgMs(a)) / 6e4));
 // a person's breaks that day, in order, across his punches: the first two are paid up to 15 minutes
@@ -2273,7 +2274,7 @@ CATCH.push({
   label: "Hours Not Approved",
   rows() {
     const r = role(),
-      days = "owner" === r ? 2 : 1;
+      days = HR("hours.stuck")["owner" === r ? 1 : 0];
     if (!["pm", "owner"].includes(r)) return [];
     const out = [];
     (DB.projects || [])

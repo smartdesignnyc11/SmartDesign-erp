@@ -1,0 +1,221 @@
+/* =====================================================================================================================
+   House rules: the one register of every hard value and rule Alan set (Alan, 2026-12-27).
+   "Make sure you hard code any hard values and rules we set ... We don't want different pieces of information living in
+   multiple places. We want everything we decide to live in one place and function as one."
+
+   What was wrong: the rules already built were fixed in code, but as constants spread over a dozen files, each with
+   his words in a comment; the rules decided and not built yet (purchasing, the profile, mail, the agents) lived only in
+   the repository's documents, where the brain cannot read them and nothing checks them.
+
+   What this is:
+     - HOUSE_RULES, one row per rule: its plain sentence, its value where it has one, Alan's words where they were kept,
+       the day, and its state:
+         "enforced"  the code does it; `where` names the place and `check` the suite that fails if it stops (verified
+                     the day the row was written);
+         "logged"    the decision log says it was built; nobody has re-verified it against this row yet (the Chief of
+                     Staff's first pass);
+         "decided"   decided, not built yet.
+     - HR(id): the value. The code reads its numbers and role lists from here (the clock, the end of day, chats, plans,
+       the schedule, RFIs), so a value has one home. An id with no value throws, at load, on purpose.
+     - It is part of The SmartDesign Standard, not a new place: the page shows it under its own chip (Rules We Set), and
+       the brain reads it as rows of the Standard's own table (EQ_TABLES.standard, section "house rule"), so Ask, search
+       and the Report Builder have it.
+   What it is not: the Standard's own lines (three quotes above $2,500, the 2-hour acknowledgement and the rest) stay in
+   the Standard and are not repeated here. A rule of Alan's that the Standard already carries is not a second row.
+
+   Design gate (BACKLOG 1.16): extends the Standard (its page, its query table). No new store, list, queue or menu item.
+   Changing a rule: by Alan, in this file, with the day and his words, until rules are edited in the app with who, when
+   and why the way the Standard is (decided, not built).
+   Suite: tests/house_rules_test.py.
+===================================================================================================================== */
+const HOUSE_RULES = [];
+const hrAdd = (area, rows) => rows.forEach((r) => HOUSE_RULES.push(Object.assign({ area: area, by: "Alan", on: "", said: "", where: "", check: "" }, r)));
+
+hrAdd("Clock", [
+  { id: "clock.auto", state: "enforced", rule: "The clock starts by itself when the phone arrives at the job site.", where: "src/fieldclock.js", check: "fieldclock_test.py" },
+  { id: "clock.lineFeet", v: 75, unit: "feet", state: "enforced", on: "2026-12-17", rule: "A person is off site only when more than 75 feet past the lot's edge, so the street where the van unloads stays on site.", where: "src/fieldclock.js TKG_LINE_M", check: "clock_rules_test.py" },
+  { id: "clock.awayMin", v: 3, unit: "minutes", state: "enforced", on: "2026-12-17", rule: "Clock-out by location happens after 3 minutes past the line, and never on a missing reading.", where: "src/fieldclock.js TKG_AWAY_MIN", check: "clock_rules_test.py" },
+  { id: "clock.lunchMin", v: 30, unit: "minutes", state: "enforced", rule: "Lunch is 30 minutes, unpaid.", said: "Lunch is 30 minutes.", where: "src/fieldclock.js TKG_LUNCH_MIN", check: "clock_rules_test.py" },
+  { id: "clock.breakMin", v: 15, unit: "minutes", state: "enforced", rule: "A paid break is 15 minutes at most.", said: "Longest paid break is 15 minutes and no more than twice a day plus lunch.", where: "src/fieldclock.js TKG_BREAK_MIN", check: "clock_rules_test.py" },
+  { id: "clock.breaksPaid", v: 2, unit: "a day", state: "enforced", rule: "No more than two paid breaks a day.", where: "src/fieldclock.js TKG_BREAK_PAID", check: "clock_rules_test.py" },
+  { id: "clock.pastCloseFreeMin", v: 20, unit: "minutes", state: "enforced", rule: "Up to 20 minutes past closing needs no approval; more than that the foreman approves or confirms.", said: "The foreman shouldn't need to approve if it's a few minutes more. If it's more than 20 minutes - the foreman should approve or confirm", where: "src/fieldclock.js TKG_PAST_FREE_MIN", check: "clock_rules_test.py" },
+  { id: "clock.week", state: "enforced", rule: "The week runs Monday to Sunday and is shown as Week of.", where: "src/fieldclock.js (the person's week)", check: "fieldclock_test.py" },
+  { id: "clock.late", state: "enforced", rule: "On a late arrival the clock starts on arrival and the foreman sees how late.", where: "src/fieldclock.js", check: "fieldclock_test.py" },
+  { id: "clock.noAutoStop", state: "enforced", where: "src/fieldclock.js", check: "clock_rules_test.py", rule: "The clock does not stop by itself because of the time. It asks whether the person is still on lunch or break.", said: "The clock should not stop by itself just because of the time." },
+  { id: "clock.oneButton", state: "enforced", where: "src/fieldclock.js", check: "clock_rules_test.py", rule: "One Clock Out button asks Lunch, Break or Done for the Day." },
+  { id: "clock.changing", state: "enforced", where: "src/fieldclock.js", check: "clock_rules_test.py", rule: "Changing clothes is not paid.", said: "Changing time is not paid." },
+  { id: "clock.agree", state: "logged", rule: "The office keeps a record of who agreed to clock-in by location." },
+]);
+hrAdd("Hours", [
+  { id: "hours.approve", state: "enforced", rule: "The foreman approves the crew's hours, then the PM. A foreman's own hours go to the coordinator first.", where: "src/fieldclock.js (timeApprove)", check: "time_posting_test.py" },
+  { id: "hours.stuck", v: [1, 2], unit: "days", state: "enforced", rule: "Hours not approved after one day remind the PM; after two days they reach Alan.", where: "src/fieldclock.js (Caught for You)", check: "fieldclock_test.py" },
+  { id: "hours.move", state: "logged", rule: "A foreman can move hours between tasks." },
+  { id: "hours.loaded", state: "logged", rule: "Labor cost is fully loaded." },
+]);
+hrAdd("Field", [
+  { id: "field.noMoney", state: "enforced", rule: "The field sees no money, only hours.", where: "platform/supabase/schema.sql (strip_money), the field pages", check: "field_money_test.py" },
+  { id: "field.laborByRule", state: "logged", rule: "Labor cost and other people's hours show only by a rule an admin sets for that person. PMs and Alan see labor by default." },
+  { id: "field.keepMain", state: "logged", rule: "Nothing is removed from the main platform.", said: "For now, don't remove anything from the main platform." },
+  { id: "field.language", state: "logged", rule: "Spanish first for the crew, translated both ways. The office and the person can both set the language." },
+  { id: "field.cellar", state: "logged", rule: "The field app must work in cellars." },
+]);
+hrAdd("Chats", [
+  { id: "chat.everyone", v: ["foreman", "pm", "owner"], state: "enforced", on: "2026-12-17", rule: "Only foremen, PMs and above tag Everyone.", where: "src/fieldchat.js FC_EVERYONE_ROLES", check: "field_chat_walk.py" },
+  { id: "chat.readRoles", v: ["pm", "designer", "coord", "owner"], state: "enforced", on: "2026-12-16", rule: "Who Read It opens for the sender, PMs, designers, Jeanette or higher.", said: "Sender plus PM's, Designers, Jeanette, or higher", where: "src/fieldchat.js FC_READ_ROLES", check: "field_chat_walk.py" },
+  { id: "chat.nudge", v: 1, unit: "a message", state: "enforced", rule: "One nudge per message.", where: "src/fieldchat.js (m.nudge)", check: "field_chat_walk.py" },
+  { id: "chat.firstNames", state: "enforced", rule: "Letters after @ match first names only.", said: "Matching names - no to last name or role", where: "src/fieldchat.js (fcPeople)", check: "field_chat_walk.py" },
+  { id: "chat.tagMuted", state: "logged", rule: "A tag notifies even when the chat is muted." },
+  { id: "chat.fromMessage", state: "logged", rule: "From any message a person can make a task, a follow-up, a reminder with a time, or a calendar event." },
+]);
+hrAdd("End of Day", [
+  { id: "day.follow", v: 5, unit: "questions", state: "enforced", on: "2026-12-17", rule: "Five follow-up questions at most.", said: "Yes to five", where: "src/fieldday.js FD_MAX_FOLLOW", check: "field_day_walk.py" },
+  { id: "day.send", state: "enforced", rule: "Nothing is filed until the person taps Send My Day.", where: "src/fieldday.js", check: "field_day_walk.py" },
+  { id: "day.crew", state: "logged", rule: "The crew get three simple questions and answer in their own words. Nothing is filled in for them.", said: "Don't populate responses for them." },
+  { id: "day.foreman", state: "logged", rule: "Foremen get the questions a PM or director would ask: what was completed, ready for inspection, materials on site, a sub to schedule." },
+  { id: "day.noInjury", state: "logged", rule: "No question about being hurt or injured.", said: "No need to ask about hurt or injured" },
+  { id: "day.unanswered", state: "logged", rule: "An unanswered prompt goes to the foreman after one reminder." },
+]);
+hrAdd("Plans and Schedule", [
+  { id: "plan.told", state: "enforced", rule: "When a plan changes, everyone on the job is told and the foreman confirms.", said: "The field should get the notification. It's best everyone is on the same page. Foreman still approves/confirms.", where: "src/fieldproject.js, platform/public/cloud.js (planOut)", check: "field_plans_walk.py" },
+  { id: "plan.verifyHours", v: 1, unit: "hour", state: "enforced", rule: "The PM verifies a changed plan within one hour; after that it is Alan's.", said: "30 minutes is not enough time. It should be at least an hour.", where: "src/fieldproject.js (F_TYPES.planverify)", check: "field_plans_walk.py" },
+  { id: "plan.folders", v: ["Architectural", "LPC", "Interior Design", "Millwork", "CD Set", "MEP", "Sprinklers", "Structural", "Spec Sheets"], state: "enforced", rule: "A job's documents are filed in nine folders.", where: "src/fieldproject.js FP_FOLDERS", check: "field_project_walk.py" },
+  { id: "sched.roles", v: ["foreman", "pm", "owner"], state: "enforced", rule: "The schedule shows to the lead plumber, lead electrician, foreman, assistant foreman, PMs and Alan. The crew do not see it.", where: "src/fieldproject.js FP_SCHED_ROLES, FP_LEAD", check: "field_project_walk.py" },
+  { id: "sched.fieldReadOnly", state: "logged", rule: "The field cannot change the schedule.", said: "The field cannot change the schedule" },
+  { id: "sched.approve", state: "decided", on: "2026-12-27", rule: "Schedules are drafted from the estimates, change orders and invoices, and approved by the designer and the PM.", said: "The construction and design estimate get created from estimates, change orders and invoices but are approved by the designer and PM." },
+]);
+hrAdd("Requests From the Field", [
+  { id: "rfi.roles", v: ["owner", "pm", "coord", "billing", "controller", "foreman", "designer", "design_mgr"], state: "enforced", rule: "An RFI or RFQ may be created by Chen, Jeanette, the PM, a foreman or a designer.", said: "Chen, Jeanette, PM, foreman, designer.", where: "src/fieldrfi.js FRQ_ROLES", check: "field_rfi_walk.py" },
+  { id: "rfi.pmFirst", state: "logged", rule: "An RFI or RFQ goes through a PM first. Nothing reaches a vendor, an architect or a client from the phone.", said: "Yes, they should go through a PM first." },
+  { id: "co.desk", state: "logged", rule: "A change order is priced and sent at the desk, by a person. The field never sees its amount." },
+]);
+hrAdd("Reports", [
+  { id: "report.makers", state: "logged", rule: "PMs, foremen and Alan make reports. Foremen never make client reports.", said: "PM's, foreman, and I can make reports. Foreman does not make client reports." },
+  { id: "report.noSelfSend", state: "logged", rule: "Reports do not send themselves. The PM is notified to send.", said: "The reports should not send themselves. The PM should get notified to send the report." },
+  { id: "report.clientNoCost", state: "logged", rule: "Hours and cost are never on a client report.", said: "Hours and cost is not an option for a client report." },
+]);
+hrAdd("Tasks", [
+  { id: "task.owner", state: "enforced", rule: "A task nobody is assigned belongs to the person who created it.", said: "If no one assigns the task to a person, it is automatically set to the person who created the task.", where: "src/fieldtask.js", check: "field_task_walk.py" },
+  { id: "task.subTask", state: "logged", rule: "The parts of a task are Sub Tasks; each has its own information and can be assigned to someone else." },
+  { id: "task.history", state: "logged", rule: "Every edit to a task shows in its history." },
+  { id: "punch.notToPlan", v: 2, unit: "days", state: "logged", rule: "Not to Plan makes a punch-list item. Unverified after two days, it is overdue." },
+]);
+hrAdd("Recording and Photos", [
+  { id: "record.known", state: "logged", rule: "Everyone present knows when a recording is running. Clients and vendors are never voice-printed." },
+  { id: "record.who", state: "logged", rule: "The PM or Alan make reports, tasks, change orders and punch lists from a recorded walkthrough." },
+  { id: "photo.byId", state: "enforced", on: "2026-12-27", by: "Build", rule: "A record keeps its photo's id. The picture lives once, in the photo store.", where: "src/app.js (pstShotSweep, shotImg)", check: "field_flag_walk.py" },
+  { id: "photo.markup", state: "decided", rule: "One mark-up tool for every picture. The original is kept beside the marked copy." },
+]);
+hrAdd("Purchasing", [
+  { id: "buy.trace", state: "decided", on: "2026-12-27", rule: "Every purchase traces to a construction estimate line, a change order line, a finish material invoice line or a design estimate line.", said: "Everything gets traced back to a single source of truth." },
+  { id: "buy.noLine", state: "decided", on: "2026-12-27", rule: "An order with no line is approved by the PM, with a reason. Some reasons open what must follow (a wrong size bought makes a return and a refund).", said: "Yes the PM should approve the PO with no line item and provide a reason. Some reasons may require additional action." },
+  { id: "buy.overLine", state: "decided", on: "2026-12-27", rule: "Above the line, the PM, Jeanette, Chen or Alan approves.", said: "The PM, Jeanette, Chen, or I." },
+  { id: "buy.bidWindow", state: "decided", on: "2026-12-27", rule: "The bid window depends on the item, the schedule and the cost. Windows, millwork and stone bid longer, start sooner, and are signed off by the designer and the client as matching what was approved.", said: "The bid window depends on the item, construction schedule, and cost." },
+  { id: "buy.smallOrders", state: "decided", on: "2026-12-27", rule: "No chasing the best price on a few low-cost items. Weigh the driver's time against the saving.", said: "The agent should weigh the drivers time vs what it's saving." },
+  { id: "buy.quality", v: 2, unit: "checks", state: "decided", on: "2026-12-27", rule: "Two quality checks: when the item is first received, and again when it is sent to site.", said: "one when it is first received and then again when it is sent to site." },
+  { id: "buy.agentBids", state: "decided", on: "2026-12-27", rule: "The agent may send bid requests after the trial period. Accepting a price and the PO stay with a person.", said: "Yes we can try the bid request after the trial period" },
+  { id: "buy.cheaper", state: "decided", on: "2026-12-27", rule: "Never compromise quality, and never assume something is inferior because it is cheaper.", said: "It should never compromise quality but should NEVER assume something is inferior quality just because it's cheaper." },
+  { id: "buy.finishMatch", state: "decided", on: "2026-12-27", rule: "For a finish item the link must match the invoice: description, color, size, quantity and price.", said: "The purchasing manager needs to confirm the link matches the description, color, size, qnty, and price on the invoice." },
+  { id: "buy.controller", state: "decided", on: "2026-12-27", rule: "After award the Controller confirms the vendor charged exactly the PO, quantity and price, and that the client was charged correctly.", said: "the controller makes sure the vendor charges exactly what it said with the correct quantity at the correct price and also makes sure that the client was charged correctly." },
+  { id: "buy.bookkeeper", state: "decided", on: "2026-12-27", rule: "The Bookkeeper allocates every charge to its line item and cost code.", said: "The accountant bookkeeper allocates the charges to the correct line item, cost code, etc." },
+  { id: "buy.cfo", state: "decided", on: "2026-12-27", rule: "The CFO checks everyone's work.", said: "The CFO checks everyone's work." },
+  { id: "buy.notBilled", state: "decided", on: "2026-12-27", rule: "Every item purchased and not billed to the client is counted, with its cost and its reason.", said: "I want to see how many items and the total cost of items purchased that were never billed for the client" },
+  { id: "buy.schedule", state: "decided", on: "2026-12-27", rule: "The purchasing app and its agents read the construction and design schedules, and order-by dates come from them.", said: "They need to use it to stay on track and prevent delays." },
+  { id: "design.hours", state: "decided", on: "2026-12-27", rule: "Design hour benchmarks come from the client's contract and invoice. The client is told at each one and billing is notified.", said: "The design hours is based on the clients contract and invoice and is dictated there." },
+]);
+hrAdd("Agents and the Brain", [
+  { id: "agent.oneAtATime", state: "decided", rule: "Agents are built one at a time, from a written definition Alan reviews before any code.", said: "let's build them one at a time and really think through each persons role, experience, thought process, actions" },
+  { id: "agent.shadow", state: "decided", by: "Build", rule: "Each agent first runs in shadow, proposing only and graded by the person it reports to. Its actions are then switched on one at a time, each with a log and an undo." },
+  { id: "agent.chief", state: "decided", on: "2026-12-27", rule: "A Chief of Staff checks that everyone is working, and working by their rules, values and goals.", said: "We also need a chief of staff that checks to make sure everyone is working and working according to their rules, values, and goals." },
+  { id: "agent.logged", state: "decided", on: "2026-12-27", rule: "Everything an agent does is logged: when it ran, what it read, found, did and proposed, what it cost, and any error.", said: "We need to make sure everything gets logged properly" },
+  { id: "agent.notStuck", state: "decided", on: "2026-12-27", rule: "The Chief of Staff makes sure no agent is stuck or failing: a missed run, a run that did not finish, an error, or an agent gone quiet is raised the same day.", said: "the chief of staff needs to make sure the agents aren't stuck or failing in anyway." },
+  { id: "brain.one", state: "enforced", on: "2026-12-27", rule: "Everything decided lives in one place and functions as one. A hard value has one home, and the code reads it from here.", said: "We don't want different pieces of information living in multiple places.", where: "src/houserules.js (HR)", check: "house_rules_test.py" },
+  { id: "learn.twice", state: "decided", on: "2026-12-27", rule: "A mistake made once is a chance to get better. The same mistake made twice is a loss. Every mistake is recorded with its cause and the change that stops it, and a repeat is escalated.", said: "It's okay to make mistakes but it's not okay to make the same mistake twice." },
+  { id: "agent.record", state: "decided", on: "2026-12-27", rule: "One agent goes through every chat and everything the agents learned, makes sure it is recorded properly, and makes sure the agents adjust to new rules.", said: "We don't want things to get missed." },
+  { id: "brain.learn", state: "decided", on: "2026-12-27", rule: "The system learns from what is decided and what happens; a change to a rule is approved by the owner.", said: "Let's make sure we don't forget the is in learning from all of this." },
+  { id: "apps.shared", state: "decided", rule: "The Today app and the ERP share the same data. The feed and function can differ, and the Today app keeps no data of its own.", said: "The today app and the erp should Sync and share the same data but the feed and function can still be different" },
+  { id: "pipeline.auto", state: "decided", rule: "The sales pipeline moves by itself on activity with the lead, and the deal's value follows the estimate.", said: "the sales pipeline should move on its won based on activity with the lead." },
+]);
+hrAdd("Mail, Calendar and Privacy", [
+  { id: "mail.feeds", state: "decided", rule: "Mail and calendar feed the ERP, and the ERP uses them to update whatever and whoever it needs to.", said: "Their data gets feed into the ERP and the erp uses that to update whatever and whoever it needs to" },
+  {
+    id: "mail.guards", state: "decided", rule: "Five guard rails before mail and calendar are switched on.",
+    v: ["Written notice to the team first", "Work accounts only", "A never-pass-on list: HR and pay, medical, legal and attorney mail, personal threads, anything about another employee", "Keep Private per thread; the owner sees the count, not the content", "People approve anything that reaches a client or moves money"],
+    said: "Yes, I agree.",
+  },
+]);
+hrAdd("People", [
+  { id: "profile.beforeInvite", state: "decided", rule: "Each person has a profile before the invite: name, role, rate, benefits, bonus, set up by an admin so cost and payroll calculate.", said: "We need to create a profile for each user with their relevant information ... before we send them an invite." },
+  { id: "profile.pto", v: [30, 60, 90], unit: "days", state: "decided", rule: "PTO is on the profile with a running tab for the year. It is not paid past the limit, and it can begin after 30, 60 or 90 days.", said: "It ensures pto is not paid once over their limit. You also have the option to have the PTO begin only after one month, 60, or 90 days." },
+  { id: "profile.reviews", state: "decided", rule: "The profile holds the start date, evaluation periods with reminders, and every anniversary, for a gift and a thank-you." },
+]);
+hrAdd("Release and Data", [
+  { id: "release.go", state: "logged", rule: "Nothing goes to the live site until Alan has tested it and given his go.", said: "Let's test the site before we deploy it to the main site." },
+  { id: "data.recovery", v: 7, unit: "days", state: "logged", rule: "The one database keeps 7 days of point-in-time recovery." },
+  { id: "ai.key", state: "logged", rule: "Alan creates the Anthropic key, sets its monthly limit and pastes it into the host himself. It is never put in chat." },
+]);
+
+const HR_BY = Object.fromEntries(HOUSE_RULES.map((r) => [r.id, r]));
+// the value of a rule; a missing id or a rule with no value is a build fault, said at load
+function HR(id) {
+  const r = HR_BY[id];
+  if (!r || void 0 === r.v) throw new Error("House rule has no value: " + id);
+  return Array.isArray(r.v) ? r.v.slice() : r.v;
+}
+const HR_STATE = { enforced: "Enforced", logged: "Logged as Built", decided: "Decided, Not Built" };
+const hrCount = (s) => HOUSE_RULES.filter((r) => r.state === s).length;
+function hrValueText(r) {
+  if (void 0 === r.v) return "";
+  if (Array.isArray(r.v)) {
+    if (r.v.every((x) => "number" == typeof x)) return `${r.v.join(", ")} ${r.unit || ""}`.trim();
+    const W = "undefined" != typeof STD_ROLE_WORDS ? STD_ROLE_WORDS : {};
+    return r.v.map((x) => W[x] || ("design_mgr" === x ? "Design Manager" : x)).join(", ");
+  }
+  return `${r.v} ${r.unit || ""}`.trim();
+}
+// ---- on The SmartDesign Standard page, under the Watch --------------------------------------------------------------
+function hrHtml() {
+  const areas = HOUSE_RULES.map((r) => r.area).filter((a, i, L) => L.indexOf(a) === i),
+    line = (r) =>
+      `<div class="sw-row hr-row" data-hrule="${esc(r.id)}" data-state="${r.state}"><div class="grow"><b data-nocase>${esc(r.rule)}</b><span class="small muted" data-nocase>${[
+        hrValueText(r) ? esc(hrValueText(r)) : "",
+        r.said ? `${esc(r.by)}: "${esc(r.said)}"` : esc(r.by),
+        r.on ? esc(fmtL(r.on)) : "",
+        r.check ? `checked by ${esc(r.check)}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")}</span></div><span class="pill ${"enforced" === r.state ? "ok" : "logged" === r.state ? "neutral" : "warn"}">${HR_STATE[r.state]}</span></div>`;
+  return `<section class="card ch-card hr-card" data-hrules><div class="hd"><h3>Rules We Set</h3><span class="small muted" data-hr-counts>${HOUSE_RULES.length} rules · ${hrCount("enforced")} enforced · ${hrCount("logged")} logged as built · ${hrCount("decided")} decided, not built</span></div><div class="bd"><p class="small muted">Every hard value and rule set while building, in one place. The app reads its numbers from here.</p>${areas
+    .map((a) => `<div class="hr-area"><div class="lab hr-lab">${esc(a)}</div>${HOUSE_RULES.filter((r) => r.area === a).map(line).join("")}</div>`)
+    .join("")}</div></section>`;
+}
+if ("function" == typeof stdWatchHtml) {
+  const base = stdWatchHtml;
+  stdWatchHtml = function () {
+    // the office reads the rules under their own chip on this page (ydStdRender, src/companypages.js); a role that
+    // gets the page as it was reads them here. One list either way.
+    return base.apply(this, arguments) + ("function" == typeof ydOffice && ydOffice() ? "" : hrHtml());
+  };
+}
+// ---- the brain: rows of the Standard's own table, so Ask, search and the Report Builder read one place ---------------
+if ("object" == typeof EQ_TABLES && "function" == typeof EQ_TABLES.standard) {
+  const base = EQ_TABLES.standard;
+  EQ_TABLES.standard = () =>
+    base().concat(
+      HOUSE_RULES.map((r) => ({
+        _id: "rule:" + r.id,
+        _module: "The SmartDesign Standard",
+        _label: r.rule,
+        _go: { view: "standard" },
+        section: "house rule",
+        id: r.id,
+        name: r.rule,
+        text: [r.rule, hrValueText(r), r.said ? `${r.by}: "${r.said}"` : ""].filter(Boolean).join(" "),
+        area: r.area,
+        state: HR_STATE[r.state],
+        value: hrValueText(r),
+        setBy: r.by,
+        setOn: r.on,
+        measured: "enforced" === r.state,
+      })),
+    );
+}

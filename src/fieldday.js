@@ -31,7 +31,7 @@
    Suite: tests/field_day_walk.py.
 --------------------------------------------------------------------------------------------------------------------- */
 const FD_LEAD_MIN = 15, // how long before closing the first question may come
-  FD_MAX_FOLLOW = 5; // Alan, 12-17: "Yes to five"
+  FD_MAX_FOLLOW = HR("day.follow"); // Alan, 12-17: "Yes to five" (src/houserules.js)
 // an answer that means nothing is needed, in either language (only to decide whether a request is made)
 const FD_NONE_RX = /^(no|nope|nah|nada|ninguno|ninguna|nothing|none|n\/a|no,? gracias|no,? thanks?|no,? thank you|no,? all set|no,? todo bien|todo bien|all good|all set|estamos bien|we are good|nothing needed|no hace falta nada|no sub needed|ning[u\u00fa]n subcontratista)[\s.,!]*$/i;
 const fdLang = (u) => (u && u.lang) || "en";
