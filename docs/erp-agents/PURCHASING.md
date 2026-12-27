@@ -137,11 +137,40 @@ So the app is a decision desk. Every row that reaches the person arrives prepare
 - Thin or not found: returns and exchanges as their own tracked record; the snapshot of a finish item at approval; a quality-check step between the PO and the site; a bid window by need date; hour benchmarks that notify the client.
 - **Not known until walked:** whether the chain holds from each of the four kinds of line to the bank and the client's bill, as each agent would follow it. That walk is the first step, before any mock-up.
 
-## 7. Calls that are Alan's
+## 7. Alan's answers (12-27)
 
-1. **Bid window.** Recommended: needed within two working days, buy at the best standing price and check it against the price book; otherwise a full round.
-2. **An order with no line.** Recommended: it goes to the PM, who writes the change order or approves the cost with a reason, the same day.
-3. **Above the line.** Who approves when the best price is above what was budgeted or invoiced. Recommended: the PM up to a set amount, then Alan.
-4. **Bid requests sent by the agent.** Recommended: after the shadow period, delegate requests for bid and re-bids for rough material, to supply houses already on the vendor list. Accepting a price and the PO stay with Chen.
-5. **Where the quality check happens** (at the vendor, at the office, or at the site) and who does it.
-6. **The hour benchmarks on design work**: at what share of the hours is the client told.
+**The bid window depends on the item, the construction schedule and the cost. (Alan)**
+
+| Kind of purchase | Bid window | When it starts | What else it needs |
+|---|---|---|---|
+| **Long-lead and fabricated**: windows, millwork, stone fabrication and the like | Longer: more to compare, higher cost | Sooner, so the lead time never delays the job | Confirmation that it matches what was approved, **signed off by the designer and the client**, before it is ordered |
+| **Rough material on the construction estimate** | A full round | Early: the estimate is approved before construction starts | |
+| **Change orders and field requests** | Short: needed on site sooner | When asked | |
+| **A few low-cost items** | None worth the time | When asked | "We also don't need to go crazy getting the best price." The agent weighs the driver's time against what it saves |
+
+What follows from it **(recommended)**: on the day an estimate is approved, the agent drafts the job's buying plan from the schedule: for each line, its kind, the day bidding must start and the day it must be ordered (the day the site needs it, less lead time, less sign-off, less the bid window). A line whose start day passes with nothing begun is a flag.
+
+**An order with no line. (Alan)** The PM approves it and gives the reason. Some reasons need a further action. His example: a second item bought because the first was the wrong size makes the first a return, with a refund due to the company. So the reason is picked from a list, and each reason opens what must follow **(recommended list)**:
+
+| Reason | What it opens |
+|---|---|
+| Wrong item or size bought | A return and the refund, tracked to the credit |
+| Damaged or short on arrival | A claim on the vendor |
+| Missed in the estimate | A change order if the client owes it; otherwise the cost with a note to estimating |
+| The client asked for more | A change order |
+| Our mistake, rework | The cost to the firm and a lesson |
+| Lost or stolen | A report to the PM and Alan |
+
+**Above the line. (Alan)** The PM, Jeanette, Chen or Alan approves.
+
+**Bid requests sent by the agent. (Alan)** Yes, tried after the trial period. Accepting a price and the PO stay with a person.
+
+**Two quality checks. (Alan)** One when the item is first received, and again when it is sent to site.
+
+**Design hours. (Alan)** The benchmarks are set by the client's contract and invoice. The Controller reads them from there.
+
+## 8. Calls still open
+
+1. **Above the line, when the approver is the buyer.** Recommended: any of the four may approve, except the person placing that order.
+2. **The first quality check:** who does it when an item arrives at the office or shop, and is a photo required at each check. Recommended: Chen or the driver, with a photo against the approved item; the foreman does the second on the field app's Delivery page; an item delivered straight to site gets both in one.
+3. **Fabricated items:** recommended that a field measure is confirmed by the foreman or PM before windows, millwork or stone are released to fabrication.
