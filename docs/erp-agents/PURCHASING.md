@@ -206,7 +206,15 @@ So the app is a decision desk. Every row that reaches the person arrives prepare
 
 **Stats for the purchasing manager and the agent (Alan, 12-28).** "There should be a page for the purchasing manager and agents stats. Total Money saved, percentage, orders over budgeted, Credits negotiated because of vendor issues. It should be a game for them, and shown in a way that makes them want to keep their stats up and avoid purchasing over delays, and get refunds or credits from a vendor if they make a mistake and cause the company money."
 
-Mock-up 12. A tenth tab, Stats.
+Then: "The stats page should have a lot more stats and shown in cool, clean ways. Think fantasy football." Mock-up 13 replaces mock-up 12. A tenth tab, Stats, with four views behind one switch.
+
+- **Points.** Each play scores under rules Alan sets (drawn: +1 per $100 under budget; -1 per $100 over, approved first; +2 per $100 of vendor credit once it reaches the bank or the card; +1 per item on site on time; -3 per working day late; -10 per return that was our order; +5 per mistake caught before the order; +3 per order over $2,500 with three quotes). Every play shows its dollars beside its points.
+- **This Week.** The matchup against the weekly target (scored, projected, the target mark), the season record if the week holds, a card per player (the manager, the agent, and Together for what the seat shares), Scoring Plays, Not Counted Yet, Points on the Table with a quick action each.
+- **Season.** Season points, record against the target, Net Saved, best week; a bar per week with the target line; an 18-tile stat line with the last four weeks' direction; How the Points Were Scored; Scoring Rules; Vendor Power Rankings; Record Book and badges.
+- **Vendors** and **Record Book** are the full versions of the two cards on Season.
+- *Guards:* the points are computed from the same dollars and counts as Financials and the Tracker, so they cannot drift from the books; vendors are ranked, people are never ranked against each other; a change to a scoring rule is logged with who and why.
+
+The first drawing (mock-up 12), kept for its reasoning:
 
 - **Net Saved** is the headline: budget less actual on what was bought, net of what went over, with its percentage, the part verified against paid bills, the part still pending, and a bar against a target.
 - **Four tiles:** Money Saved (gross and percent), Orders Over Budget (count of all orders, dollars, whether approved before ordering), Credits From Vendor Issues (received, and what is still owed), On Time to Site.
