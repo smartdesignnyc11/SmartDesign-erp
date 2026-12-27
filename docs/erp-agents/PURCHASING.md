@@ -204,6 +204,22 @@ So the app is a decision desk. Every row that reaches the person arrives prepare
 - *Think past it:* days to spare should count working days and skip the firm's holidays (the drawing's Sep 7 is Labor Day), or an item looks safe when it is not. Recommended, waiting on Alan. The holiday list is the firm's calendar, set once in Settings.
 - *Think past it:* a delivery that needs people or equipment to unload (the steel beam: crane or four people) shows that on its row, so the foreman is asked before the day, not on it.
 
+**Stats for the purchasing manager and the agent (Alan, 12-28).** "There should be a page for the purchasing manager and agents stats. Total Money saved, percentage, orders over budgeted, Credits negotiated because of vendor issues. It should be a game for them, and shown in a way that makes them want to keep their stats up and avoid purchasing over delays, and get refunds or credits from a vendor if they make a mistake and cause the company money."
+
+Mock-up 12. A tenth tab, Stats.
+
+- **Net Saved** is the headline: budget less actual on what was bought, net of what went over, with its percentage, the part verified against paid bills, the part still pending, and a bar against a target.
+- **Four tiles:** Money Saved (gross and percent), Orders Over Budget (count of all orders, dollars, whether approved before ordering), Credits From Vendor Issues (received, and what is still owed), On Time to Site.
+- **Add to Your Score:** the open credits, claims, rebids and bill disputes with the amount each would add and its quick action. This is what makes the game drive work.
+- **Latest Wins**, each with how it was found and who found it (the buyer, the agent or both).
+- **What Cost Us**, by cause (price rise, scope change, vendor delay, late approval), and it feeds `learn.twice`.
+- **Streaks and Records:** orders in a row at or under budget, days with nothing late to site, vendor mistakes recovered, right the first time.
+- **Net Saved by Month**, and **The Agent's Work** as counts (caught before the order, bids compared, vendors chased, price rises flagged).
+- *Rules of the score:* the budget is the estimate or invoice line, which the buyer does not set; a saving on an item that arrives late or wrong is offset by what that cost; a credit counts when it reaches the bank or the card; an avoided cost is counted, never added to the dollars; the controller verifies.
+- *What could go wrong:* chasing the score by buying cheaper quality (the Standard ranks quality above cost, and Right the First Time and returns are on the page); splitting orders to stay under an approval line (the controller's check); holding an order to wait for a price while the schedule slips (On Time to Site, and At Risk on the Tracker); blame (a miss names its cause, and a late approval by someone else is shown as that).
+- *Waiting on Alan:* the target (drawn at 2% of what is bought); who sees the page (recommended: the purchasing manager, Alan and the controller); tying it to pay (recommended: not until the controller has verified two months of numbers).
+- This page scores the purchasing seat at Alan's explicit ask. The guard rail that the Chief of Staff and the Record Keeper do not rate people stands for those agents.
+
 **Plans on an RFQ, and the correct spec sheet (Alan, 12-28, fourth message).** "When sending RFQ's we should be able to send plans. It should identify what plans need to be sent, add it, and have the project manager approve it before it sends. Once something is approved and purchased, the purchasing manager agent find the "correct" spec sheet and adds it to the item. It is crucial that it is the correct spec sheets because the field will plan and build according to the spec sheet. One item can have 20 different models that have minor differences such as size, power, installation requirements. It's essential to make sure the correct one is purchased and the correct spec sheet is approved."
 
 *Plans on an RFQ.*
