@@ -206,13 +206,18 @@ So the app is a decision desk. Every row that reaches the person arrives prepare
 
 **Stats for the purchasing manager and the agent (Alan, 12-28).** "There should be a page for the purchasing manager and agents stats. Total Money saved, percentage, orders over budgeted, Credits negotiated because of vendor issues. It should be a game for them, and shown in a way that makes them want to keep their stats up and avoid purchasing over delays, and get refunds or credits from a vendor if they make a mistake and cause the company money."
 
-Then: "The stats page should have a lot more stats and shown in cool, clean ways. Think fantasy football." Mock-up 13 replaces mock-up 12. A tenth tab, Stats, with four views behind one switch.
+Then: "The stats page should have a lot more stats and shown in cool, clean ways. Think fantasy football." Mock-up 13 drew that literally, as a points game. He corrected it: "Don't think about it so literally. It should still be very procurement-oriented, not done for a NFL fan. No point system is necessary. Their stats are their points and represent how well their doing. They should be able to see their overall stats by month, quarter, 6 months, YTD and or by project. See data based on type, etc." **Mock-up 14 is the design; there is no points system.**
 
-- **Points.** Each play scores under rules Alan sets (drawn: +1 per $100 under budget; -1 per $100 over, approved first; +2 per $100 of vendor credit once it reaches the bank or the card; +1 per item on site on time; -3 per working day late; -10 per return that was our order; +5 per mistake caught before the order; +3 per order over $2,500 with three quotes). Every play shows its dollars beside its points.
-- **This Week.** The matchup against the weekly target (scored, projected, the target mark), the season record if the week holds, a card per player (the manager, the agent, and Together for what the seat shares), Scoring Plays, Not Counted Yet, Points on the Table with a quick action each.
-- **Season.** Season points, record against the target, Net Saved, best week; a bar per week with the target line; an 18-tile stat line with the last four weeks' direction; How the Points Were Scored; Scoring Rules; Vendor Power Rankings; Record Book and badges.
-- **Vendors** and **Record Book** are the full versions of the two cards on Season.
-- *Guards:* the points are computed from the same dollars and counts as Financials and the Tracker, so they cannot drift from the books; vendors are ranked, people are never ranked against each other; a change to a scoring rule is logged with who and why.
+- **Period and filters.** Month, Quarter, 6 Months, Year to Date; project, type, vendor, and who (the manager, the agent, or both). Every stat on the page follows them.
+- **Headline.** Net Saved for the period against its target, a bar per month, and three running counts (orders in a row at or under budget, working days with nothing late to site, targets met).
+- **Four groups of stats**, each stat with its count, its direction over the period and its target where one is set:
+  - *Money:* Money Saved, Over Budget, Credits Recovered, Price Against Last Paid, Purchased, Not Billed.
+  - *Delivery:* On Site When Needed, Vendor Kept Its Date, Working Days Late, Order to Site, Rush Orders.
+  - *Quality:* Right the First Time, Returns That Were Our Order, Damaged or Short on Arrival, Caught Before the Order, Bill Matched First Time.
+  - *Process:* Three Quotes Over $2,500, Bids per Request, Vendor Confirms in a Day, Approval Wait, Orders With No Line Item.
+- **Break It Down** by project, type, vendor or month: one table, the same columns, a total row that equals the headline.
+- **Money on the Table** (open credits, claims, rebids, each with a quick action) and **What Cost Us** (over budget by cause, and where the savings came from).
+- *Guards:* every figure is the same one Financials and the Tracker show; every stat shows its count so a small sample is not read as a trend; a miss is shown by cause; targets are Alan's and a change is logged.
 
 The first drawing (mock-up 12), kept for its reasoning:
 
