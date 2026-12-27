@@ -290,7 +290,7 @@ function fcoSheetHtml() {
     const r = fcoRaise(fcoAt);
     return `${head("Answer")}<div class="frq-sq" data-nocase>${fcoE(r ? r.title : "")}</div><div class="fco-decs" role="radiogroup" aria-label="Answer">${FCO_DECS.map(([k, t]) => `<button type="button" class="fco-dec${k === fcoDec ? " on" : ""}" role="radio" aria-checked="${k === fcoDec}" data-fco-dec="${k}"><span>${t}</span>${k === fcoDec ? ftSvg("check", 20) : ""}</button>`).join("")}</div><textarea id="fco-say" class="frq-ta sm" rows="2" placeholder="Tell the field what to do"></textarea><button type="button" class="ft-primary" data-fco-decsend>Send Answer</button>`;
   }
-  if ("shot" === fcoSheet) return `<img class="fg-big" src="${fcoE(fcoPick)}" alt=""><button type="button" class="ft-second" data-fco-scrimx>Close</button>`;
+  if ("shot" === fcoSheet) return `<img class="fg-big" ${shotImg(fcoPick, "full")} alt=""><button type="button" class="ft-second" data-fco-scrimx>Close</button>`;
   return "";
 }
 function fcoDetail(r) {
@@ -314,7 +314,7 @@ function fcoDetail(r) {
     ${hours > 0 ? `<div class="ft-row"><span class="ft-ri">${ftSvg("clock", 20)}</span><span class="ft-rl">Hours It Adds</span><span class="ft-rv" data-nocase>${fcoE(String(hours))}</span></div>` : ""}
     ${d ? `<div class="ft-row"><span class="ft-ri">${fcoSvg("co", 20)}</span><span class="ft-rl">Change Order</span><span class="ft-rv" data-nocase>${fcoE(d.number)}</span></div>` : ""}
   </div>
-  ${(r.photos || []).length ? `<div class="ft-shots">${r.photos.map((s) => `<button type="button" class="ft-shot" data-fco-shot="${fcoE(s)}" aria-label="Open Photo"><img src="${fcoE(s)}" alt=""></button>`).join("")}</div>` : ""}
+  ${(r.photos || []).length ? `<div class="ft-shots">${r.photos.map((s) => `<button type="button" class="ft-shot" data-fco-shot="${fcoE(s)}" aria-label="Open Photo"><img ${shotImg(s)} alt=""></button>`).join("")}</div>` : ""}
   <div class="ft-card">
     <div class="ft-row"><span class="ft-ri">${ftSvg("person", 20)}</span><span class="ft-rl">Asked By</span><span class="ft-rv" data-nocase>${fcoE(r.by)}</span></div>
     <div class="ft-row"><span class="ft-ri">${ftSvg("send", 20)}</span><span class="ft-rl">Sent</span><span class="ft-rv" data-nocase>${fcoE(`${fmt(String(r.at).slice(0, 10))}, ${fcoWhen(r.at)}`)}</span></div>

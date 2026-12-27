@@ -50669,7 +50669,7 @@ function fNextWork(d) {
 }
 let fShots = [];
 function fPhotoHtml() {
-  return `<div class="f"><label>Photos</label><div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn sm">Take Photo<input type="file" accept="image/*" capture="environment" multiple data-fshot hidden></label><span class="small muted" id="fshot-n">${fShots.length ? `${fShots.length} attached` : ""}</span></div><div class="f-thumbs" id="fshot-thumbs">${fShots.map((s) => `<img src="${s}">`).join("")}</div></div>`;
+  return `<div class="f"><label>Photos</label><div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn sm">Take Photo<input type="file" accept="image/*" capture="environment" multiple data-fshot hidden></label><span class="small muted" id="fshot-n">${fShots.length ? `${fShots.length} attached` : ""}</span></div><div class="f-thumbs" id="fshot-thumbs">${fShots.map((s) => `<img ${shotImg(s)}>`).join("")}</div></div>`;
 }
 function fWirePhotos(root) {
   const inp = root.querySelector("[data-fshot]");
@@ -50683,7 +50683,7 @@ function fWirePhotos(root) {
           console.error(e);
         }
       (root.querySelector("#fshot-n").textContent = `${fShots.length} attached`),
-        (root.querySelector("#fshot-thumbs").innerHTML = fShots.map((s) => `<img src="${s}">`).join(""));
+        (root.querySelector("#fshot-thumbs").innerHTML = fShots.map((s) => `<img ${shotImg(s)}>`).join(""));
     });
 }
 function fVoiceBtn(target) {
@@ -51136,7 +51136,7 @@ function fRaiseRow(r, open) {
       hold: "Hold — do not proceed",
       call: "Call me",
     }[r.decision];
-  return `<div class="f-row col ${"answered" === r.status ? "ok" : late || r.escalated ? "bad" : ""}"><div class="row" style="gap:6px;align-items:flex-start"><div class="grow"><span class="small muted">${esc(t.n)} → ${esc(p ? p.name : r.to)} · ${fAgo(r.at)} ago · need by ${fmt(r.dueBy)}${r.taskId ? ` · ${esc(task(r.taskId)?.name || "")}` : ""}</span><b>${esc(r.title)}</b>${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}${r.photos?.length ? `<div class="f-thumbs">${r.photos.map((s) => `<img src="${s}">`).join("")}</div>` : ""}</div><span class="pill ${"answered" === r.status ? "ok" : "closed" === r.status ? "neutral" : r.escalated ? "bad" : "seen" === r.status ? "blue" : "warn"}">${"answered" === r.status ? "answered" : "closed" === r.status ? "closed" : r.escalated ? "no answer — escalated" : "seen" === r.status ? "seen" : "sent"}</span></div>\n    ${"answered" === r.status || "closed" === r.status ? `<div class="f-answer">${decis ? `<b>${esc(decis)}.</b> ` : ""}${esc(r.answer || "")} <span class="small muted">— ${esc(r.answeredBy || "")} ${r.answeredAt ? fAgo(r.answeredAt) + " ago" : ""}</span></div>` : ""}\n    ${open ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${"answered" === r.status ? `<button class="btn sm primary" data-fgotit="${r.id}">Got it</button>` : `${fCall(p)}${r.escalated || late ? fCall(fPerson("owner")) : ""}<button class="btn sm" data-fbump="${r.id}">Still waiting</button>`}</div>` : ""}</div>`;
+  return `<div class="f-row col ${"answered" === r.status ? "ok" : late || r.escalated ? "bad" : ""}"><div class="row" style="gap:6px;align-items:flex-start"><div class="grow"><span class="small muted">${esc(t.n)} → ${esc(p ? p.name : r.to)} · ${fAgo(r.at)} ago · need by ${fmt(r.dueBy)}${r.taskId ? ` · ${esc(task(r.taskId)?.name || "")}` : ""}</span><b>${esc(r.title)}</b>${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}${r.photos?.length ? `<div class="f-thumbs">${r.photos.map((s) => `<img ${shotImg(s)}>`).join("")}</div>` : ""}</div><span class="pill ${"answered" === r.status ? "ok" : "closed" === r.status ? "neutral" : r.escalated ? "bad" : "seen" === r.status ? "blue" : "warn"}">${"answered" === r.status ? "answered" : "closed" === r.status ? "closed" : r.escalated ? "no answer — escalated" : "seen" === r.status ? "seen" : "sent"}</span></div>\n    ${"answered" === r.status || "closed" === r.status ? `<div class="f-answer">${decis ? `<b>${esc(decis)}.</b> ` : ""}${esc(r.answer || "")} <span class="small muted">— ${esc(r.answeredBy || "")} ${r.answeredAt ? fAgo(r.answeredAt) + " ago" : ""}</span></div>` : ""}\n    ${open ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${"answered" === r.status ? `<button class="btn sm primary" data-fgotit="${r.id}">Got it</button>` : `${fCall(p)}${r.escalated || late ? fCall(fPerson("owner")) : ""}<button class="btn sm" data-fbump="${r.id}">Still waiting</button>`}</div>` : ""}</div>`;
 }
 const F_PREP = [
   [
@@ -51241,7 +51241,7 @@ function fRenderSite() {
         return `<div class="f-row col"><div class="row" style="gap:6px"><div class="grow"><span class="small muted">${esc(i.agency)} · ${"scheduled" === i.status ? `scheduled ${fmtL(i.date)}` : "failed" === i.status ? "failed — re-inspect" : `call by ${when ? fmtL(when) : "—"}`}${i.gates ? ` · gates ${esc(task(i.gates)?.name || "")}` : ""}</span><b>${esc(i.name)}</b>${i.notes ? `<span class="small">${esc(i.notes)}</span>` : ""}</div><span class="pill ${"scheduled" === i.status ? "blue" : "failed" === i.status ? "bad" : "neutral"}">${done}/${prep.length} ready</span></div>\n        <div class="f-prep">${prep.map((p, k) => `<label><input type="checkbox" data-fprep="${i.id}:${k}" ${i.prep[k] ? "checked" : ""}> ${esc(p)}</label>`).join("")}</div>\n        <div class="row" style="gap:4px;margin-top:6px;flex-wrap:wrap">${"scheduled" !== i.status ? `<button class="btn sm primary" data-fready="${i.id}" ${done < prep.length ? 'disabled title="Finish the prep list first"' : ""}>Ready — call it in</button>` : i.date <= td ? `<button class="btn sm primary" data-fresult="${i.id}:passed">Passed</button><button class="btn sm" data-fresult="${i.id}:failed">Failed</button>` : `<button class="btn sm" data-fraise="insp" data-title="Need to move ${esc(i.name)} (${fmt(i.date)}): ">Need to move it</button>`}</div></div>`;
       })
       .join("") || '<div class="small muted">No inspections coming up.</div>'
-  }</div>\n    <div class="card f-card"><div class="hd"><h3>Punch list</h3><button class="btn sm" id="fpunch-add">Add item</button></div>\n      ${punch.map((x) => `<div class="f-row ${"done" === x.status ? "ok" : ""}"><div class="grow"><span class="small muted">${esc(x.room)} · ${esc(x.assignee || "unassigned")} · ${fmt(x.at.slice(0, 10))}</span><b>${esc(x.item)}</b>${x.photos?.length ? `<div class="f-thumbs">${x.photos.map((s) => `<img src="${s}">`).join("")}</div>` : ""}</div><div class="row" style="gap:4px">${"open" === x.status ? `<button class="btn sm" data-fpunch="${x.id}:done">Done</button>` : `<span class="pill ok">done</span><button class="btn sm" data-fpunch="${x.id}:verified">Verified</button><button class="btn sm" data-fpunch="${x.id}:open">Reopen</button>`}</div></div>`).join("") || '<div class="small muted">Nothing on the list.</div>'}</div>`),
+  }</div>\n    <div class="card f-card"><div class="hd"><h3>Punch list</h3><button class="btn sm" id="fpunch-add">Add item</button></div>\n      ${punch.map((x) => `<div class="f-row ${"done" === x.status ? "ok" : ""}"><div class="grow"><span class="small muted">${esc(x.room)} · ${esc(x.assignee || "unassigned")} · ${fmt(x.at.slice(0, 10))}</span><b>${esc(x.item)}</b>${x.photos?.length ? `<div class="f-thumbs">${x.photos.map((s) => `<img ${shotImg(s)}>`).join("")}</div>` : ""}</div><div class="row" style="gap:4px">${"open" === x.status ? `<button class="btn sm" data-fpunch="${x.id}:done">Done</button>` : `<span class="pill ok">done</span><button class="btn sm" data-fpunch="${x.id}:verified">Verified</button><button class="btn sm" data-fpunch="${x.id}:open">Reopen</button>`}</div></div>`).join("") || '<div class="small muted">Nothing on the list.</div>'}</div>`),
     fWireCommon(root),
     root.querySelectorAll("[data-frecv]").forEach(
       (b) =>
@@ -51691,7 +51691,7 @@ function fOfficeCard(opts = {}) {
         p = DB.projects.find((x) => x.id === r.projectId),
         late = r.dueBy < today(),
         mine = r.to === k;
-      return `<div class="f-row col ${r.escalated || late ? "bad" : "answered" === r.status ? "ok" : ""}"><div class="row" style="gap:6px;align-items:flex-start"><div class="grow"><span class="small muted">${esc(t.n)} · ${esc(shortName ? shortName(p) : p?.project.name || "")} · ${esc(r.by)} · ${fAgo(r.at)} ago · ${r.needBy ? `needs it by <b>${fmt(r.needBy)}</b> · answer by ${fmt(r.dueBy)}` : `needs an answer by <b>${fmt(r.dueBy)}</b>`}${r.taskId ? ` · holds ${esc(p?.tasks.find((x) => x.id === r.taskId)?.name || "")}` : ""}${mine ? "" : ` · to ${esc(fPerson(r.to)?.name || r.to)}`}</span><b>${esc(r.title)}</b>${"function" == typeof plSheetChip ? plSheetChip(r) : r.sheet ? `<span class="small">Sheet ${esc(r.sheet)}</span>` : ""}${r.stopped && !["answered", "closed"].includes(r.status) ? `<span class="small"><b>Work is stopped</b></span>` : ""}${r.where ? `<span class="small">Where: ${esc(r.where)}</span>` : ""}${r.guess ? `<span class="small">Foreman's take: ${esc(r.guess)}</span>` : ""}${r.coAsk ? `<span class="small">Asked as a change order: ${{ client: "the client asked", hidden: "a hidden condition", plans: "the plans changed" }[r.coAsk.cause] || "extra work"}${+r.coAsk.hours > 0 ? ` · adds about ${+r.coAsk.hours} crew hours` : ""}${"now" === r.coAsk.start ? " · <b>started as safety work, before a signed change order</b>" : "signed" === r.coAsk.start ? " · the field waits for the client's signature" : ""}</span>` : ""}${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}${r.photos?.length ? `<div class="f-thumbs">${r.photos.map((s) => `<img src="${s}">`).join("")}</div>` : ""}${r.answer ? `<div class="f-answer">${esc(r.answer)} <span class="small muted">— ${esc(r.answeredBy)}</span></div>` : ""}</div><span class="pill ${"answered" === r.status ? "ok" : r.escalated || late ? "bad" : "warn"}">${"answered" === r.status ? "answered" : r.escalated ? `no answer in ${t.hrs} h` : late ? "past due" : r.status}</span></div>\n      ${
+      return `<div class="f-row col ${r.escalated || late ? "bad" : "answered" === r.status ? "ok" : ""}"><div class="row" style="gap:6px;align-items:flex-start"><div class="grow"><span class="small muted">${esc(t.n)} · ${esc(shortName ? shortName(p) : p?.project.name || "")} · ${esc(r.by)} · ${fAgo(r.at)} ago · ${r.needBy ? `needs it by <b>${fmt(r.needBy)}</b> · answer by ${fmt(r.dueBy)}` : `needs an answer by <b>${fmt(r.dueBy)}</b>`}${r.taskId ? ` · holds ${esc(p?.tasks.find((x) => x.id === r.taskId)?.name || "")}` : ""}${mine ? "" : ` · to ${esc(fPerson(r.to)?.name || r.to)}`}</span><b>${esc(r.title)}</b>${"function" == typeof plSheetChip ? plSheetChip(r) : r.sheet ? `<span class="small">Sheet ${esc(r.sheet)}</span>` : ""}${r.stopped && !["answered", "closed"].includes(r.status) ? `<span class="small"><b>Work is stopped</b></span>` : ""}${r.where ? `<span class="small">Where: ${esc(r.where)}</span>` : ""}${r.guess ? `<span class="small">Foreman's take: ${esc(r.guess)}</span>` : ""}${r.coAsk ? `<span class="small">Asked as a change order: ${{ client: "the client asked", hidden: "a hidden condition", plans: "the plans changed" }[r.coAsk.cause] || "extra work"}${+r.coAsk.hours > 0 ? ` · adds about ${+r.coAsk.hours} crew hours` : ""}${"now" === r.coAsk.start ? " · <b>started as safety work, before a signed change order</b>" : "signed" === r.coAsk.start ? " · the field waits for the client's signature" : ""}</span>` : ""}${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}${r.photos?.length ? `<div class="f-thumbs">${r.photos.map((s) => `<img ${shotImg(s)}>`).join("")}</div>` : ""}${r.answer ? `<div class="f-answer">${esc(r.answer)} <span class="small muted">— ${esc(r.answeredBy)}</span></div>` : ""}</div><span class="pill ${"answered" === r.status ? "ok" : r.escalated || late ? "bad" : "warn"}">${"answered" === r.status ? "answered" : r.escalated ? `no answer in ${t.hrs} h` : late ? "past due" : r.status}</span></div>\n      ${
         "answered" !== r.status
           ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${"extra" === r.type ? `<button class="btn sm primary" data-fans="${r.id}" data-dec="extra">Proceed as extra</button><button class="btn sm" data-fans="${r.id}" data-dec="nocharge">Do it, no charge</button><button class="btn sm" data-fans="${r.id}" data-dec="hold">Hold</button>` : `<button class="btn sm primary" data-fans="${r.id}">${fRaiseVerb(r)}</button>`}${"rfi" === r.type && "designer" !== k ? `<button class="btn sm" data-fhand="${r.id}" data-to="designer">Hand to designer</button>` : ""}${"blocker" === r.type && "coord" !== k ? `<button class="btn sm" data-fhand="${r.id}" data-to="coord">Hand to coordinator</button>` : ""}${(() => {
               const u = DB.users.find((x) => x.name === r.by);
@@ -168680,6 +168680,52 @@ async function pstUrl(id, kind) {
   }
   return b ? ((pstUrls[k] = URL.createObjectURL(b)), pstUrls[k]) : "";
 }
+/* A record's pictures (a flag, a question, a punch item, a log: `photos`). A picture taken on a phone was kept inside the
+   record, 400 KB and more each, in a list every device loads and saves whole: one photo tripled the field's shared row.
+   Every writer also files the picture in the photo store (fSavePhotos), so the record now keeps "pst:<id>" and the
+   picture is drawn from the store (shotImg), fetched from the server by a device that does not hold it (pstGet).
+   Records made before this still hold the picture itself; shotImg draws both. If the store refuses the picture, the
+   record gets it back (pstShotBack), so nothing is lost. */
+const pstShotRefs = new Map();
+function pstShotLists() {
+  const out = [];
+  Object.values(DB.field || {}).forEach((L) => Array.isArray(L) && out.push(L));
+  S && Object.values(S).forEach((L) => Array.isArray(L) && out.push(L));
+  return out;
+}
+function pstShotSwap(from, to) {
+  let n = 0;
+  pstShotLists().forEach((L) =>
+    L.forEach((r) => {
+      r && "object" == typeof r && Array.isArray(r.photos) && r.photos.forEach((s, i) => s === from && ((r.photos[i] = to), n++));
+    }),
+  );
+  return n;
+}
+function pstShotSweep() {
+  let n = 0;
+  pstShotRefs.forEach((id, s) => (n += pstShotSwap(s, "pst:" + id)));
+  return n;
+}
+function pstShotBack(s, id) {
+  pstShotSwap("pst:" + id, s) && save();
+}
+const pstShotId = (s) => (/^pst:(.+)$/.exec(String(s || "")) || [])[1] || "";
+// the attribute that draws one of a record's pictures: from the store by id, or the picture itself in an older record
+function shotImg(s, kind) {
+  const id = pstShotId(s);
+  id && pstWatch();
+  return id ? `data-pstimg="${esc(id)}|${kind || "thumb"}"` : `src="${esc(s)}"`;
+}
+// pictures drawn by id are filled wherever they appear (the field pages draw outside render)
+function pstWatch() {
+  if (pstWatch.on || "undefined" == typeof MutationObserver || !document.body) return;
+  pstWatch.on = !0;
+  let due = !1;
+  new MutationObserver(() => {
+    due || ((due = !0), requestAnimationFrame(() => ((due = !1), document.querySelector("img[data-pstimg]:not([src])") && pstFill(document.body))));
+  }).observe(document.body, { childList: !0, subtree: !0 });
+}
 function pstFill(root) {
   root &&
     root.querySelectorAll("img[data-pstimg]:not([src])").forEach(async (im) => {
@@ -169215,7 +169261,11 @@ if (
       const src = pstSourceOfNote(note),
         raise = ((DB.field || {}).raises || []).filter((x) => x.projectId === S.id).slice(-1)[0];
       (shots || []).forEach((s) => {
+        // the record that was handed this picture keeps its id in the photo store, not the picture (pstShotSweep)
+        const pid = uid("ph");
+        pstShotRefs.set(s, pid);
         pstAddDataUrl(s, {
+          id: pid,
           projectId: S.id,
           taskId: link && "task" === link.kind ? link.id : "",
           source: src,
@@ -169224,8 +169274,10 @@ if (
               .replace(/^[^:]+:\s*/, "")
               .slice(0, 90) || "From the field",
           ref: ["hidden", "rfi"].includes(src) && raise ? { kind: "raise", id: raise.id } : null,
-        }).catch((e) => console.warn("stream", e));
+        }).catch((e) => (console.warn("stream", e), pstShotBack(s, pid)));
       });
+      // now, for a record already made; and once more after this call returns, for one the caller adds right after
+      pstShotSweep(), setTimeout(() => (pstShotSweep() && save(), pstShotRefs.clear()), 0);
     } catch (e) {
       console.warn("photo stream", e);
     }

@@ -55,6 +55,12 @@ async def open_job(pg, tab=''):
 async def flag(owner, pm, foreman, crew):
     T = 'Rot in the sill ' + TOKEN
     kb = await foreman.evaluate(PHOTO)
+    # set-up: earlier runs of this walk left their pictures inside the test workspace's list of flags (the fault this
+    # slice found); the desk takes them out, so the list is measured as a workspace that never had the fault
+    old = await owner.evaluate("() => { let n = 0; ((DB.field || {}).raises || []).forEach((r) => { const k = (r.photos || []).filter((x) => !String(x).startsWith('data:')); k.length !== (r.photos || []).length && ((r.photos = k), n++); }); n && save(); return n; }")
+    if old:
+        s0 = await until(foreman, "() => !JSON.stringify((DB.field || {}).raises || []).includes('data:image')", None, 60)
+        step(s0 >= 0, f'set-up: the pictures {old} earlier test flags kept inside the list are taken out at the desk, and the foreman\'s phone has the smaller list ({s0} s)')
     kb0 = await foreman.evaluate(ROWKB, 'field')
     await plus(foreman, 'flag'); await foreman.wait_for_timeout(600)
     await tap(foreman, '#fg-page [data-fg-kind="extra"]')
@@ -79,6 +85,9 @@ async def flag(owner, pm, foreman, crew):
     step(await row.count() == 1, 'PM: Approvals has the flag as a row, in the foreman\'s words')
     seen = await pm.evaluate("async (id) => { const r = DB.field.raises.find((x) => x.id === id), p = DB.projects.find((x) => x.id === r.projectId), f = (p.files || []).filter((x) => (x.notes || '').includes(r.title)); const u = f.length ? await getBlob(f[0].id) : null; return { files: f.length, got: !!u, kb: u ? Math.round(u.length / 1024) : 0, inline: (r.photos || []).map((x) => String(x).slice(0, 5)) }; }", rid)
     step(seen['files'] == 1 and seen['got'], f'PM: the photo is filed on the job and opens on the PM\'s phone ({seen})')
+    s3 = await until(pm, "(id) => { const r = DB.field.raises.find((x) => x.id === id), ref = String((r.photos || [])[0] || ''); return ref.startsWith('pst:') && (DB.photos || []).some((x) => 'pst:' + x.id === ref); }", rid, 40)
+    shot = await pm.evaluate("async (id) => { const r = DB.field.raises.find((x) => x.id === id), ref = String((r.photos || [])[0] || ''), u = ref.startsWith('pst:') ? await pstUrl(ref.slice(4), 'full').catch(() => '') : ''; return { ref: ref.slice(0, 4), opens: !!u }; }", rid)
+    step(s3 >= 0 and shot['opens'], f'PM: the flag names its photo by id, and the picture itself comes to the PM\'s phone from the server ({s3} s, {shot})')
     if await row.count():
         await row.locator('.td-verb').first.tap(timeout=4000); await pm.wait_for_timeout(700)
     ans = 'Go ahead as an extra. Photograph it first. ' + TOKEN

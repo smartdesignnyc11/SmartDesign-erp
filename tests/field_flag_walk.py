@@ -126,6 +126,10 @@ async def main():
         step(await pg.evaluate(RAISES) == n0 + 1 and L['type'] == 'extra' and L['pid'] == pid and L['title'] == WORDS and L['note'] == MORE and L['by'] == me and L['to'] == 'pm' and L['photos'] == 1 and L['status'] == 'sent',
              'foreman: Send makes the office\'s own record: a Hidden Condition on the job, his words, his photo, to the PM (%r)' % L)
         step(await pg.evaluate("(pid) => DB.projects.find(p => p.id === pid).files.length", pid) == files0 + 1, 'foreman: the photo is filed on the job')
+        await pg.wait_for_timeout(600)
+        inline = await pg.evaluate("() => { const r = DB.field.raises[DB.field.raises.length - 1]; return { data: JSON.stringify(r).includes('data:image'), n: (r.photos || []).length, size: JSON.stringify(r).length, ref: String((r.photos || [])[0] || '').slice(0, 4), stored: (DB.photos || []).some((x) => 'pst:' + x.id === (r.photos || [])[0]) }; }")
+        step(not inline['data'] and inline['n'] == 1 and inline['ref'] == 'pst:' and inline['stored'] and inline['size'] < 2000,
+             'foreman: the flag keeps the photo\'s id, not the picture itself, so the shared list of flags stays small (%r)' % inline)
         t = await pg.evaluate(TOAST)
         step(('Sent to ' + pm) in t and 'Open' not in t, 'foreman: one line says where it went, with no Open over the page (%r)' % t)
         w = await pg.evaluate(WAIT)
@@ -142,6 +146,13 @@ async def main():
         page = await pg.evaluate(PAGE)
         step(WORDS in page and MORE in page and 'Not seen yet' in page and ('With ' + pm) in re.sub(r'\s+', ' ', page) and 'Answer Due' in page and await pg.evaluate("() => document.querySelectorAll('#fg-page .ft-shot img').length") == 1,
              'foreman: the flag opens to his words, his photo, who has it and when the answer is due')
+        await pg.wait_for_timeout(500)
+        step(await pg.evaluate("() => [...document.querySelectorAll('#fg-page .ft-shot img')].every((im) => im.complete && im.naturalWidth > 0)"), 'foreman: the photo on the flag is drawn from the photo store')
+        await tap(pg, '#fg-page .ft-shot')
+        await pg.wait_for_timeout(500)
+        step(await pg.evaluate("() => { const im = document.querySelector('#fg-page img.fg-big'); return !!im && im.complete && im.naturalWidth > 0; }"), 'foreman: a tap on the photo opens it full size, from the photo store')
+        await tap(pg, '#fg-page [data-fg-scrimx]')
+        step(await pg.evaluate("() => shotImg('data:image/png;base64,AAAA').startsWith('src=\"data:image/png') && shotImg('pst:ph_1').startsWith('data-pstimg=\"ph_1|thumb')"), 'a flag made before this, with the picture inside it, is still drawn')
         step(await pg.evaluate(BAR) == ['Talked to Them', 'Still Waiting'], 'foreman: while he waits the buttons are Talked to Them and Still Waiting (%r)' % await pg.evaluate(BAR))
         await shot(pg, '4_detail')
         await tap(pg, '#fg-page [data-fg-call]')

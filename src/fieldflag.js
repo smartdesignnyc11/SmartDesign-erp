@@ -327,7 +327,7 @@ function fgSheetHtml() {
       p = r && fPerson(r.to);
     return `${head(`<span>Talked to</span> <span data-nocase>${fgE(p ? fgFirst(p.name) : "")}</span>`)}<textarea id="fg-talk" class="fg-ta" rows="3" placeholder="What they told you"></textarea><button type="button" class="ft-primary" data-fg-talkset>Save</button>`;
   }
-  if ("shot" === fgSheet) return `<img class="fg-big" src="${fgE(fgPick)}" alt=""><button type="button" class="ft-second" data-fg-scrimx>Close</button>`;
+  if ("shot" === fgSheet) return `<img class="fg-big" ${shotImg(fgPick, "full")} alt=""><button type="button" class="ft-second" data-fg-scrimx>Close</button>`;
   if ("closed" === fgSheet)
     return `${head("Closed")}<div class="fg-list">${fgMine()
       .filter((r) => "closed" === r.status)
@@ -349,7 +349,7 @@ function fgDetailHtml(r, U) {
   <div class="ft-where">${ftSvg("pin", 18)}<span class="ft-bit" data-nocase>${fgE(fgJobName(p))}</span></div>
   ${"answered" === r.status || ("closed" === r.status && (r.answer || r.decision)) ? fgAnswerHtml(r, U, !0) + fgTrBtn(r, U) : ""}
   ${r.note ? `<div class="ft-say mine" data-nocase>${fgE(r.note)}</div>` : ""}
-  ${(r.photos || []).length ? `<div class="ft-shots">${r.photos.map((s) => `<button type="button" class="ft-shot" data-fg-shot="${fgE(s)}" aria-label="Open Photo"><img src="${fgE(s)}" alt=""></button>`).join("")}</div>` : ""}
+  ${(r.photos || []).length ? `<div class="ft-shots">${r.photos.map((s) => `<button type="button" class="ft-shot" data-fg-shot="${fgE(s)}" aria-label="Open Photo"><img ${shotImg(s)} alt=""></button>`).join("")}</div>` : ""}
   ${to ? `<div class="ft-who2"><div class="ft-w2t"><span class="ft-w2l">${open ? "With" : "Answered By"}</span><span class="ft-w2n" data-nocase>${fgE(fgFirst(open ? to.name : r.answeredBy || to.name))}</span>${cc.length && open ? `<span class="ft-w2s"><span data-nocase>${fgE(cc.join(", "))}</span> <span>copied</span></span>` : ""}</div><div class="ft-w2b"><button type="button" class="ft-pillb" data-fg-call>${ftSvg("phone", 18)}<span>Call</span></button><button type="button" class="ft-pillb" data-fg-msg>${ftSvg("chat", 18)}<span>Message</span></button></div></div>` : ""}
   <div class="ft-card">
     <div class="ft-row"><span class="ft-ri">${ftSvg("send", 20)}</span><span class="ft-rl">Sent</span><span class="ft-rv" data-nocase>${fgE(`${fmt(String(r.at).slice(0, 10))}, ${fgWhen(r.at)}`)}</span></div>

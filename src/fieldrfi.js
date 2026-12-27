@@ -436,7 +436,7 @@ function frqSheetHtml() {
     return `${head("Answer")}<div class="frq-sq" data-nocase>${frqE(r ? r.title : "")}</div><textarea id="frq-ans" class="frq-ta" rows="3" placeholder="What to build"></textarea><button type="button" class="ft-primary" data-frq-anssend>Send Answer</button>`;
   }
   if ("back" === frqSheet) return `${head("Send Back")}<textarea id="frq-backnote" class="frq-ta" rows="3" placeholder="What to change"></textarea><button type="button" class="ft-primary" data-frq-backsend>Send Back</button>`;
-  if ("shot" === frqSheet) return `<img class="fg-big" src="${frqE(frqPick)}" alt=""><button type="button" class="ft-second" data-frq-scrimx>Close</button>`;
+  if ("shot" === frqSheet) return `<img class="fg-big" ${shotImg(frqPick, "full")} alt=""><button type="button" class="ft-second" data-frq-scrimx>Close</button>`;
   if ("closed" === frqSheet) {
     const me = frqMe();
     return `${head("Closed")}<div class="fg-list">${frqRfiMine(me)
@@ -467,7 +467,7 @@ function frqRfiDetail(r) {
   ${r.note ? `<div class="ft-say mine" data-nocase>${frqE(r.note)}</div>` : ""}
   ${facts.length ? `<div class="ft-card">${facts.map((f) => `<div class="ft-row"><span class="ft-ri">${frqSvg(f[0], 20)}</span><span class="ft-rl">${f[1]}</span><span class="ft-rv" data-nocase>${frqE(f[2])}</span></div>`).join("")}</div>` : ""}
   ${r.guess ? `<div class="ft-h"><span>What We Suggest</span></div><div class="ft-say mine" data-nocase>${frqE(r.guess)}</div>` : ""}
-  ${(r.photos || []).length ? `<div class="ft-shots">${r.photos.map((s) => `<button type="button" class="ft-shot" data-frq-shot="${frqE(s)}" aria-label="Open Photo"><img src="${frqE(s)}" alt=""></button>`).join("")}</div>` : ""}
+  ${(r.photos || []).length ? `<div class="ft-shots">${r.photos.map((s) => `<button type="button" class="ft-shot" data-frq-shot="${frqE(s)}" aria-label="Open Photo"><img ${shotImg(s)} alt=""></button>`).join("")}</div>` : ""}
   ${mine && to && open ? `<div class="ft-who2"><div class="ft-w2t"><span class="ft-w2l">With</span><span class="ft-w2n" data-nocase>${frqE(frqFirst(to.name))}</span></div><div class="ft-w2b"><button type="button" class="ft-pillb" data-frq-call>${ftSvg("phone", 18)}<span>Call</span></button><button type="button" class="ft-pillb" data-frq-msg>${ftSvg("chat", 18)}<span>Message</span></button></div></div>` : ""}
   <div class="ft-card">
     <div class="ft-row"><span class="ft-ri">${ftSvg("person", 20)}</span><span class="ft-rl">Asked By</span><span class="ft-rv" data-nocase>${frqE(r.by)}</span></div>

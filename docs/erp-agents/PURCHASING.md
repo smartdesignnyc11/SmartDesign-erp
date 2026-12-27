@@ -99,6 +99,28 @@ So the app is a decision desk. Every row that reaches the person arrives prepare
 3. **From the list.** He selects the items he wants and creates RFQs and POs directly, choosing one vendor or several to send to.
 4. **The agent's part, after that.** It compares the bids; emails a vendor when something in a bid is not clear; goes online and looks for the best possible price for the item; confirms lead time; and sends the best options to the purchasing manager to approve or to give feedback.
 
+**After a PO is awarded, and the project pages (Alan, 12-27, second message).**
+
+*Who checks what once a PO is awarded.*
+- **Controller:** the vendor charges exactly what it said, the correct quantity at the correct price; and the client was charged correctly.
+- **Accountant bookkeeper:** allocates each charge to the correct line item, cost code and the rest.
+- **CFO:** checks everyone's work.
+
+*The pages.*
+5. **Projects.** A page with all the projects. Clicking a project opens:
+   - **Overview:** the project's purchasing at a glance; critical items that need to be purchased; purchases getting close to or past their needed date.
+   - **Purchasing:** what has been purchased, what needs to be purchased, what is en route and what is delivered. "You can act from that page quickly and efficiently": go into an item, or create a PO or RFQ for the line items you want and send it to the vendors you want.
+   - **Financials:** spent against budgeted, what still needs to be purchased, profit, and profit percentage actual against budgeted.
+6. **The Dashboard also shows what is still waiting on approval** from the PM, Jeanette or Alan.
+
+*Thought past this (recommended).*
+- **Spent is not the whole picture.** A PO awarded and not yet billed is money already promised. The Financials page shows Spent, Committed (awarded, not yet billed) and Still to Buy, and a forecast: what the purchases will cost when the job is done, against the budget.
+- **Which profit.** On this page profit is purchasing profit: what the client is charged for the items less what they cost landed (freight in, returns credited). The whole job's profit, with labor and overhead, stays on the ERP's job cost, one tap away. The numbers are the ERP's own (one question, one number), never worked out a second time here.
+- **Who sees Financials.** Profit is shown by permission, as everywhere in the ERP. A driver or a foreman using the app for deliveries does not see it.
+- **"Exactly" means no silent tolerance.** Unit price and quantity must equal the PO. Freight and tax are compared with the quote. Any difference is a flag with the amount, never rounded away.
+- **An approval that sits is a late delivery.** Each waiting approval shows how long it has waited and the date it puts at risk; it reminds the approver after one day and reaches Alan after two (the rule already agreed for stuck hours).
+- **Critical has a definition.** An item is critical when its order-by date is inside its bid window, when it is long-lead (windows, millwork, stone), or when the schedule's next phase cannot start without it. Close to the needed date is worked out from the lead time, not a fixed number of days.
+
 *What this extends (design gate).* The list is the ERP's own item table (Alan, 11-06: Invoice, Lead Time, Item #, Description, Qnty, Room, Budget Price, Purchased Price, Vendor, Status, Delivery Date), which is the Buy Board's Table view today. The app makes it the main page; it is the same rows and the same counts.
 
 *Thought past the ask (recommended).*
