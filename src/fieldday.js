@@ -74,7 +74,9 @@ function fdDayOf() {
   if (!p) return null;
   let close = "";
   try {
-    close = tkCloseIso(last);
+    // a day the job does not normally work (a Saturday) has no closing time on the clock's own rule, so nobody who
+    // worked it was asked about their day (found on the walk between phones, 12-27): the job's usual end stands in
+    close = tkCloseIso(last) || `${last.date}T${tkgWindowOf(p).end}:00`;
   } catch (e) {}
   return { emp: emp, L: L, last: last, p: p, close: close };
 }

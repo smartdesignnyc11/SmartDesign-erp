@@ -54245,6 +54245,20 @@ function cloudFieldRoster() {
     id && !have.has(id) && (have.add(id), DB.employees.push({ id: id, name: u.name, role: u.trade || "", active: !1 !== u.active, roster: !0 }));
   });
 }
+// The server takes every money key off what a field phone reads (schema.sql strip_money), and five of those keys are
+// lists the app's code walks on every client. On a real crew phone client.estimates was undefined, so the first page
+// that counted what needs attention stopped with "Cannot read properties of undefined (reading 'filter')" (found by
+// the walk between phones, 12-27; tests/field_shape_test.py). A field sign-in gets the empty lists and objects back,
+// at start and whenever clients or the company arrive. Nothing here is sent: the server ignores a money key in a
+// field save and cloud.js leaves them out when it compares.
+const CLOUD_FIELD_LISTS = ["estimates", "invoices", "changeOrders", "payments", "sov"];
+function cloudFieldShape(force) {
+  if (!force && (!cloudOn() || !Cloud.isField || !Cloud.isField())) return;
+  (DB.clients || []).forEach((c) => c && CLOUD_FIELD_LISTS.forEach((k) => Array.isArray(c[k]) || (c[k] = [])));
+  (DB.projects || []).forEach((p) => p && ((p.budget && "object" == typeof p.budget) || (p.budget = {})));
+  const co = DB.company;
+  co && ((co.ap = Object.assign({}, "undefined" != typeof AP_DEFAULTS ? AP_DEFAULTS : {}, co.ap || {})), (co.routing && "object" == typeof co.routing) || (co.routing = {}));
+}
 // A field person's own settings (the look, the first-day walkthrough, the assistant's name, the language) are written
 // on the person, in the users list, and the server lets no field sign-in save that list. So they never left the phone
 // and the next start, which takes the users list from the server, wiped them: the walkthrough ran again every time the
@@ -54310,6 +54324,7 @@ function cloudApply(name, data) {
     i >= 0 ? (DB.projects[i] = data) : DB.projects.push(data), S && S.id === data.id && setCurrent(data.id);
   } else DB[name] = data;
   "users" === name && cloudFieldRoster();
+  ("clients" === name || "company" === name || name.startsWith("project:")) && cloudFieldShape();
   ("users" === name || "mine" === name) && cloudMineApply();
   if (document.body.dataset.booted && !document.querySelector("#editor.on, #mbm"))
     try {
@@ -54396,6 +54411,7 @@ load = async function (opts = {}) {
     remote && teamWs && !DB.__teamWs && (DB.__teamWs = { id: window.__sdWs.id, name: window.__sdWs.name || "", at: tzNow() }), // wall clock: when the real team workspace was joined
     await loadBase_cl({ skipStorage: !!remote || teamWs });
   cloudFieldRoster();
+  cloudFieldShape();
   try {
     const pr = await Cloud.profile(),
       em = (Cloud.user().email || "").toLowerCase();
@@ -54426,6 +54442,9 @@ load = async function (opts = {}) {
   }
   cloudMineApply();
   cloudMyLangUnsent();
+  try {
+    pstSendUnsent(), cloudFilesSend();
+  } catch (e) {}
   try {
     Cloud.subscribe(cloudApply);
   } catch (e) {
@@ -54460,12 +54479,53 @@ saveStatus = function () {
         : '<span style="color:var(--ok)">●</span> Synced · shared with the team'
       : `<span style="color:var(--warn)">●</span> ${esc(saveState.msg || "Not synced yet")}`);
 };
-const putBlobBase_cl = putBlob;
+// A file that could not be sent (a cellar, no signal) was never tried again: the upload failed once, wrote a warning,
+// and the document or the flag's photo stayed on that phone for good. It waits on a list kept on the phone, as a new
+// photo does (pstSendUnsent), and goes at the next start, when the signal returns, and every minute until it is sent.
+const putBlobBase_cl = putBlob,
+  cloudFilesKey = () => "sdp:fl:unsent:" + ((Cloud.user() || {}).id || "");
+function cloudFilesUnsent() {
+  try {
+    return JSON.parse(localStorage.getItem(cloudFilesKey()) || "[]");
+  } catch (e) {
+    return [];
+  }
+}
+function cloudFilesUnsentSet(L) {
+  try {
+    L.length ? localStorage.setItem(cloudFilesKey(), JSON.stringify(L)) : localStorage.removeItem(cloudFilesKey());
+  } catch (e) {}
+}
+let cloudFilesBusy = !1,
+  cloudFilesTimer = 0;
+async function cloudFilesSend() {
+  if (!cloudOn() || cloudFilesBusy) return;
+  cloudFilesBusy = !0;
+  try {
+    for (const id of cloudFilesUnsent()) {
+      const du = await putBlobLocal_cl(id);
+      if (du && !(await Cloud.putBlob(id, du).catch(() => !1))) break; // no signal: this one and the rest wait
+      cloudFilesUnsentSet(cloudFilesUnsent().filter((x) => x !== id));
+    }
+  } finally {
+    cloudFilesBusy = !1;
+  }
+  clearTimeout(cloudFilesTimer);
+  cloudFilesUnsent().length && (cloudFilesTimer = setTimeout(cloudFilesSend, 6e4));
+}
 putBlob = async function (id, dataUrl) {
   const ok = await putBlobBase_cl(id, dataUrl);
-  return cloudOn() && Cloud.putBlob(id, dataUrl).catch((e) => console.warn("cloud upload", e)), ok;
+  if (cloudOn()) {
+    const L = cloudFilesUnsent();
+    L.includes(id) || (L.push(id), cloudFilesUnsentSet(L)), cloudFilesSend();
+  }
+  return ok;
 };
-const getBlobBase_cl = getBlob;
+try {
+  window.addEventListener("online", () => cloudFilesSend());
+} catch (e) {}
+const getBlobBase_cl = getBlob,
+  putBlobLocal_cl = (id) => getBlobBase_cl(id); // the copy this device holds, never the server's
 getBlob = async function (id) {
   const v = await getBlobBase_cl(id);
   if (v) return v;
@@ -168397,7 +168457,7 @@ async function pstPut(store, id, blob) {
     })
   );
 }
-async function pstGet(store, id) {
+async function pstGetLocal(store, id) {
   if (pstMem[store][id]) return pstMem[store][id];
   const d = await pstIdb();
   return d
@@ -168411,6 +168471,63 @@ async function pstGet(store, id) {
       })
     : null;
 }
+// A photo taken on a phone stayed on that phone: this store keeps its pictures in the device's own storage and only
+// the record went to the server, so the desk had the row and an empty tile (found by the walk between phones, 12-27).
+// On the hosted copy a new photo's picture and thumbnail go to the firm's file storage (pstAddFile), and a device that
+// does not hold a picture fetches it here and keeps it. A sample is drawn on each device and a photo made from a job
+// file comes from that file, so neither is fetched.
+const pstMiss = {};
+const pstCloud = () => "function" == typeof cloudOn && cloudOn() && "undefined" != typeof Cloud && !!Cloud.putPhoto;
+async function pstGet(store, id) {
+  const b = await pstGetLocal(store, id);
+  if (b || !pstCloud()) return b;
+  const r = (DB.photos || []).find((x) => x.id === id),
+    k = `${store}/${id}`;
+  if (!r || r.sample || r.fileId || (pstMiss[k] && Date.now() - pstMiss[k] < 6e4)) return b;
+  const c = await Cloud.getPhoto(k).catch(() => null);
+  if (!c) return (pstMiss[k] = Date.now()), b;
+  return await pstPut(store, id, c), c;
+}
+// A photo that could not be sent (a cellar, no signal) waits on a list kept on the phone, and goes at the next start,
+// when the signal returns, and every minute until the list is empty. The picture itself is already in the phone's
+// own storage; the list only says which ones the server does not have yet.
+const pstUnsentKey = () => "sdp:ph:unsent:" + ((("undefined" != typeof Cloud && Cloud.user && Cloud.user()) || {}).id || "");
+function pstUnsent() {
+  try {
+    return JSON.parse(localStorage.getItem(pstUnsentKey()) || "[]");
+  } catch (e) {
+    return [];
+  }
+}
+function pstUnsentSet(L) {
+  try {
+    L.length ? localStorage.setItem(pstUnsentKey(), JSON.stringify(L)) : localStorage.removeItem(pstUnsentKey());
+  } catch (e) {}
+}
+let pstSending = !1,
+  pstSendTimer = 0;
+async function pstSendUnsent() {
+  if (!pstCloud() || pstSending) return;
+  pstSending = !0;
+  try {
+    for (const id of pstUnsent()) {
+      const fb = await pstGetLocal("full", id),
+        tb = await pstGetLocal("thumb", id);
+      let ok = !0;
+      fb && (ok = await Cloud.putPhoto("full/" + id, fb).catch(() => !1));
+      ok && tb && (ok = await Cloud.putPhoto("thumb/" + id, tb).catch(() => !1));
+      if (!ok) break; // no signal: this one and the rest wait
+      pstUnsentSet(pstUnsent().filter((x) => x !== id));
+    }
+  } finally {
+    pstSending = !1;
+  }
+  clearTimeout(pstSendTimer);
+  pstUnsent().length && (pstSendTimer = setTimeout(pstSendUnsent, 6e4));
+}
+try {
+  window.addEventListener("online", () => pstSendUnsent());
+} catch (e) {}
 const pstAll = () => ((DB.photos = DB.photos || []), DB.photos),
   pstRec = (id) => pstAll().find((x) => x.id === id) || null;
 async function pstImage(src) {
@@ -168481,6 +168598,10 @@ async function pstAddFile(file, meta) {
   const rec = pstMeta(meta || {}),
     img = await pstImage(file),
     d = await pstStore(rec.id, img);
+  if (pstCloud()) {
+    const L = pstUnsent();
+    L.includes(rec.id) || (L.push(rec.id), pstUnsentSet(L)), pstSendUnsent();
+  }
   return Object.assign(rec, d), pstAll().push(rec), save(), rec;
 }
 const pstAddDataUrl = (dataUrl, meta) => pstAddFile(dataUrl, meta);

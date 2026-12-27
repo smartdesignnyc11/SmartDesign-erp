@@ -283,6 +283,13 @@ async def main():
         step(not off['on'] and not off['fd'] and off['msgs'] == 0 and not off['frame'] and not off['cls'] and off['els'] == 0, f'{who}: with the field app off, at closing time, the platform asks nothing and draws none of it ({off})')
 
         step(not errs, f'no script errors ({errs[:2]})')
+        # ---- a day the job does not normally work (the clock's rule gives it no closing time): the questions still have a time to start from
+        c = await pg.evaluate("""() => { const base = tkCloseIso, e = myEmp(), td = today(); let made = null, out = null;
+          if (!(DB.time || []).some((t) => t.empId === e.id && t.date === td && !/^(void|rejected)$/.test(t.status || ''))) DB.time.push((made = { id: 'te_sat_check', empId: e.id, date: td, in: td + 'T08:00:00', out: '', projectId: 'p121', status: 'open', breakMin: 0, work: [] }));
+          tkCloseIso = () => '';
+          try { const D = fdDayOf(); out = D ? { close: D.close, end: tkgWindowOf(D.p).end, date: D.last.date } : null; } finally { tkCloseIso = base; made && (DB.time = DB.time.filter((x) => x !== made)); }
+          return out; }""")
+        step(bool(c) and c['close'] == f"{c['date']}T{c['end']}:00", f"a day the job does not normally work: the end-of-day questions use the job's usual end ({c})")
         await b.close()
     print(f'\n{"FAIL" if FAILS else "PASS"}: {len(FAILS)} failed')
     sys.exit(1 if FAILS else 0)

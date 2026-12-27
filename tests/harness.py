@@ -30,6 +30,7 @@ DESKTOP = {'width': 1440, 'height': 900}
 PHONE = {'width': 390, 'height': 844}
 
 async def open_app(p, phone=False, scale=None):
+    scale = scale or int(os.environ.get('SD_SCALE', '0')) or None      # SD_SCALE=2: pictures a person will look at
     b = await p.chromium.launch()
     ctx = await b.new_context(viewport=PHONE if phone else DESKTOP, is_mobile=phone, has_touch=phone, **({'device_scale_factor': scale} if scale else {}))
     # The Buy Board opens on its Table on the desktop (src/puschedule.js, CoS 11-06). Suites written for the Needs board

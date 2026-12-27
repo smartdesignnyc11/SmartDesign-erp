@@ -563,6 +563,9 @@ window.Cloud = (() => {
   const blobToDataUrl = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
   async function putBlob(id, dataUrl) { if (!on() || !user() || !ws()) return false; const blob = dataUrlToBlob(dataUrl); const {error} = await sb.storage.from('files').upload(`${ws()}/${id}`, blob, {upsert: true, contentType: blob.type}); if (error) { console.warn('upload failed', error); return false; } return true; }
   async function getBlob(id) { if (!on() || !user() || !ws()) return null; const {data, error} = await sb.storage.from('files').download(`${ws()}/${id}`); if (error || !data) return null; return await blobToDataUrl(data); }
+  // A job photo from the app's photo store, as the Blob it is: <workspace>/ph/<full|thumb>/<id> (src/app.js pstAddFile, pstGet).
+  async function putPhoto(key, blob) { if (!on() || !user() || !ws()) return false; const {error} = await sb.storage.from('files').upload(`${ws()}/ph/${key}`, blob, {upsert: true, contentType: blob.type || 'image/jpeg'}); if (error) { console.warn('photo upload failed', error); return false; } return true; }
+  async function getPhoto(key) { if (!on() || !user() || !ws()) return null; const {data, error} = await sb.storage.from('files').download(`${ws()}/ph/${key}`); return error || !data ? null : data; }
 
   // ---- push notifications on this phone or browser: registered when the person turns notifications on,
   // removed when they turn them off. The watcher sends at most one per run.
@@ -603,7 +606,7 @@ window.Cloud = (() => {
   // A person's own language, by its own door: the users list is the office's to save (schema.sql set_my_language).
   async function setMyLanguage(lang) { const {data, error} = await sb.rpc('set_my_language', {p_lang: lang}); if (error) throw error; pollOnce().catch(() => {}); return data; }
   return {on, init, isOffice, isField, setMyLanguage, token: () => (session && session.access_token) || '', setDbRef: f => { dbRef = f; }, user, profile: getProfile,
-    signIn, signInGoogle, authError, magicLink, resetPassword, signOut, pullAll, pullOne, push, pushPending, hasPending, subscribe, pollOnce, putBlob, getBlob,
+    signIn, signInGoogle, authError, magicLink, resetPassword, signOut, pullAll, pullOne, push, pushPending, hasPending, subscribe, pollOnce, putBlob, getBlob, putPhoto, getPhoto,
     workspace, workspaceChanged, switchWorkspace, openTeamWorkspace,
     listProfiles, updateProfile, aiSpend, enablePush, disablePush, signOutEverywhere, invite, joinThread, seal, verifyServer, revoked: () => revoked, listSignals: none, setSignalStatus: async () => true, listClips: none, claimClips: async () => 0,
     saveClipToken: async () => true, screenPoint: async () => null, state, shards, merge3, cfg,
