@@ -92,6 +92,21 @@ So the app is a decision desk. Every row that reaches the person arrives prepare
 
 **What it extends (design gate).** The ERP's Purchasing pages already open on Needs You and Waiting on Someone Else. The app is that structure made the whole front: Needs You is the decisions below, Waiting on Someone Else is what the agents and the vendors are working, each row naming who. Same records, same counts.
 
+**Where the person starts (Alan, 12-27).** "We need to start with how he sees what he needs ordered."
+
+1. **Dashboard.** What needs him today and what is at risk.
+2. **Purchasing tab.** Everything that needs to be purchased, filtered by estimate or invoice, project, client, vendor and type (millwork, plumbing fixtures, stone, lighting, doors, hardware and so on). The list shows, per item: lead time, delivery date due, client and project, quantity, description, type, room and the rest. **Any column sorts.**
+3. **From the list.** He selects the items he wants and creates RFQs and POs directly, choosing one vendor or several to send to.
+4. **The agent's part, after that.** It compares the bids; emails a vendor when something in a bid is not clear; goes online and looks for the best possible price for the item; confirms lead time; and sends the best options to the purchasing manager to approve or to give feedback.
+
+*What this extends (design gate).* The list is the ERP's own item table (Alan, 11-06: Invoice, Lead Time, Item #, Description, Qnty, Room, Budget Price, Purchased Price, Vendor, Status, Delivery Date), which is the Buy Board's Table view today. The app makes it the main page; it is the same rows and the same counts.
+
+*Thought past the ask (recommended).*
+- **Looking online.** A lower price online is often a different item: another finish, a lookalike model, no warranty, a seller who is not an authorised dealer, freight not included. The agent shows each online option beside the approved item field by field, with its source, landed cost and lead time, and marks what it could not confirm. It never opens an account and never buys.
+- **Emails to vendors.** Asking a vendor to clarify a bid is a second type of message for a person to delegate, beside the request for bid. Recommended: all vendor mail goes through one purchasing address the firm owns, so the agent reads the replies without reading anyone's own mailbox.
+- **Selecting across jobs.** One request for quote can cover items from several jobs (the Standard: consolidate orders across projects), and each item keeps its own job, cost code and line.
+- **Feedback teaches.** What the purchasing manager writes back on an option is kept with the item and read by the agent the next time.
+
 **The decisions the person makes, and what the agents have ready for each**
 
 | The decision | What is on the screen, prepared |
