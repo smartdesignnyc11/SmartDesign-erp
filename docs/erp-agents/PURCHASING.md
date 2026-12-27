@@ -121,6 +121,23 @@ So the app is a decision desk. Every row that reaches the person arrives prepare
 - **An approval that sits is a late delivery.** Each waiting approval shows how long it has waited and the date it puts at risk; it reminds the approver after one day and reaches Alan after two (the rule already agreed for stuck hours).
 - **Critical has a definition.** An item is critical when its order-by date is inside its bid window, when it is long-lead (windows, millwork, stone), or when the schedule's next phase cannot start without it. Close to the needed date is worked out from the lead time, not a fixed number of days.
 
+**Financials, deeper (Alan, 12-27, third message).**
+
+7. **By invoice and estimate as well as by type,** budget against actual in each view.
+8. **Click a type, or the actual invoice or estimate, for a line-by-line breakdown.**
+9. **Purchased and never billed to the client:** how many items and their total cost. Clicking it gives a summary by reason; clicking a reason shows what each item was and exactly why. His example: "6 items purchased without being billed to client $4000 reason: on a wip or lost item, etc".
+
+*What this extends (design gate).* The number is the ERP's own check, Bought Not Billed Back (the north star's "purchases made on a client's behalf that were not billed back"), the same count and dollars wherever it shows; the app adds the reason and the drill-down, not a second number. Budget and actual by document and by line come from the line links the purchase already carries.
+
+*Thought past this (recommended).*
+- **Two kinds, kept apart.** "Not billed yet" (it goes on a coming invoice) is timing. "Will not be billed" (lost, damaged, wrong item, the firm's mistake) is a cost to the firm. One total, shown split, because the first should fall to zero by itself and the second should not exist without a decision.
+- **WIP cannot become a parking lot.** Every not-billed-yet item names the invoice it will go on and its date, and turns red when that date passes.
+- **Reasons are a fixed list plus one sentence,** not free text, so they can be counted. The person who bought the item does not approve its reason; the PM does (Alan's answer on orders with no line).
+- **No reason given is its own row, shown first.** It is the dangerous one.
+- **Each reason opens what must follow:** bill it on the next invoice; return and vendor credit; back-charge a sub; an insurance or freight claim; the firm absorbs it, with who approved.
+- **It teaches.** Losses by reason and by job over time become lessons (small parts into the lock box at delivery), proposed to the owner, by job and never as a score against a person.
+- **The same number across all projects** shows on the Dashboard and on the Controller's and CFO's lists.
+
 *What this extends (design gate).* The list is the ERP's own item table (Alan, 11-06: Invoice, Lead Time, Item #, Description, Qnty, Room, Budget Price, Purchased Price, Vendor, Status, Delivery Date), which is the Buy Board's Table view today. The app makes it the main page; it is the same rows and the same counts.
 
 *Thought past the ask (recommended).*
