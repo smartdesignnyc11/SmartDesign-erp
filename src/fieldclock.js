@@ -2103,8 +2103,11 @@ function tkMoveSheet(t) {
   (t.work || []).forEach((w) => w.taskId && !tasks.some((x) => x.id === w.taskId) && tasks.push({ id: w.taskId, name: w.note || w.taskId, code: w.code || "" }));
   if (!tasks.length) return toast("No tasks on this day to move the hours to"), null;
   const W = (t.work || []).length ? t.work : [{ projectId: t.projectId, taskId: "", code: t.code || "", hours: hoursOf(t), note: "" }];
+  // a line with no task on it (hours filed to a cost code only) stays as it is unless the foreman picks a task: the
+  // sheet used to show it as the day's first task, so Save with nothing touched moved its hours to that task's code
+  const keep = (w) => (w.taskId && tasks.some((x) => x.id === w.taskId) ? "" : `<option value="" selected>${esc(w.note || (w.code && "function" == typeof codeName ? codeName(w.code) : "") || "No task")}${w.code ? ` · code ${esc(w.code)}` : ""}</option>`);
   const row = (w, i) =>
-    `<div class="grid2" data-tkmv="${i}"><div class="f"><label>Task</label><select data-tkmvt>${tasks.map((x) => `<option value="${esc(x.id)}" ${x.id === w.taskId ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div><div class="f"><label>Hours</label><input type="number" step="0.25" min="0" inputmode="decimal" data-tkmvh value="${esc(String(r2(+w.hours || 0)))}"></div></div>`;
+    `<div class="grid2" data-tkmv="${i}"><div class="f"><label>Task</label><select data-tkmvt>${keep(w)}${tasks.map((x) => `<option value="${esc(x.id)}" ${x.id === w.taskId ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div><div class="f"><label>Hours</label><input type="number" step="0.25" min="0" inputmode="decimal" data-tkmvh value="${esc(String(r2(+w.hours || 0)))}"></div></div>`;
   return mbModal(
     `What ${esc(tkFirst2(t))}'s Hours Were For · ${esc(fmt(t.date))}`,
     `<p class="small muted" style="margin:0 0 8px">${esc(tkHm(hoursOf(t)))} on the clock.</p>${W.map(row).join("")}`,
@@ -2117,17 +2120,22 @@ function tkMoveSheet(t) {
         if (Math.abs(tot - hoursClock(t)) > 0.26) return toast(`The hours add up to ${tot} h; the clock has ${r2(hoursClock(t))} h`), !1;
         const before = JSON.parse(JSON.stringify(t.work || []));
         t.work = rows
+          .map((r, i) => Object.assign(r, { was: W[i] || {} }))
           .filter((r) => r.h > 0)
           .map((r) => {
+            // no task picked: the line keeps its own cost code and words, only its hours may change
+            if (!r.id) return Object.assign({}, r.was, { projectId: t.projectId, hours: r2(r.h) });
             const k = tasks.find((x) => x.id === r.id) || {};
             return { projectId: t.projectId, taskId: r.id, code: k.code || "", hours: r2(r.h), note: k.name || "" };
           });
+        const sig = (L) => JSON.stringify((L || []).map((w) => [w.taskId || "", w.code || "", r2(w.hours)]));
+        if ((before.length ? sig(before) : sig(W)) === sig(t.work)) return before.length || (t.work = before), toast("No hours were moved"), !0;
         t.code = t.work[0] ? t.work[0].code : t.code;
         try {
           audit("time", t.id, "hours-moved", before, t.work, tkgMe().name || "");
         } catch (x) {}
         save(), render();
-        toast(`${tkFirst2(t)}'s ${fmt(t.date)} hours: ${t.work.map((w) => `${w.hours} h ${w.note}`).join(", ")}`, [{ label: "Open", run: () => setView("fcrew") }]);
+        toast(`${tkFirst2(t)}'s ${fmt(t.date)} hours: ${t.work.map((w) => `${w.hours} h ${w.note || (w.code ? "code " + w.code : "no task")}`).join(", ")}`, [{ label: "Open", run: () => setView("fcrew") }]);
         return !0;
       },
     },

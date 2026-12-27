@@ -39,8 +39,10 @@ LIVE = """() => ({
   ids: HOUSE_RULES.map((r) => r.id),
   bad: HOUSE_RULES.filter((r) => !r.rule || !HR_STATE[r.state] || !r.area || /!/.test(r.rule)).map((r) => r.id),
   enforced: HOUSE_RULES.filter((r) => 'enforced' === r.state).map((r) => ({ id: r.id, where: r.where, check: r.check })),
-  loose: HOUSE_RULES.filter((r) => 'enforced' !== r.state && (r.where || r.check)).map((r) => r.id),
-  counts: { enforced: hrCount('enforced'), logged: hrCount('logged'), decided: hrCount('decided') },
+  loose: HOUSE_RULES.filter((r) => !['enforced', 'partial'].includes(r.state) && (r.where || r.check)).map((r) => r.id),
+  nogap: HOUSE_RULES.filter((r) => 'partial' === r.state && !r.gap).map((r) => r.id),
+  unverified: HOUSE_RULES.filter((r) => 'logged' === r.state).map((r) => r.id),
+  counts: { enforced: hrCount('enforced'), partial: hrCount('partial'), logged: hrCount('logged'), decided: hrCount('decided') },
   code: {
     away: [TKG_AWAY_MIN, HR('clock.awayMin')], line: [TKG_LINE_M, 22.86], lunch: [TKG_LUNCH_MIN, HR('clock.lunchMin')],
     brk: [TKG_BREAK_MIN, HR('clock.breakMin')], paid: [TKG_BREAK_PAID, HR('clock.breaksPaid')], past: [TKG_PAST_FREE_MIN, HR('clock.pastCloseFreeMin')],
@@ -55,7 +57,7 @@ LIVE = """() => ({
 PAGE = """() => { const L = [...document.querySelectorAll('[data-hrules]')], C = L[0]; if (!C) return null;
   const rows = [...C.querySelectorAll('[data-hrule]')], by = (s) => rows.filter((r) => r.dataset.state === s).length;
   return { head: (C.querySelector('h3') || {}).textContent, counts: (C.querySelector('[data-hr-counts]') || {}).textContent, rows: rows.length,
-    enforced: by('enforced'), logged: by('logged'), decided: by('decided'), lists: L.length, seen: C.getBoundingClientRect().height > 200 && rows[0].getBoundingClientRect().width > 200,
+    enforced: by('enforced'), partial: by('partial'), logged: by('logged'), decided: by('decided'), gaps: C.querySelectorAll('[data-hr-gap]').length, lists: L.length, seen: C.getBoundingClientRect().height > 200 && rows[0].getBoundingClientRect().width > 200,
     chip: ((document.querySelector('#yd-standard [data-ydchip="rules"]') || {}).textContent || '').replace(/\\s+/g, ' ').trim(), wide: document.documentElement.scrollWidth - window.innerWidth,
     glyph: /[\\u203a\\u2192\\u2713\\u25be]/.test(C.textContent), lunch: !!rows.find((r) => /Lunch is 30 minutes, unpaid/.test(r.textContent) && /30 minutes/.test(r.textContent)) }; }"""
 BRAIN = """() => { const R = eqRows('standard').filter((r) => 'house rule' === r.section);
@@ -78,7 +80,12 @@ async def main():
         miss = [e['id'] for e in L['enforced'] if not e['where'] or not e['check'] or not os.path.exists(os.path.join(ROOT, 'tests', e['check']))
                 or not os.path.exists(os.path.join(ROOT, e['where'].split(' ')[0].rstrip(',')))]
         step(not miss, f'each of the {len(L["enforced"])} enforced rules names the file that does it and a suite that exists' + (f' (not: {miss})' if miss else ''))
-        step(not L['loose'], 'a rule not marked enforced claims no check' + (f' (claims one: {L["loose"]})' if L['loose'] else ''))
+        step(not L['loose'], 'a rule that is decided and not built claims no check' + (f' (claims one: {L["loose"]})' if L['loose'] else ''))
+        step(not L['nogap'], 'a rule built in part says in plain words what is not built' + (f' (silent: {L["nogap"]})' if L['nogap'] else ''))
+        step(not L['unverified'], 'no rule is left as logged and unverified' + (f' ({L["unverified"]})' if L['unverified'] else ''))
+        import subprocess
+        hit = subprocess.run(['git', 'grep', '-l', '-I', '-E', 'sk-ant-[A-Za-z0-9_-]{20,}'], cwd=ROOT, capture_output=True, text=True).stdout.split()
+        step(not hit, 'no Anthropic key is in the repository' + (f' (found in {hit[:3]})' if hit else ''))
         off = [k for k, v in L['code'].items() if v[0] != v[1]]
         step(not off, 'the values the code runs on are the register\'s (the clock, end of day, chats, plans, schedule, RFI)' + (f' (differ: {off})' if off else ''))
         V = L['values']
@@ -94,8 +101,8 @@ async def main():
         step(bool(P) and P['head'] == 'Rules We Set' and P['rows'] == L['n'] and P['seen'] and P['lists'] == 1 and str(L['n']) in P['chip'],
              f'The SmartDesign Standard has a Rules We Set chip with the count, and one tap shows one list, a row per rule, on the screen ({P and (P["chip"], P["rows"], P["seen"], P["lists"])})')
         C = L['counts']
-        step(bool(P) and (P['enforced'], P['logged'], P['decided']) == (C['enforced'], C['logged'], C['decided'])
-             and all(f'{C[k]} {w}' in P['counts'] for k, w in (('enforced', 'enforced'), ('logged', 'logged as built'), ('decided', 'decided, not built'))) and f'{L["n"]} rules' in P['counts'],
+        W = (('enforced', 'enforced'), ('partial', 'built in part'), ('logged', 'logged as built'), ('decided', 'decided, not built'))
+        step(bool(P) and all(P[k] == C[k] for k, _ in W) and all((f'{C[k]} {w}' in P['counts']) == (C[k] > 0) for k, w in W) and f'{L["n"]} rules' in P['counts'] and P['gaps'] >= C['partial'],
              f'one number per state, equal to its rows ({P and P["counts"]})')
         step(bool(P) and P['lunch'] and not P['glyph'], 'a rule reads as its sentence with its value, and no glyph stands in for an icon')
         step(bool(P) and P['wide'] <= 0, f'the desk page does not scroll sideways ({P and P["wide"]})')

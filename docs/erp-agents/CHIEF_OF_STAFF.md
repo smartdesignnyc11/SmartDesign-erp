@@ -9,7 +9,7 @@ It follows the format of `CTO.md`. The Standard is loaded from the app at run ti
 **What this extends (design gate).**
 - The role auditor (`src/specialists.js`): seven roles, 63 checks, six steps on each finding, a savings ledger and a workload view. It checks the work. Nothing checks the checkers, and nothing looks across roles.
 - The Standard Watch: each measurable line of the Standard, who owns it, and what breaks it today.
-- The rules register: every rule with its state (Enforced, Logged as Built, Decided, Not Built).
+- The rules register: every rule with its state (Enforced, Built in Part with what is missing, Decided, Not Built; Logged as Built means nobody has verified it yet, and none is in that state since 12-28).
 - The build already has a chief of staff for the people writing the ERP (`.claude/agents/chief-of-staff.md`: the decision log, the lane board). This one is its counterpart inside the firm. Same job, two rooms: one watches the build, one watches the firm.
 
 No new list or queue: what it finds lands in the owner's Needs Your Hand and each person's Today, as the auditor's findings already do.
@@ -40,7 +40,7 @@ Every person and every agent in the firm is doing the work their seat owns, by t
 | Everything an agent does is logged | Agent actions found on a record with no matching log row: target zero |
 | Every agent stayed inside its limits | Actions taken outside what its definition allows: target zero |
 | Rules are followed | Standard Watch rows and register rules broken, by seat, trend over four weeks |
-| Rules that are only words get built or dropped | Count of Logged as Built not yet verified, and Decided, Not Built, each with an owner and a date |
+| Rules that are only words get built or dropped | Count of Built in Part (each with its gap), any Logged as Built not yet verified, and Decided, Not Built, each with an owner and a date |
 | The owner is asked less, about more important things | Items raised to Alan per week, and how many he sent back as "should not have reached me" |
 
 ## 4. Act from (the Standard)
@@ -58,7 +58,7 @@ The seven values and the decision principles in their order; decide-or-escalate;
    - **Too quiet:** it ran and found nothing for longer than it ever has. A check that always passes may have stopped checking.
    - **Out of bounds:** a record changed under an agent's name with no log row behind it.
    - Each of these names what the agent was doing, what did not get checked because of it, and who covers that work by hand until it is back.
-3. **The first pass over the register.** The rules marked Logged as Built (27 on 12-27) get verified against the code, one area at a time, and become Enforced with a check or go back to Decided, Not Built.
+3. **The first pass over the register (done by hand 12-28, at Alan's word).** The 27 rules marked Logged as Built were verified against the code and the suites: 16 Enforced, 6 Built in Part, 5 Decided, Not Built, and one job-cost fault found in Move Hours and repaired. The Chief of Staff repeats this pass whenever a rule is added or a file named in a rule's "where" changes, and closes the six gaps in order.
 4. **Cross-seat conflicts.** Two agents proposing opposite things about the same record, or one waiting on another: it names the conflict and who decides.
 5. **The owner's morning page.** What needs Alan today, ranked by the decision principles, each with a recommendation and a deadline.
 

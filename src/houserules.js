@@ -12,9 +12,10 @@
        the day, and its state:
          "enforced"  the code does it; `where` names the place and `check` the suite that fails if it stops (verified
                      the day the row was written);
-         "logged"    the decision log says it was built; nobody has re-verified it against this row yet (the Chief of
-                     Staff's first pass);
-         "decided"   decided, not built yet.
+         "partial"   part of it is built and checked; `gap` says in plain words what is not;
+         "logged"    the decision log says it was built; nobody has re-verified it against this row yet. A new row may
+                     start here; none is left here after the 12-27 pass;
+         "decided"   decided, not built yet (`gap` may say what exists today).
      - HR(id): the value. The code reads its numbers and role lists from here (the clock, the end of day, chats, plans,
        the schedule, RFIs), so a value has one home. An id with no value throws, at load, on purpose.
      - It is part of The SmartDesign Standard, not a new place: the page shows it under its own chip (Rules We Set), and
@@ -29,7 +30,7 @@
    Suite: tests/house_rules_test.py.
 ===================================================================================================================== */
 const HOUSE_RULES = [];
-const hrAdd = (area, rows) => rows.forEach((r) => HOUSE_RULES.push(Object.assign({ area: area, by: "Alan", on: "", said: "", where: "", check: "" }, r)));
+const hrAdd = (area, rows) => rows.forEach((r) => HOUSE_RULES.push(Object.assign({ area: area, by: "Alan", on: "", said: "", where: "", check: "", gap: "" }, r)));
 
 hrAdd("Clock", [
   { id: "clock.auto", state: "enforced", rule: "The clock starts by itself when the phone arrives at the job site.", where: "src/fieldclock.js", check: "fieldclock_test.py" },
@@ -44,64 +45,64 @@ hrAdd("Clock", [
   { id: "clock.noAutoStop", state: "enforced", where: "src/fieldclock.js", check: "clock_rules_test.py", rule: "The clock does not stop by itself because of the time. It asks whether the person is still on lunch or break.", said: "The clock should not stop by itself just because of the time." },
   { id: "clock.oneButton", state: "enforced", where: "src/fieldclock.js", check: "clock_rules_test.py", rule: "One Clock Out button asks Lunch, Break or Done for the Day." },
   { id: "clock.changing", state: "enforced", where: "src/fieldclock.js", check: "clock_rules_test.py", rule: "Changing clothes is not paid.", said: "Changing time is not paid." },
-  { id: "clock.agree", state: "logged", rule: "The office keeps a record of who agreed to clock-in by location." },
+  { id: "clock.agree", state: "enforced", where: "src/fieldclock.js", check: "fieldclock_test.py", rule: "The office keeps a record of who agreed to clock-in by location." },
 ]);
 hrAdd("Hours", [
   { id: "hours.approve", state: "enforced", rule: "The foreman approves the crew's hours, then the PM. A foreman's own hours go to the coordinator first.", where: "src/fieldclock.js (timeApprove)", check: "time_posting_test.py" },
   { id: "hours.stuck", v: [1, 2], unit: "days", state: "enforced", rule: "Hours not approved after one day remind the PM; after two days they reach Alan.", where: "src/fieldclock.js (Caught for You)", check: "fieldclock_test.py" },
-  { id: "hours.move", state: "logged", rule: "A foreman can move hours between tasks." },
-  { id: "hours.loaded", state: "logged", rule: "Labor cost is fully loaded." },
+  { id: "hours.move", state: "enforced", where: "src/fieldclock.js (tkMoveSheet)", check: "hours_move_test.py", rule: "A foreman can move hours between tasks." },
+  { id: "hours.loaded", state: "enforced", where: "src/fieldclock.js", check: "time_posting_test.py", rule: "Labor cost is fully loaded." },
 ]);
 hrAdd("Field", [
   { id: "field.noMoney", state: "enforced", rule: "The field sees no money, only hours.", where: "platform/supabase/schema.sql (strip_money), the field pages", check: "field_money_test.py" },
-  { id: "field.laborByRule", state: "logged", rule: "Labor cost and other people's hours show only by a rule an admin sets for that person. PMs and Alan see labor by default." },
-  { id: "field.keepMain", state: "logged", rule: "Nothing is removed from the main platform.", said: "For now, don't remove anything from the main platform." },
-  { id: "field.language", state: "logged", rule: "Spanish first for the crew, translated both ways. The office and the person can both set the language." },
-  { id: "field.cellar", state: "logged", rule: "The field app must work in cellars." },
+  { id: "field.laborByRule", state: "partial", where: "src/fieldapp.js", check: "field_money_test.py", gap: "By role today: the field sees no money, PMs and the owner see labor. A rule set for one person is not built.", rule: "Labor cost and other people's hours show only by a rule an admin sets for that person. PMs and Alan see labor by default." },
+  { id: "field.keepMain", state: "enforced", where: "src/fieldapp.js", check: "field_app_walk.py", rule: "Nothing is removed from the main platform.", said: "For now, don't remove anything from the main platform." },
+  { id: "field.language", state: "enforced", where: "src/field_es.js", check: "spanish_test.py", rule: "Spanish first for the crew, translated both ways. The office and the person can both set the language." },
+  { id: "field.cellar", state: "partial", where: "src/fieldchat.js", check: "field_chat_walk.py", gap: "The app opens from the phone's own copy, and a chat line written with no signal waits and sends itself. Clocking in, a photo and a flag with no signal have not been walked on a phone.", rule: "The field app must work in cellars." },
 ]);
 hrAdd("Chats", [
   { id: "chat.everyone", v: ["foreman", "pm", "owner"], state: "enforced", on: "2026-12-17", rule: "Only foremen, PMs and above tag Everyone.", where: "src/fieldchat.js FC_EVERYONE_ROLES", check: "field_chat_walk.py" },
   { id: "chat.readRoles", v: ["pm", "designer", "coord", "owner"], state: "enforced", on: "2026-12-16", rule: "Who Read It opens for the sender, PMs, designers, Jeanette or higher.", said: "Sender plus PM's, Designers, Jeanette, or higher", where: "src/fieldchat.js FC_READ_ROLES", check: "field_chat_walk.py" },
   { id: "chat.nudge", v: 1, unit: "a message", state: "enforced", rule: "One nudge per message.", where: "src/fieldchat.js (m.nudge)", check: "field_chat_walk.py" },
   { id: "chat.firstNames", state: "enforced", rule: "Letters after @ match first names only.", said: "Matching names - no to last name or role", where: "src/fieldchat.js (fcPeople)", check: "field_chat_walk.py" },
-  { id: "chat.tagMuted", state: "logged", rule: "A tag notifies even when the chat is muted." },
-  { id: "chat.fromMessage", state: "logged", rule: "From any message a person can make a task, a follow-up, a reminder with a time, or a calendar event." },
+  { id: "chat.tagMuted", state: "decided", gap: "There is no mute yet. A tag tells the person today; mute must keep doing so when it is built.", rule: "A tag notifies even when the chat is muted." },
+  { id: "chat.fromMessage", state: "enforced", where: "src/fieldchat.js", check: "field_hold_walk.py", rule: "From any message a person can make a task, a follow-up, a reminder with a time, or a calendar event." },
 ]);
 hrAdd("End of Day", [
   { id: "day.follow", v: 5, unit: "questions", state: "enforced", on: "2026-12-17", rule: "Five follow-up questions at most.", said: "Yes to five", where: "src/fieldday.js FD_MAX_FOLLOW", check: "field_day_walk.py" },
   { id: "day.send", state: "enforced", rule: "Nothing is filed until the person taps Send My Day.", where: "src/fieldday.js", check: "field_day_walk.py" },
-  { id: "day.crew", state: "logged", rule: "The crew get three simple questions and answer in their own words. Nothing is filled in for them.", said: "Don't populate responses for them." },
-  { id: "day.foreman", state: "logged", rule: "Foremen get the questions a PM or director would ask: what was completed, ready for inspection, materials on site, a sub to schedule." },
-  { id: "day.noInjury", state: "logged", rule: "No question about being hurt or injured.", said: "No need to ask about hurt or injured" },
-  { id: "day.unanswered", state: "logged", rule: "An unanswered prompt goes to the foreman after one reminder." },
+  { id: "day.crew", state: "enforced", where: "src/fieldday.js", check: "field_day_walk.py", rule: "The crew get three simple questions and answer in their own words. Nothing is filled in for them.", said: "Don't populate responses for them." },
+  { id: "day.foreman", state: "enforced", where: "src/fieldday.js", check: "field_day_walk.py", rule: "Foremen get the questions a PM or director would ask: what was completed, ready for inspection, materials on site, a sub to schedule." },
+  { id: "day.noInjury", state: "enforced", where: "src/fieldday.js", check: "field_day_walk.py", rule: "No question about being hurt or injured.", said: "No need to ask about hurt or injured" },
+  { id: "day.unanswered", state: "partial", where: "src/fieldclock.js", check: "clock_rules_test.py", gap: "Done for the clock's question: one reminder, then the foreman sees it. The end-of-day questions are not chased.", rule: "An unanswered prompt goes to the foreman after one reminder." },
 ]);
 hrAdd("Plans and Schedule", [
   { id: "plan.told", state: "enforced", rule: "When a plan changes, everyone on the job is told and the foreman confirms.", said: "The field should get the notification. It's best everyone is on the same page. Foreman still approves/confirms.", where: "src/fieldproject.js, platform/public/cloud.js (planOut)", check: "field_plans_walk.py" },
   { id: "plan.verifyHours", v: 1, unit: "hour", state: "enforced", rule: "The PM verifies a changed plan within one hour; after that it is Alan's.", said: "30 minutes is not enough time. It should be at least an hour.", where: "src/fieldproject.js (F_TYPES.planverify)", check: "field_plans_walk.py" },
   { id: "plan.folders", v: ["Architectural", "LPC", "Interior Design", "Millwork", "CD Set", "MEP", "Sprinklers", "Structural", "Spec Sheets"], state: "enforced", rule: "A job's documents are filed in nine folders.", where: "src/fieldproject.js FP_FOLDERS", check: "field_project_walk.py" },
   { id: "sched.roles", v: ["foreman", "pm", "owner"], state: "enforced", rule: "The schedule shows to the lead plumber, lead electrician, foreman, assistant foreman, PMs and Alan. The crew do not see it.", where: "src/fieldproject.js FP_SCHED_ROLES, FP_LEAD", check: "field_project_walk.py" },
-  { id: "sched.fieldReadOnly", state: "logged", rule: "The field cannot change the schedule.", said: "The field cannot change the schedule" },
+  { id: "sched.fieldReadOnly", state: "enforced", where: "src/fieldproject.js", check: "field_project_walk.py", rule: "The field cannot change the schedule.", said: "The field cannot change the schedule" },
   { id: "sched.approve", state: "decided", on: "2026-12-27", rule: "Schedules are drafted from the estimates, change orders and invoices, and approved by the designer and the PM.", said: "The construction and design estimate get created from estimates, change orders and invoices but are approved by the designer and PM." },
 ]);
 hrAdd("Requests From the Field", [
   { id: "rfi.roles", v: ["owner", "pm", "coord", "billing", "controller", "foreman", "designer", "design_mgr"], state: "enforced", rule: "An RFI or RFQ may be created by Chen, Jeanette, the PM, a foreman or a designer.", said: "Chen, Jeanette, PM, foreman, designer.", where: "src/fieldrfi.js FRQ_ROLES", check: "field_rfi_walk.py" },
-  { id: "rfi.pmFirst", state: "logged", rule: "An RFI or RFQ goes through a PM first. Nothing reaches a vendor, an architect or a client from the phone.", said: "Yes, they should go through a PM first." },
-  { id: "co.desk", state: "logged", rule: "A change order is priced and sent at the desk, by a person. The field never sees its amount." },
+  { id: "rfi.pmFirst", state: "enforced", where: "src/fieldrfi.js", check: "field_rfi_walk.py", rule: "An RFI or RFQ goes through a PM first. Nothing reaches a vendor, an architect or a client from the phone.", said: "Yes, they should go through a PM first." },
+  { id: "co.desk", state: "enforced", where: "src/fieldco.js", check: "field_co_walk.py", rule: "A change order is priced and sent at the desk, by a person. The field never sees its amount." },
 ]);
 hrAdd("Reports", [
-  { id: "report.makers", state: "logged", rule: "PMs, foremen and Alan make reports. Foremen never make client reports.", said: "PM's, foreman, and I can make reports. Foreman does not make client reports." },
-  { id: "report.noSelfSend", state: "logged", rule: "Reports do not send themselves. The PM is notified to send.", said: "The reports should not send themselves. The PM should get notified to send the report." },
-  { id: "report.clientNoCost", state: "logged", rule: "Hours and cost are never on a client report.", said: "Hours and cost is not an option for a client report." },
+  { id: "report.makers", state: "decided", gap: "The PDF reports (daily, weekly, monthly, client) are not built in the field app.", rule: "PMs, foremen and Alan make reports. Foremen never make client reports.", said: "PM's, foreman, and I can make reports. Foreman does not make client reports." },
+  { id: "report.noSelfSend", state: "decided", gap: "The PDF reports are not built in the field app.", rule: "Reports do not send themselves. The PM is notified to send.", said: "The reports should not send themselves. The PM should get notified to send the report." },
+  { id: "report.clientNoCost", state: "decided", gap: "The PDF reports are not built in the field app.", rule: "Hours and cost are never on a client report.", said: "Hours and cost is not an option for a client report." },
 ]);
 hrAdd("Tasks", [
   { id: "task.owner", state: "enforced", rule: "A task nobody is assigned belongs to the person who created it.", said: "If no one assigns the task to a person, it is automatically set to the person who created the task.", where: "src/fieldtask.js", check: "field_task_walk.py" },
-  { id: "task.subTask", state: "logged", rule: "The parts of a task are Sub Tasks; each has its own information and can be assigned to someone else." },
-  { id: "task.history", state: "logged", rule: "Every edit to a task shows in its history." },
-  { id: "punch.notToPlan", v: 2, unit: "days", state: "logged", rule: "Not to Plan makes a punch-list item. Unverified after two days, it is overdue." },
+  { id: "task.subTask", state: "enforced", where: "src/fieldtask.js", check: "field_task_walk.py", rule: "The parts of a task are Sub Tasks; each has its own information and can be assigned to someone else." },
+  { id: "task.history", state: "enforced", where: "src/fieldtask.js", check: "field_task_walk.py", rule: "Every edit to a task shows in its history." },
+  { id: "punch.notToPlan", v: 2, unit: "days", state: "decided", gap: "Not in the code.", rule: "Not to Plan makes a punch-list item. Unverified after two days, it is overdue." },
 ]);
 hrAdd("Recording and Photos", [
-  { id: "record.known", state: "logged", rule: "Everyone present knows when a recording is running. Clients and vendors are never voice-printed." },
-  { id: "record.who", state: "logged", rule: "The PM or Alan make reports, tasks, change orders and punch lists from a recorded walkthrough." },
+  { id: "record.known", state: "enforced", where: "src/fieldmeet.js", check: "field_meeting_walk.py", gap: "No voice print is built for anyone.", rule: "Everyone present knows when a recording is running. Clients and vendors are never voice-printed." },
+  { id: "record.who", state: "partial", where: "src/fieldmeet.js", check: "field_meeting_walk.py", gap: "A task and a change order request are made from a marked moment. A punch item and a report from a recording are not built. The foreman who recorded can also make a task.", rule: "The PM or Alan make reports, tasks, change orders and punch lists from a recorded walkthrough." },
   { id: "photo.byId", state: "enforced", on: "2026-12-27", by: "Build", rule: "A record keeps its photo's id. The picture lives once, in the photo store.", where: "src/app.js (pstShotSweep, shotImg)", check: "field_flag_walk.py" },
   { id: "photo.markup", state: "decided", rule: "One mark-up tool for every picture. The original is kept beside the marked copy." },
 ]);
@@ -120,6 +121,13 @@ hrAdd("Purchasing", [
   { id: "buy.cfo", state: "decided", on: "2026-12-27", rule: "The CFO checks everyone's work.", said: "The CFO checks everyone's work." },
   { id: "buy.notBilled", state: "decided", on: "2026-12-27", rule: "Every item purchased and not billed to the client is counted, with its cost and its reason.", said: "I want to see how many items and the total cost of items purchased that were never billed for the client" },
   { id: "buy.schedule", state: "decided", on: "2026-12-27", rule: "The purchasing app and its agents read the construction and design schedules, and order-by dates come from them.", said: "They need to use it to stay on track and prevent delays." },
+  { id: "buy.financialsAll", state: "decided", on: "2026-12-28", rule: "The purchasing app has its own Financials page across all projects, built from the same numbers as each project's Financials. A total equals the sum of its rows.", said: "The purchasing manager app should have its own financial page that is similar to the project financial page but is an overview of all project purchasing financials/data.", gap: "Mock-up 5 sent; waiting on his approval." },
+  { id: "buy.tracker", state: "decided", on: "2026-12-28", rule: "One Tracker in two places: a main page for all projects and a tab under each project for that project. It shows where every ordered item is (delivery status, location) and lets the buyer act from the row.", said: "The point of the tracker is to see where your items' statuses are all the time and take quick action.", gap: "Mock-up 7 sent; waiting on his approval." },
+  { id: "buy.quickActions", state: "decided", on: "2026-12-28", rule: "From the main Tracker the buyer marks an item received, confirms QC and sends items to site. On the item: request a return, a refund or an exchange.", said: "The purchasing manager should be able to take quick actions from the main page and mark an item as received/QC confirmed, quickly send items to site." },
+  { id: "buy.packingSlip", state: "decided", on: "2026-12-28", rule: "Send to Site makes a packing slip. The driver picks up against it and the foreman confirms on site that everything arrived. The slip carries no prices.", said: "This creates a packing slip for the driver to pick up and for the foreman to confirm everything arrived on site." },
+  { id: "buy.agentTracks", state: "decided", on: "2026-12-28", rule: "The purchasing agent finds the tracking number, the freight company and its contact and logs them; it checks the tracking to confirm the delivery date; it may call the freight company for information.", said: "The purchasing manager agent has access and can call the freight company for more information.", gap: "The agent's calls need a phone service and his word on the guard rails: it says it is SmartDesign's assistant, asks for information only, and agrees to no charge, date or address change." },
+  { id: "buy.rfqPlans", state: "decided", on: "2026-12-28", rule: "An RFQ can carry plans. The agent identifies the sheets the bid needs and adds them, and the project manager approves before it sends.", said: "It should identify what plans need to be sent, add it, and have the project manager approve it before it sends." },
+  { id: "buy.specSheet", state: "decided", on: "2026-12-28", rule: "Once an item is approved and purchased, the purchasing agent finds the correct spec sheet, for the exact model bought, and adds it to the item. The field plans and builds from the approved spec sheet.", said: "It's essential to make sure the correct one is purchased and the correct spec sheet is approved.", gap: "Who approves the spec sheet is his call: recommended the designer for a finish item and the PM for everything else." },
   { id: "design.hours", state: "decided", on: "2026-12-27", rule: "Design hour benchmarks come from the client's contract and invoice. The client is told at each one and billing is notified.", said: "The design hours is based on the clients contract and invoice and is dictated there." },
 ]);
 hrAdd("Agents and the Brain", [
@@ -149,9 +157,9 @@ hrAdd("People", [
   { id: "profile.reviews", state: "decided", rule: "The profile holds the start date, evaluation periods with reminders, and every anniversary, for a gift and a thank-you." },
 ]);
 hrAdd("Release and Data", [
-  { id: "release.go", state: "logged", rule: "Nothing goes to the live site until Alan has tested it and given his go.", said: "Let's test the site before we deploy it to the main site." },
-  { id: "data.recovery", v: 7, unit: "days", state: "logged", rule: "The one database keeps 7 days of point-in-time recovery." },
-  { id: "ai.key", state: "logged", rule: "Alan creates the Anthropic key, sets its monthly limit and pastes it into the host himself. It is never put in chat." },
+  { id: "release.go", state: "partial", gap: "Kept by hand. The live site is unchanged since 11-19 (read 12-27). No script refuses a deploy without his go.", rule: "Nothing goes to the live site until Alan has tested it and given his go.", said: "Let's test the site before we deploy it to the main site." },
+  { id: "data.recovery", v: 7, unit: "days", state: "partial", gap: "On: read from the database's own settings on 12-27, 7 days. Nothing re-reads it yet.", rule: "The one database keeps 7 days of point-in-time recovery." },
+  { id: "ai.key", state: "enforced", where: "platform/netlify/functions", check: "house_rules_test.py", gap: "A check can see only that no key is in the repository. The key is not set on the host yet.", rule: "Alan creates the Anthropic key, sets its monthly limit and pastes it into the host himself. It is never put in chat." },
 ]);
 
 const HR_BY = Object.fromEntries(HOUSE_RULES.map((r) => [r.id, r]));
@@ -161,7 +169,9 @@ function HR(id) {
   if (!r || void 0 === r.v) throw new Error("House rule has no value: " + id);
   return Array.isArray(r.v) ? r.v.slice() : r.v;
 }
-const HR_STATE = { enforced: "Enforced", logged: "Logged as Built", decided: "Decided, Not Built" };
+const HR_STATE = { enforced: "Enforced", partial: "Built in Part", logged: "Logged as Built", decided: "Decided, Not Built" };
+// the header says each state that has rules in it, in this order
+const hrCountsText = () => [`${HOUSE_RULES.length} rules`].concat(Object.keys(HR_STATE).filter((k) => hrCount(k)).map((k) => `${hrCount(k)} ${HR_STATE[k].toLowerCase()}`)).join(" · ");
 const hrCount = (s) => HOUSE_RULES.filter((r) => r.state === s).length;
 function hrValueText(r) {
   if (void 0 === r.v) return "";
@@ -183,8 +193,8 @@ function hrHtml() {
         r.check ? `checked by ${esc(r.check)}` : "",
       ]
         .filter(Boolean)
-        .join(" · ")}</span></div><span class="pill ${"enforced" === r.state ? "ok" : "logged" === r.state ? "neutral" : "warn"}">${HR_STATE[r.state]}</span></div>`;
-  return `<section class="card ch-card hr-card" data-hrules><div class="hd"><h3>Rules We Set</h3><span class="small muted" data-hr-counts>${HOUSE_RULES.length} rules · ${hrCount("enforced")} enforced · ${hrCount("logged")} logged as built · ${hrCount("decided")} decided, not built</span></div><div class="bd"><p class="small muted">Every hard value and rule set while building, in one place. The app reads its numbers from here.</p>${areas
+        .join(" · ")}</span>${r.gap ? `<span class="small" data-hr-gap data-nocase>${esc(r.gap)}</span>` : ""}</div><span class="pill ${"enforced" === r.state ? "ok" : "decided" === r.state ? "warn" : "neutral"}">${HR_STATE[r.state]}</span></div>`;
+  return `<section class="card ch-card hr-card" data-hrules><div class="hd"><h3>Rules We Set</h3><span class="small muted" data-hr-counts>${hrCountsText()}</span></div><div class="bd"><p class="small muted">Every hard value and rule set while building, in one place. The app reads its numbers from here.</p>${areas
     .map((a) => `<div class="hr-area"><div class="lab hr-lab">${esc(a)}</div>${HOUSE_RULES.filter((r) => r.area === a).map(line).join("")}</div>`)
     .join("")}</div></section>`;
 }
@@ -209,9 +219,10 @@ if ("object" == typeof EQ_TABLES && "function" == typeof EQ_TABLES.standard) {
         section: "house rule",
         id: r.id,
         name: r.rule,
-        text: [r.rule, hrValueText(r), r.said ? `${r.by}: "${r.said}"` : ""].filter(Boolean).join(" "),
+        text: [r.rule, hrValueText(r), r.said ? `${r.by}: "${r.said}"` : "", r.gap].filter(Boolean).join(" "),
         area: r.area,
         state: HR_STATE[r.state],
+        gap: r.gap,
         value: hrValueText(r),
         setBy: r.by,
         setOn: r.on,
