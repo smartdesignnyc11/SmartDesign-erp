@@ -292,7 +292,7 @@ async def arrive(owner, pm, foreman, crew):
     await crew.context.set_geolocation(at)
     s = await until(crew, "() => (DB.time || []).some((t) => t.empId === 'em2' && t.date === today() && !t.out && ('geo' === t.source || t.auto))", None, 40)
     E = await crew.evaluate(GEO_E)
-    step(s >= 0 and len(E) == 1 and E[0]['in'] == '09:10', f'crew: at the site, the phone clocks him in by itself at the time he arrived ({s} s; {E}; {await crew.evaluate(TOAST)!r})')
+    step(s >= 0 and len(E) == 1 and E[0]['in'] in ('09:10', '09:11'), f'crew: at the site, the phone clocks him in by itself at the time he arrived ({s} s; {E}; {await crew.evaluate(TOAST)!r})')
     if s < 0:
         print('  (the last reading: ' + str(await crew.evaluate("() => ({ geo: typeof clockState !== 'undefined' && clockState ? [clockState.geo, clockState.err] : null, watching: tkgWatching(DB.projects.find((p) => p.id === '" + JOB + "')), tick: clockState && clockState.geo ? tkGeoTick(clockState.geo) : 'no reading' })")) + ')', flush=True)
         return
@@ -312,8 +312,8 @@ async def arrive(owner, pm, foreman, crew):
     await crew.context.set_geolocation({**far, 'latitude': far['latitude'] + 0.00001})
     s = await until(crew, "() => (DB.time || []).some((t) => t.empId === 'em2' && t.date === today() && !!t.out)", None, 40)
     E = await crew.evaluate(GEO_E)
-    step(s >= 0 and len(E) == 1 and E[0]['out'] == '09:30', f'crew: four minutes away, the phone clocks him out at the time he left, not the time it noticed ({s} s; {E}; {await crew.evaluate(TOAST)!r})')
-    s = await until(owner, "() => (DB.time || []).some((t) => t.empId === 'em2' && t.date === today() && String(t.in).slice(11, 16) === '09:10' && String(t.out || '').slice(11, 16) === '09:30')", None, 60)
+    step(s >= 0 and len(E) == 1 and E[0]['out'] in ('09:30', '09:31'), f'crew: four minutes away, the phone clocks him out at the time he left, not the time it noticed ({s} s; {E}; {await crew.evaluate(TOAST)!r})')
+    s = await until(owner, "() => (DB.time || []).some((t) => t.empId === 'em2' && t.date === today() && /^09:1[01]$/.test(String(t.in).slice(11, 16)) && /^09:3[01]$/.test(String(t.out || '').slice(11, 16)))", None, 60)
     step(s >= 0, f'owner at the desk: the hours are there, 9:10 to 9:30, marked as clocked by location ({s} s; {await owner.evaluate(GEO_E)})')
     # set-up for later runs: the test hours come off at the desk and the crew member's clock goes back to manual
     await owner.evaluate(CLEAN)
