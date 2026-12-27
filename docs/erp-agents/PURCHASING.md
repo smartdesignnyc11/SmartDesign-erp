@@ -195,6 +195,15 @@ So the app is a decision desk. Every row that reaches the person arrives prepare
 - *Think past it:* a received item with no bill understates job cost until the bill arrives, so at month-end the controller accrues it (books by the 10th); the agent asks the vendor for the bill and the row shows its age. Paid, Not Received stays on Purchase Orders only, since a deposit or a prepaid appliance is normal; it moves to the Dashboard only when the promised date passes.
 - *The clean-change rule* (`page.clean`): no existing number changes meaning, nothing is shown twice, and a page that would get crowded gets a drill-down instead.
 
+**Deliveries rolls into the Tracker (Alan, 12-28).** "You can roll deliveries into the tracker"
+
+- Nine tabs: Dashboard, Projects, Purchasing, Bids, Purchase Orders, Tracker, Returns, Vendors, Financials.
+- The Tracker has a By Status / By Day switch (mock-up 11). Same items, same six tiles, same quick actions; the switch changes only how the rows are grouped.
+- By Day sections: On Site, to Confirm; each arrival day (time window, what, on whose truck or which carrier and tracking number, to the shop or to site, who receives); At the Shop, No Run Yet (ready to send with the driver's free time and the agent's suggested run; to check); No Date Yet; Later, closed by default.
+- A day with nobody there to receive is flagged on that day's heading, with Send Straight to Site or Hold at the Carrier. Both are a person's decision: redirecting a parcel is a change of address, which the agent never makes.
+- *Think past it:* days to spare should count working days and skip the firm's holidays (the drawing's Sep 7 is Labor Day), or an item looks safe when it is not. Recommended, waiting on Alan. The holiday list is the firm's calendar, set once in Settings.
+- *Think past it:* a delivery that needs people or equipment to unload (the steel beam: crane or four people) shows that on its row, so the foreman is asked before the day, not on it.
+
 **Plans on an RFQ, and the correct spec sheet (Alan, 12-28, fourth message).** "When sending RFQ's we should be able to send plans. It should identify what plans need to be sent, add it, and have the project manager approve it before it sends. Once something is approved and purchased, the purchasing manager agent find the "correct" spec sheet and adds it to the item. It is crucial that it is the correct spec sheets because the field will plan and build according to the spec sheet. One item can have 20 different models that have minor differences such as size, power, installation requirements. It's essential to make sure the correct one is purchased and the correct spec sheet is approved."
 
 *Plans on an RFQ.*
