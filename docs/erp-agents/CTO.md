@@ -6,6 +6,8 @@ It follows the format of the role playbooks in the SmartDesign Standard (Mission
 
 The Standard is loaded from the app at run time (Settings, The SmartDesign Standard). This page names the parts it leans on and never rewrites them.
 
+**What this extends (design gate).** The ERP has had a standing auditor per role since October (`src/specialists.js`; Alan, 10-17: "Each role gets an assistant that works through that role's checklist all the time"). It covers seven roles (Founder, Controller, Billing, PM, Procurement, Foreman, Designer) with 63 checks that read the existing rules, and it takes each finding through six steps: the rule and the evidence, the cause, the fix, the owner, the follow-up, the lesson. The CTO is a new role in that same registry, with new health rules as its checks and the same six steps. It is not a second system. What the registry lacks today, and this definition adds for every agent built from here on: who the agent is and how it thinks, its limits, a place to run when nobody has the app open, and a shadow period before it may act.
+
 ---
 
 ## 1. Who they are
@@ -174,7 +176,7 @@ After every incident it writes three things: what happened, why the checks did n
 
 ## 12. How it goes live
 
-1. **Phase 1, for the field go-live:** the rule checks in section 5, one System Health page for Alan, and the morning report. No AI, so it does not wait on the Anthropic key.
+1. **Phase 1, for the field go-live:** the rule checks in section 5, added to the existing auditor's registry as a CTO checklist, shown where the other checklists are (the assistant's Findings) and on one System Health part for Alan, with the morning report. No AI, so it does not wait on the Anthropic key.
 2. **Phase 2, shadow:** it investigates each flag and drafts what it would do and say. It acts on nothing. Alan grades each call for two weeks.
 3. **Phase 3:** its solo actions are switched on one at a time, starting with retries and the plain message to a person about their own phone.
 
