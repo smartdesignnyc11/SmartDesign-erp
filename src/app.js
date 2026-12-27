@@ -168525,6 +168525,7 @@ async function pstGet(store, id) {
     k = `${store}/${id}`;
   if (!r || r.sample || r.fileId || (pstMiss[k] && Date.now() - pstMiss[k] < 6e4)) return b;
   const c = await Cloud.getPhoto(k).catch(() => null);
+  // wall clock: a one-minute memory of a picture the server did not have, so a missing one is not asked for on every draw
   if (!c) return (pstMiss[k] = Date.now()), b;
   return await pstPut(store, id, c), c;
 }
