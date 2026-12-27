@@ -206,18 +206,26 @@ So the app is a decision desk. Every row that reaches the person arrives prepare
 
 **Stats for the purchasing manager and the agent (Alan, 12-28).** "There should be a page for the purchasing manager and agents stats. Total Money saved, percentage, orders over budgeted, Credits negotiated because of vendor issues. It should be a game for them, and shown in a way that makes them want to keep their stats up and avoid purchasing over delays, and get refunds or credits from a vendor if they make a mistake and cause the company money."
 
-Then: "The stats page should have a lot more stats and shown in cool, clean ways. Think fantasy football." Mock-up 13 drew that literally, as a points game. He corrected it: "Don't think about it so literally. It should still be very procurement-oriented, not done for a NFL fan. No point system is necessary. Their stats are their points and represent how well their doing. They should be able to see their overall stats by month, quarter, 6 months, YTD and or by project. See data based on type, etc." **Mock-up 14 is the design; there is no points system.**
+Then: "The stats page should have a lot more stats and shown in cool, clean ways. Think fantasy football." Mock-up 13 drew that literally, as a points game. He corrected it: "Don't think about it so literally. It should still be very procurement-oriented, not done for a NFL fan. No point system is necessary. Their stats are their points and represent how well their doing. They should be able to see their overall stats by month, quarter, 6 months, YTD and or by project. See data based on type, etc." Mock-up 14 answered that with a full scorecard page of twenty stats and tables. He corrected that too: "Their profile stat page is too overwhelming. It looks very serious and not fun. The by month, quarter, project, should be filers that you can change the KPI's - not an entire page. Their should be one main page with these data points and then the ability to click them and drill into to see the details." **Mock-up 15 is the design: no points system, one light page, filters, drill-downs.**
 
-- **Period and filters.** Month, Quarter, 6 Months, Year to Date; project, type, vendor, and who (the manager, the agent, or both). Every stat on the page follows them.
-- **Headline.** Net Saved for the period against its target, a bar per month, and three running counts (orders in a row at or under budget, working days with nothing late to site, targets met).
-- **Four groups of stats**, each stat with its count, its direction over the period and its target where one is set:
-  - *Money:* Money Saved, Over Budget, Credits Recovered, Price Against Last Paid, Purchased, Not Billed.
-  - *Delivery:* On Site When Needed, Vendor Kept Its Date, Working Days Late, Order to Site, Rush Orders.
-  - *Quality:* Right the First Time, Returns That Were Our Order, Damaged or Short on Arrival, Caught Before the Order, Bill Matched First Time.
-  - *Process:* Three Quotes Over $2,500, Bids per Request, Vendor Confirms in a Day, Approval Wait, Orders With No Line Item.
-- **Break It Down** by project, type, vendor or month: one table, the same columns, a total row that equals the headline.
-- **Money on the Table** (open credits, claims, rebids, each with a quick action) and **What Cost Us** (over budget by cause, and where the savings came from).
-- *Guards:* every figure is the same one Financials and the Tracker show; every stat shows its count so a small sample is not read as a trend; a miss is shown by cause; targets are Alan's and a change is logged.
+- **One page.** A sentence that says how it is going, eight tiles, three running bests. Nothing else.
+- **The tiles** (drawn; the list is his call): Net Saved, Orders Over Budget, Credits Recovered, On Site When Needed, Right the First Time, Three Quotes Over $2,500, Price Against Last Paid, each a ring against its target with one line under it; and Money on the Table, which opens the open credits, claims and rebids.
+- **Filters, not pages.** Month, Quarter, 6 Months, Year to Date; project; type; who (the manager, the agent, or both). Changing one changes the same tiles.
+- **Drill-down.** Tapping a tile opens what is behind it: the trend by month, Break It Down by project, type, vendor or month, the orders, and the causes. The other stats from mock-up 14 (working days late, rush orders, bids per request, approval wait, and the rest) live here, under the tile they explain.
+- **Tone.** Encouraging: "4 of 7 on target", best runs, a best-yet mark. Plain words, no exclamation marks.
+- *Guards:* every figure is the same one Financials and the Tracker show; a small sample shows its count; a miss is shown by cause; targets are Alan's and a change is logged.
+
+**Vendor ratings (Alan, 12-28).** "Vendors should have a rating (five-star system) and stats. Stats include Average delivery time, on-time deliveries or installation, communication, and price. And the rating is based on this." Drawn in mock-up 15 on the Vendors tab.
+
+- **Four parts, each out of five, equal weight until he says otherwise:**
+  - *Delivery Time:* average working days from order to arrival, rated against what the vendor quoted, so a fabricator is not marked down against a supply house.
+  - *On Time:* deliveries on the day promised; for a sub, the day the install was finished.
+  - *Communication:* measured, never an opinion. Confirms the order within a working day, hours to answer, and whether they told us before a date slipped.
+  - *Price:* against the lowest bid on the same items, and against what we last paid.
+- **The list** shows each vendor's rating, the four parts with the numbers behind them, and a flag for a price rise or credits owed. **One vendor opened** shows how each part is worked out, the orders behind it, and mistakes and credits with their actions.
+- **Not rated until 3 orders.** The rating is internal; a vendor never sees it. It should show beside each bid when bids are compared.
+- *Extends what exists:* `vendorPerf()` and `selVendorStats()` in `src/app.js` already measure on-time and lead time. To close at build: lead time counts calendar days there and must count working days; communication is not measured and needs the mail record.
+- *Recommended, his call:* mistakes and credits (wrong item, damage, whether they made it right) as a fifth part. In the drawing the cheapest vendor is also the one that owes $1,760.
 
 The first drawing (mock-up 12), kept for its reasoning:
 
