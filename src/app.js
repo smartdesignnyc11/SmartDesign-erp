@@ -20374,7 +20374,7 @@ function renderUsers() {
             .map(([k, v]) => `<option value="${k}" ${u.role === k ? "selected" : ""}>${v}</option>`)
             .join(
               "",
-            )}</select><span class="muted">${esc(u.contact || "")}${u.employeeId ? ` · employee ${esc(empName(u.employeeId))}` : ""}${u.clientId ? ` · ${esc(DB.clients.find((c) => c.id === u.clientId)?.name || "client")}` : ""}${DB.deviceUser === u.id ? " · <b>this device</b>" : ""}</span><span class="rm" data-udel="${u.id}" title="Remove"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></div>`,
+            )}</select><span class="muted">${esc(u.contact || "")}${u.employeeId ? ` · employee ${esc(empName(u.employeeId))}` : ""}${u.clientId ? ` · ${esc(DB.clients.find((c) => c.id === u.clientId)?.name || "client")}` : ""}${DB.deviceUser === u.id ? " · <b>this device</b>" : ""}${u.geoAck && u.geoAck.at ? ` · <span data-ugeo="${u.id}">automatic clock-in ${u.geoAck.off ? "turned off" : "agreed"} ${esc(stampText(u.geoAck.off || u.geoAck.at))}</span>` : ""}</span><span class="rm" data-udel="${u.id}" title="Remove"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></div>`,
       )
       .join("")),
     box.querySelectorAll("[data-urole]").forEach((sel) =>
@@ -54310,6 +54310,43 @@ function cloudMyLangUnsent() {
   const u = lang && (DB.users || []).find((x) => x.id === window.__cloudPerson);
   u && ((u.lang = lang), cloudMyLang(lang));
 }
+// The agreement to automatic clock-in by location is the person's own to give, and the office needs the record of who
+// agreed and when (Alan, 12-27). An office person's rides on the users list they may save; a field person's goes
+// through the server's set_my_geo_ack, which changes that one field of their own record. With no signal it waits on
+// the phone and goes at the next start or when the signal returns; the phone's own copy (CLOUD_MINE) keeps the clock
+// working meanwhile.
+const cloudGeoKey = () => "sdp:geo:unsent:" + ((Cloud.user() || {}).id || "");
+function cloudMyGeoAck(u) {
+  if (!cloudOn() || !Cloud.isField || !Cloud.isField() || !Cloud.setMyGeoAck || !u || !u.geoAck) return;
+  const g = u.geoAck,
+    want = JSON.stringify({ on: !g.off, at: g.off || g.at, v: g.v || 0, lang: g.lang || "en" });
+  try {
+    localStorage.setItem(cloudGeoKey(), want);
+  } catch (e) {}
+  cloudMyGeoAckSend();
+}
+function cloudMyGeoAckSend() {
+  let want = "";
+  try {
+    want = (cloudOn() && Cloud.isField && Cloud.isField() && Cloud.setMyGeoAck && localStorage.getItem(cloudGeoKey())) || "";
+  } catch (e) {}
+  if (!want) return;
+  let w = null;
+  try {
+    w = JSON.parse(want);
+  } catch (e) {}
+  if (!w) return;
+  Cloud.setMyGeoAck(w.on, w.at, w.v, w.lang)
+    .then(() => {
+      try {
+        localStorage.getItem(cloudGeoKey()) === want && localStorage.removeItem(cloudGeoKey());
+      } catch (e) {}
+    })
+    .catch((e) => console.warn("agreement not saved yet", e));
+}
+try {
+  window.addEventListener("online", () => cloudMyGeoAckSend());
+} catch (e) {}
 function cloudApply(name, data) {
   if (null === data)
     if (name.startsWith("project:")) {
@@ -54444,6 +54481,7 @@ load = async function (opts = {}) {
   }
   cloudMineApply();
   cloudMyLangUnsent();
+  cloudMyGeoAckSend();
   try {
     pstSendUnsent(), cloudFilesSend();
   } catch (e) {}

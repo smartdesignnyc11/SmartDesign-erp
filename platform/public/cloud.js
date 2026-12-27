@@ -605,7 +605,9 @@ window.Cloud = (() => {
 
   // A person's own language, by its own door: the users list is the office's to save (schema.sql set_my_language).
   async function setMyLanguage(lang) { const {data, error} = await sb.rpc('set_my_language', {p_lang: lang}); if (error) throw error; pollOnce().catch(() => {}); return data; }
-  return {on, init, isOffice, isField, setMyLanguage, token: () => (session && session.access_token) || '', setDbRef: f => { dbRef = f; }, user, profile: getProfile,
+  // A person's own agreement to automatic clock-in, by its own door too (schema.sql set_my_geo_ack).
+  async function setMyGeoAck(on, at, v, lang) { const {data, error} = await sb.rpc('set_my_geo_ack', {p_on: !!on, p_at: String(at || ''), p_v: +v || 0, p_lang: lang || 'en'}); if (error) throw error; pollOnce().catch(() => {}); return data; }
+  return {on, init, isOffice, isField, setMyLanguage, setMyGeoAck, token: () => (session && session.access_token) || '', setDbRef: f => { dbRef = f; }, user, profile: getProfile,
     signIn, signInGoogle, authError, magicLink, resetPassword, signOut, pullAll, pullOne, push, pushPending, hasPending, subscribe, pollOnce, putBlob, getBlob, putPhoto, getPhoto,
     workspace, workspaceChanged, switchWorkspace, openTeamWorkspace,
     listProfiles, updateProfile, aiSpend, enablePush, disablePush, signOutEverywhere, invite, joinThread, seal, verifyServer, revoked: () => revoked, listSignals: none, setSignalStatus: async () => true, listClips: none, claimClips: async () => 0,

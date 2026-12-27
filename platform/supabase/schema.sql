@@ -115,6 +115,34 @@ end $$;
 revoke all on function public.set_my_language(text) from public, anon;
 grant execute on function public.set_my_language(text) to authenticated;
 
+-- ---------------------------------------------------------------- a person's agreement to automatic clock-in
+-- The agreement to be clocked in and out by the phone's location is the person's own to give and to take back, and
+-- the office has to be able to see who agreed and when (Alan, 12-27). It lives on the person's record in the users
+-- list, which a field sign-in may not save. This changes one field (geoAck) of the caller's own record and nothing
+-- else, and stamps the server's own time beside the phone's.
+create or replace function public.set_my_geo_ack(p_on boolean, p_at text, p_v integer default 0, p_lang text default 'en') returns integer language plpgsql security definer set search_path = public as $$
+declare ws text := public.my_workspace(); me text := public.my_app_user(); v integer; stamp text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+begin
+  if auth.uid() is null or not (public.is_office() or public.is_field()) then raise exception 'not signed in'; end if;
+  if coalesce(ws, '') = '' or me is null then raise exception 'this account is not linked to a person'; end if;
+  if p_on is null or p_at is null or length(p_at) > 40 or p_at !~ '^[0-9T:.Z+-]+$' then raise exception 'bad time'; end if;
+  update public.collections c
+     set data = (select jsonb_agg(case when t.u->>'id' = me then
+                          t.u || jsonb_build_object('geoAck', case
+                            when p_on then jsonb_build_object('at', p_at, 'v', coalesce(p_v, 0), 'lang', case when p_lang in ('en', 'es') then p_lang else 'en' end, 'serverAt', stamp)
+                            else coalesce(t.u->'geoAck', '{}'::jsonb) || jsonb_build_object('off', p_at, 'offServerAt', stamp) end)
+                        else t.u end order by t.ord)
+                   from jsonb_array_elements(c.data) with ordinality as t(u, ord)),
+         version = c.version + 1, updated_by = auth.uid(), updated_at = now()
+   where c.workspace_id = ws and c.name = 'users' and jsonb_typeof(c.data) = 'array'
+     and exists (select 1 from jsonb_array_elements(c.data) x where x->>'id' = me)
+  returning c.version into v;
+  if v is null then raise exception 'person not found'; end if;
+  return v;
+end $$;
+revoke all on function public.set_my_geo_ack(boolean, text, integer, text) from public, anon;
+grant execute on function public.set_my_geo_ack(boolean, text, integer, text) to authenticated;
+
 -- ---------------------------------------------------------------- what field roles may not see or write
 -- Collections a field phone never receives (money, books, bank, people's pay, deals and investors).
 create or replace function public.field_hidden() returns text[] language sql immutable as $$

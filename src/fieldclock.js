@@ -115,6 +115,7 @@ function tkGeoAgree(u, o) {
     audit("consent", u.id, "auto-clock-by-location", "", `agreed to notice v${TKG_NOTICE_V}`, u.name || "");
   } catch (e) {}
   save();
+  "function" == typeof cloudMyGeoAck && cloudMyGeoAck(u); // a field person's agreement reaches the office by its own door
   try {
     o.laterNotify || ("function" == typeof askNotify && askNotify());
     startGeofence();
@@ -126,6 +127,7 @@ function tkGeoOff(u) {
   u.geoAck = Object.assign({}, u.geoAck || {}, { off: appNowIso() });
   try {
     audit("consent", u.id, "auto-clock-off", "", "turned off", u.name || "");
+    "function" == typeof cloudMyGeoAck && cloudMyGeoAck(u);
     stopGeofence();
   } catch (e) {}
   save(), render();

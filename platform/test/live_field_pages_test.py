@@ -284,6 +284,9 @@ async def arrive(owner, pm, foreman, crew):
     await tap(crew, '#mbm #mbm-ok'); await crew.wait_for_timeout(1500)
     on = await crew.evaluate("() => { const u = currentUser(); return !!(u.geoAck && u.geoAck.at && !u.geoAck.off); }")
     step('Automatic Clock-In by Location' in notice and on, f'crew: Turn On Automatic Clock-In shows the notice, and I Agree turns it on ({notice[:60]!r})')
+    s = await until(owner, "() => { const g = ((DB.users || []).find((u) => u.id === 'u_alberto') || {}).geoAck; return !!(g && g.at && !g.off && g.serverAt); }", None, 60)
+    rec = await owner.evaluate("() => ((DB.users || []).find((u) => u.id === 'u_alberto') || {}).geoAck || null")
+    step(s >= 0, f"owner at the desk: the office has the record that he agreed, and when, with the server's own time ({s} s; {rec})")
     await crew.wait_for_timeout(2500)
     step(not await crew.evaluate(GEO_E), f'crew: 440 metres from the site, nobody is clocked in ({await crew.evaluate(GEO_E)})')
     await crew.context.set_geolocation(at)
@@ -316,6 +319,8 @@ async def arrive(owner, pm, foreman, crew):
     await owner.evaluate(CLEAN)
     await shut(crew); await bar(crew, 'clock'); await crew.wait_for_timeout(500)
     if await crew.locator('.view.on [data-tkgoff]').count(): await tap(crew, '.view.on [data-tkgoff]'); await crew.wait_for_timeout(1500)
+    s = await until(owner, "() => { const g = ((DB.users || []).find((u) => u.id === 'u_alberto') || {}).geoAck; return !!(g && g.off); }", None, 60)
+    step(s >= 0, f'owner at the desk: when he turns it off, the office has that too ({s} s)')
     await crew.context.clear_permissions()
 
 async def main():

@@ -274,6 +274,23 @@ people2 = [dict(u, lang='en') if u['id'] == 'u_alberto' else u for u in view('ow
 r = save('owner', [{'name': 'users', 'data': people2, 'base': v0 + 1}])['users']
 ok(r.get('version') == v0 + 2 and next(u for u in view('crew')['users'] if u['id'] == 'u_alberto')['lang'] == 'en', f'the office sets it too, and the last one to set it wins: {r}')
 
+# ---- a person's agreement to automatic clock-in (Alan, 12-27: the office has the record of who agreed and when)
+v1 = ver('owner', 'users')
+rows, err = as_('crew', "select public.set_my_geo_ack(true, '2026-12-28T09:05:00', 2, 'es');")
+U = view('owner')['users']; me = next(u for u in U if u['id'] == 'u_alberto'); g = me.get('geoAck') or {}
+ok(not err and int(rows[0]) == v1 + 1 and g.get('at') == '2026-12-28T09:05:00' and g.get('v') == 2 and g.get('lang') == 'es' and str(g.get('serverAt', '')).endswith('Z') and 'off' not in g,
+   f'a crew member agrees: his own record carries when, which notice and the server\'s own time, and the office reads it: {g} {err[:200]}')
+ok([u['id'] for u in U] == ['u_owner', 'u_angel', 'u_alberto'] and not any('geoAck' in u for u in U if u['id'] != 'u_alberto') and me['role'] == 'crew' and me.get('employeeId') == 'em2', f'nobody else\'s record changed, and nothing else on his: {U}')
+rows, err = as_('crew', "select public.set_my_geo_ack(false, '2026-12-29T16:00:00');")
+g = next(u for u in view('pm')['users'] if u['id'] == 'u_alberto').get('geoAck') or {}
+ok(not err and g.get('at') == '2026-12-28T09:05:00' and g.get('off') == '2026-12-29T16:00:00' and str(g.get('offServerAt', '')).endswith('Z'), f'he takes it back: the record keeps when he agreed and adds when he turned it off: {g} {err[:200]}')
+rows, err = as_('crew', "select public.set_my_geo_ack(true, 'yesterday; drop table x');")
+ok('bad time' in err, f'a time that is not a time is refused: {err[:120]}')
+rows, err = as_('driver', "select public.set_my_geo_ack(true, '2026-12-28T09:05:00');")
+ok('not linked' in err, f'a sign-in the owner has not linked to a person is refused: {err[:120]}')
+r = psql("set role anon; select public.set_my_geo_ack(true, '2026-12-28T09:05:00');", check=False)
+ok(r.returncode != 0 and 'permission denied' in r.stderr, f'nobody signed out can call it: {r.stderr[:120]}')
+
 psql(f'drop database if exists {DBN};', db='postgres')
 print('ALL PASS' if not fails else f'{len(fails)} FAILED', f'({n} checks)')
 sys.exit(1 if fails else 0)
