@@ -98,6 +98,14 @@ async def flag(owner, pm, foreman, crew):
 
 async def plan(owner, pm, foreman, crew):
     for pg in (owner, pm, foreman, crew): await pg.evaluate(SHIFT, '09:05')
+    # set-up: a job with no drawings yet gets its first sheet at the desk, issued on an earlier day, through the app's own issue
+    ELIG = "(j) => typeof plSheets === 'function' && plSheets(j, { current: true }).some((s) => s.issuedOn !== today() && ['cd', 'shop', 'mep', 'struct'].includes(s.set))"
+    if not await owner.evaluate(ELIG, JOB):
+        made = await owner.evaluate("""(j) => { const r = plIssue({ projectId: j, number: 'A-201', title: 'Second Floor Plan', set: 'cd', changed: 'First issue (test set-up)' });
+            if (!r) return ''; const s = plCurrent(j, 'A-201'); const d = new Date(today() + 'T12:00:00'); d.setDate(d.getDate() - 7); s.issuedOn = d.toISOString().slice(0, 10); s.issuedAt = s.issuedOn + 'T10:00:00'; saveNow(); return s.id; }""", JOB)
+        print('  (set-up: first sheet issued at the desk: ' + str(bool(made)) + ')', flush=True)
+    s0 = await until(pm, ELIG, JOB)
+    step(s0 >= 0, f'PM: the job\'s sheets are on the PM\'s phone ({s0} s)')
     ok = await open_job(pm, 'docs')
     num = await pm.evaluate("(j) => (plSheets(j, { current: true }).filter((s) => s.issuedOn !== today() && ['cd', 'shop', 'mep', 'struct'].includes(s.set)).map((s) => s.number).sort()[0]) || ''", JOB)
     CH = 'East wall moves 6 inches north ' + TOKEN
@@ -125,15 +133,16 @@ async def plan(owner, pm, foreman, crew):
         txt = await pg.evaluate("() => (document.querySelector('#fa-page') || document.body).innerText.replace(/\\s+/g, ' ')")
         step(TOKEN in txt and label in txt, f'{who}: Review shows what changed, in the PM\'s words, with {label}')
         await tap(pg, '#fa-page [data-fp-planack]'); await pg.wait_for_timeout(1200)
-        ack = await pg.evaluate("([j, id, me]) => { const s = plSheets(j, {}).find((x) => x.id === id); return JSON.stringify((s || {}).acks || (s || {}).ack || null).includes(me); }", [JOB, sid, 'u_alberto' if who == 'crew' else 'u_angel'])
+        ack = await pg.evaluate("([j, id, me]) => plDB().acks.some((a) => a.projectId === j && a.sheetId === id && a.uid === me && ['ack', 'view'].includes(a.kind))", [JOB, sid, 'u_alberto' if who == 'crew' else 'u_angel'])
         step(ack, f'{who}: {label} records that he saw it ({await pg.evaluate(TOAST)!r})')
-    ACKS = "([j, id]) => { const s = plSheets(j, {}).find((x) => x.id === id), t = JSON.stringify((s || {}).acks || (s || {}).ack || null); return ['u_alberto', 'u_angel'].filter((u) => t.includes(u)).length; }"
+    ACKS = "([j, id]) => ['u_alberto', 'u_angel'].filter((u) => plDB().acks.some((a) => a.projectId === j && a.sheetId === id && a.uid === u)).length"
     s1 = await until(pm, f"(a) => ({ACKS})(a) === 2", [JOB, sid]); s2 = await until(owner, f"(a) => ({ACKS})(a) === 2", [JOB, sid], 30)
     step(s1 >= 0 and s2 >= 0, f'PM and the desk: both confirmations arrive, the crew member\'s and the foreman\'s (PM {s1} s, desk {s2} s)' if s1 >= 0 and s2 >= 0 else f'PM and the desk: the confirmations did not both arrive (PM has {await pm.evaluate(ACKS, [JOB, sid])} of 2, desk {await owner.evaluate(ACKS, [JOB, sid])} of 2)')
     await open_job(pm); await pm.wait_for_timeout(500)
     await tap(pm, '#fa-page [data-fp-planopen]'); await pm.wait_for_timeout(700)
     txt = await pm.evaluate("() => (document.querySelector('#fa-page') || document.body).innerText.replace(/\\s+/g, ' ')")
-    step('Angel' in txt and bool(await pm.locator('#fa-page [data-fp-planverify]').count()), f'PM: Review names who confirmed for the site and offers the PM\'s own verify ({txt[:200]!r})')
+    # a revision the PM posted is verified by the posting; one a designer posts shows the PM's own verify
+    step('Confirmed for the site by Angel' in txt and ('Verified by' in txt or bool(await pm.locator('#fa-page [data-fp-planverify]').count())), f'PM: Review names who confirmed for the site, and shows it verified or offers the PM\'s verify ({txt[150:330]!r})')
     if await pm.locator('#fa-page [data-fp-planverify]').count():
         await tap(pm, '#fa-page [data-fp-planverify]'); await pm.wait_for_timeout(1200)
         v = await until(foreman, "([j, id]) => { const s = plSheets(j, {}).find((x) => x.id === id); return !!(s && (s.verify || s.verifiedAt || s.verified)); }", [JOB, sid])

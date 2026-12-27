@@ -342,11 +342,71 @@ window.Cloud = (() => {
   // Settings of this device, not records of the firm: who is using it, their role and name, the job on screen,
   // notifications, the mail marker. Synced, one phone's save signed every other device in as that person.
   const DEVICE = ['deviceUser', 'role', 'me', 'currentId', 'notify', 'lastMail'];
+  // A job's drawings travel with the job. In the app the plan register is the Studio's (DB.studio); the server never
+  // sends `studio` to a field sign-in, so a revised sheet could not reach a foreman's phone and his confirmation could
+  // not reach the desk. The five lists whose records name a job (PLAN) are stored on that job's own row as `plan`;
+  // the Studio row keeps its rooms, filings and meetings, and any such record whose job this device does not hold.
+  // In the app nothing moves: the records are put back into DB.studio as the job's row arrives, and the job in
+  // DB.projects keeps only `plan: 1`, the note that its row carries the lists (so emptied lists stay on the row).
+  // A row with no `plan` is one from before this: its records are still in the Studio row and are left alone, and
+  // the first office save moves them. A record a device on the earlier build adds to the Studio row is taken onto
+  // the job by id; a job's own copy of a record stands over a copy of it in the Studio row.
+  const PLAN = ['sheets', 'changes', 'acks', 'holds', 'overrides'];
+  const planEmpty = () => Object.fromEntries(PLAN.map(k => [k, []]));
+  const ofJob = (r, id) => isObj(r) && r.projectId === id;
+  // Out: each held job's records by job, and (when `out` holds the Studio) a copy of the Studio without them.
+  function planOut(DB, out) {
+    const St = isObj(DB.studio) ? DB.studio : null, by = {}; if (!St) return by;
+    const jobs = new Set((DB.projects || []).map(p => p.id)), rest = Object.assign({}, St);
+    for (const k of PLAN) {
+      if (!Array.isArray(St[k])) continue;
+      rest[k] = [];
+      for (const r of St[k]) { if (isObj(r) && jobs.has(r.projectId)) (by[r.projectId] = by[r.projectId] || planEmpty())[k].push(r); else rest[k].push(r); }
+    }
+    if (out && 'studio' in out) out.studio = rest;
+    return by;
+  }
+  // In, a job's row: its lists replace that job's records in DB.studio, in place; the job goes on without them.
+  function planIn(DB, job) {
+    if (!isObj(job) || !isObj(job.plan)) return job;
+    const St = DB.studio = isObj(DB.studio) ? DB.studio : {};
+    for (const k of PLAN) {
+      const cur = Array.isArray(St[k]) ? St[k] : [], at = cur.findIndex(r => ofJob(r, job.id));
+      const rest = cur.filter(r => !ofJob(r, job.id));
+      rest.splice(at < 0 ? rest.length : at, 0, ...(Array.isArray(job.plan[k]) ? job.plan[k] : []));
+      St[k] = rest;
+    }
+    return Object.assign({}, job, {plan: 1});
+  }
+  // In, the Studio row: the records of the jobs this device holds stay as they are here; one the row has and this
+  // device does not (added by a device on the earlier build) joins them.
+  function planKeep(DB, data) {
+    const cur = isObj(DB.studio) ? DB.studio : null; if (!cur || !isObj(data)) return data;
+    const jobs = new Set((DB.projects || []).map(p => p.id)); let out = data;
+    for (const k of PLAN) {
+      const keep = (Array.isArray(cur[k]) ? cur[k] : []).filter(r => isObj(r) && jobs.has(r.projectId)); if (!keep.length) continue;
+      const have = new Set(keep.map(r => String(r.id))), inc = Array.isArray(data[k]) ? data[k] : [], mine = r => isObj(r) && jobs.has(r.projectId);
+      if (out === data) out = Object.assign({}, data);
+      out[k] = inc.filter(r => !mine(r)).concat(keep, inc.filter(r => mine(r) && !have.has(String(r.id))));
+    }
+    return out;
+  }
+  // A job taken off a field person takes its sheets off the phone with it.
+  function planDrop(name) {
+    const DB = dbRef(); if (!DB || !isField() || !name.startsWith('project:') || !isObj(DB.studio)) return;
+    const id = name.slice(8); for (const k of PLAN) if (Array.isArray(DB.studio[k])) DB.studio[k] = DB.studio[k].filter(r => !ofJob(r, id));
+  }
   function shards(DB) {
     const out = {}; const meta = {};
     for (const k of Object.keys(DB)) { if (k === 'projects' || DEVICE.includes(k)) continue; if (k.startsWith('__')) { meta[k] = DB[k]; continue; } if (PRIV[k]) split(DB, k, out); else out[k] = DB[k]; }
     if (user() && meApp() && profile) for (const k of Object.keys(PRIV)) if (!(ownName(k) in out)) split(DB, k, out);   // an emptied list still syncs as empty
-    out.__meta = meta; (DB.projects || []).forEach(p => { out['project:' + p.id] = p; });
+    out.__meta = meta;
+    const plans = planOut(DB, out);
+    (DB.projects || []).forEach(p => {
+      const pl = plans[p.id] || (p.plan !== undefined ? planEmpty() : null);
+      if (pl && p.plan === undefined) p.plan = 1;                                           // from here on this job's row carries its lists, even when they empty
+      out['project:' + p.id] = pl ? Object.assign({}, p, {plan: pl}) : p;
+    });
     // Direct and group message threads: one row each, which the database shows to their members only. A device
     // sends only the threads its person belongs to.
     delete out.threads;
@@ -360,14 +420,14 @@ window.Cloud = (() => {
   }
   // Put one shard's value into DB: a whole collection, a project, or one part of a split collection.
   function setPart(DB, name, data) {
-    if (name.startsWith('project:')) { const i = DB.projects.findIndex(p => p.id === data.id); i >= 0 ? (DB.projects[i] = data) : DB.projects.push(data); return 'projects'; }
+    if (name.startsWith('project:')) { const job = planIn(DB, data), i = DB.projects.findIndex(p => p.id === data.id); i >= 0 ? (DB.projects[i] = job) : DB.projects.push(job); return 'projects'; }
     if (name.startsWith('thread:')) { DB.threads = Array.isArray(DB.threads) ? DB.threads : []; if (!data) return 'threads'; const i = DB.threads.findIndex(t => t.id === data.id); i >= 0 ? (DB.threads[i] = data) : DB.threads.push(data); return 'threads'; }
     if (name.startsWith('meettx:')) { DB.meetText = Array.isArray(DB.meetText) ? DB.meetText : []; if (!data) return 'meetText'; const i = DB.meetText.findIndex(t => t && t.meetingId === data.meetingId); i >= 0 ? (DB.meetText[i] = data) : DB.meetText.push(data); return 'meetText'; }
     if (name === '__meta') { Object.assign(DB, data || {}); return null; }
     if (DEVICE.includes(name)) return null;                                                // never taken from the server
     const own = name.startsWith('own:'), k = own ? name.split(':').slice(2).join(':') : name, r = PRIV[k];
     if (own && k === 'inbox') { inbox = {name, data}; return null; }                      // the watcher's finds: filed by drainInbox
-    if (!r) { DB[name] = data; return name; }
+    if (!r) { DB[name] = name === 'studio' ? planKeep(DB, data) : data; return name; }
     if (r.kind === 'keyed') {
       if (own) { DB[k] = DB[k] || {}; (ownIds[name] || []).forEach(key => delete DB[k][key]); Object.assign(DB[k], data || {}); ownIds[name] = Object.keys(data || {}); }
       else { const keep = {}, people = new Set((DB.users || []).map(u => u.id)); for (const [key, v] of Object.entries(DB[k] || {})) if (people.has(key)) keep[key] = v; DB[k] = Object.assign({}, data || {}, keep); }
@@ -403,7 +463,7 @@ window.Cloud = (() => {
   function applyLocal(name, data) {
     const DB = dbRef(); if (!DB) return;
     const k = setPart(DB, name, data);
-    if (onChange && k) onChange(k === 'projects' ? name : k, k === 'projects' ? data : DB[k]);   // threads arrive as the whole list   // the app's cloudApply re-renders
+    if (onChange && k) onChange(k === 'projects' ? name : k, k === 'projects' ? (DB.projects.find(p => p.id === data.id) || data) : DB[k]);   // threads arrive as the whole list   // the app's cloudApply re-renders
     if (inbox) drainInbox();
   }
   // The hosted watcher leaves new mail, calendar changes and Drive files in own:<person>:inbox while the app is
@@ -532,7 +592,7 @@ window.Cloud = (() => {
       if (DB && Array.isArray(DB.threads)) { DB.threads = DB.threads.filter(t => !t || 'thread:' + t.id !== name); onChange && onChange('threads', DB.threads); }
     } else if (name.startsWith('meettx:')) {
       if (DB && Array.isArray(DB.meetText)) { DB.meetText = DB.meetText.filter(t => !t || 'meettx:' + t.meetingId !== name); onChange && onChange('meetText', DB.meetText); }
-    } else onChange && onChange(name, null);                                                   // the app's cloudApply removes the job
+    } else { planDrop(name); onChange && onChange(name, null); }                               // the app's cloudApply removes the job
     return true;
   }
   async function pollOnce() {
@@ -549,7 +609,7 @@ window.Cloud = (() => {
     onChange = cb; if (channel) return;
     channel = sb.channel('collections').on('postgres_changes', {event: '*', schema: 'public', table: 'collections', filter: `workspace_id=eq.${ws()}`}, payload => {
       const name = (payload.new && payload.new.name) || (payload.old && payload.old.name); if (!name) return;
-      if (payload.eventType === 'DELETE') { delete last[name]; delete base[name]; delete versions[name]; onChange && onChange(name, null); return; }
+      if (payload.eventType === 'DELETE') { delete last[name]; delete base[name]; delete versions[name]; planDrop(name); onChange && onChange(name, null); return; }
       remoteChanged(name, payload.new.version);
     }).subscribe();
     // The change feed can drop on a phone's network; a light poll of versions catches anything it missed.
