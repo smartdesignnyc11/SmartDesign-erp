@@ -9,6 +9,9 @@ accounts as live_field_test.py (workspace qa-field), the hosted build served fro
             the PM's phone and the desk know who saw it
   day       the crew member's end-of-day questions; Send My Day; the foreman's phone has his material need; the PM
             is told; the desk has his day on the daily log
+  arrive    the crew member agrees to automatic clock-in; the phone's location puts him on the clock at the site
+            and takes him off three minutes after he leaves; the foreman and the desk see both; the agreement holds
+            when the app is opened again
   delivery  the foreman checks a delivery in against an order; the desk has what came; no price reaches the phone
             and none is lost at the desk
 
@@ -22,7 +25,7 @@ import live_field_test as W  # noqa: E402
 from live_field_test import step, tap, until, bar, person, SHIFT, JOB, TOKEN  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 
-SLICES = [x for x in os.environ.get('SD_SLICES', 'flag,plan,day,delivery').split(',') if x]
+SLICES = [x for x in os.environ.get('SD_SLICES', 'flag,plan,day,delivery,arrive').split(',') if x]
 TOAST = "() => (document.getElementById('toast') || {}).innerText || ''"
 # a picture the size a phone's camera hands on after the app has made it smaller (about 300 KB of JPEG)
 PHOTO = """() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const x = c.getContext('2d'), d = x.createImageData(1600, 1200);
@@ -253,6 +256,68 @@ async def delivery(owner, pm, foreman, crew):
     # set-up for later runs: the test order is taken off at the desk
     await owner.evaluate("(id) => { DB.pos = DB.pos.filter((p) => p.id !== id); save(); }", po)
 
+# the app's clock at hm on the next day the job works (automatic clock-in watches the job's days and hours only)
+SHIFTD = """([hm, j]) => { const R = window.__RD || (window.__RD = Date), s = (c) => { const p = String(c).split(':').map(Number); return 3600 * p[0] + 60 * p[1] + (p[2] || 0); };
+  window.Date = R; const W = tkgWindowOf(DB.projects.find((p) => p.id === j)); let d = 0; while (d < 8 && !W.days.includes(addDays(parse(today()), d).getDay())) d++;
+  const off = Math.round((s(hm) - s(appClock())) * 1000) + d * 864e5;
+  function D(...a) { if (!new.target) return new R(R.now() + off).toString(); return Reflect.construct(R, a.length ? a : [R.now() + off], new.target); }
+  D.prototype = R.prototype; D.now = () => R.now() + off; D.parse = R.parse; D.UTC = R.UTC; window.Date = D; return today() + ' ' + String(appClock()).slice(0, 5); }"""
+GEO_E = "() => (DB.time || []).filter((t) => t.empId === 'em2' && t.date === today() && !/^(void|rejected)$/.test(t.status || '')).map((t) => ({ id: t.id, in: String(t.in || '').slice(11, 16), out: String(t.out || '').slice(11, 16), src: t.source || '', auto: !!t.auto, status: t.status }))"
+
+async def arrive(owner, pm, foreman, crew):
+    everyone = (owner, pm, foreman, crew)
+    day = ''
+    for pg in everyone: day = await pg.evaluate(SHIFTD, ['09:10', JOB])
+    geo = await crew.evaluate("(j) => ((DB.projects.find((p) => p.id === j) || {}).project || {}).geo || null", JOB)
+    step(bool(geo) and 'lat' in geo, f'crew: the job on his phone has its site location (the app\'s day for this slice: {day})')
+    if not geo: return
+    CLEAN = "() => { const d = today(); DB.time = (DB.time || []).filter((t) => !(t.date === d && ['em1', 'em2'].includes(t.empId))); save(); }"
+    await owner.evaluate(CLEAN); await until(crew, "() => !(DB.time || []).some((t) => t.empId === 'em2' && t.date === today())", None, 30)
+    far = {'latitude': geo['lat'] + 0.004, 'longitude': geo['lng'], 'accuracy': 8}          # about 440 m north
+    at = {'latitude': geo['lat'] + 0.00002, 'longitude': geo['lng'], 'accuracy': 8}
+    await crew.context.grant_permissions(['geolocation']); await crew.context.set_geolocation(far)
+    await shut(crew); await bar(crew, 'clock'); await crew.wait_for_timeout(600)
+    if not await crew.locator('[data-tkgon]').count() and await crew.locator('[data-tkgoff]').count():     # an earlier run stopped with it on
+        await tap(crew, '[data-tkgoff]'); await crew.wait_for_timeout(800)
+    await tap(crew, '.view.on [data-tkgon]'); await crew.wait_for_timeout(600)
+    notice = await crew.evaluate("() => (document.querySelector('#mbm') || { innerText: '' }).innerText.replace(/\\s+/g, ' ').slice(0, 200)")
+    await tap(crew, '#mbm #mbm-ok'); await crew.wait_for_timeout(1500)
+    on = await crew.evaluate("() => { const u = currentUser(); return !!(u.geoAck && u.geoAck.at && !u.geoAck.off); }")
+    step('Automatic Clock-In by Location' in notice and on, f'crew: Turn On Automatic Clock-In shows the notice, and I Agree turns it on ({notice[:60]!r})')
+    await crew.wait_for_timeout(2500)
+    step(not await crew.evaluate(GEO_E), f'crew: 440 metres from the site, nobody is clocked in ({await crew.evaluate(GEO_E)})')
+    await crew.context.set_geolocation(at)
+    s = await until(crew, "() => (DB.time || []).some((t) => t.empId === 'em2' && t.date === today() && !t.out && ('geo' === t.source || t.auto))", None, 40)
+    E = await crew.evaluate(GEO_E)
+    step(s >= 0 and len(E) == 1 and E[0]['in'] == '09:10', f'crew: at the site, the phone clocks him in by itself at the time he arrived ({s} s; {E}; {await crew.evaluate(TOAST)!r})')
+    if s < 0:
+        print('  (the last reading: ' + str(await crew.evaluate("() => ({ geo: typeof clockState !== 'undefined' && clockState ? [clockState.geo, clockState.err] : null, watching: tkgWatching(DB.projects.find((p) => p.id === '" + JOB + "')), tick: clockState && clockState.geo ? tkGeoTick(clockState.geo) : 'no reading' })")) + ')', flush=True)
+        return
+    s = await until(foreman, "() => (DB.time || []).some((t) => t.empId === 'em2' && t.date === today() && !t.out)", None, 40)
+    step(s >= 0, f'foreman: his phone has the crew member on the clock ({s} s)')
+    await crew.wait_for_timeout(2500)
+    await crew.reload(); await crew.wait_for_function("document.body.dataset.booted==='1'", timeout=90000); await crew.wait_for_timeout(2500)
+    await crew.evaluate(SHIFTD, ['09:30', JOB])
+    on = await crew.evaluate("() => { const u = currentUser(); return !!(u.geoAck && u.geoAck.at && !u.geoAck.off); }")
+    E = await crew.evaluate(GEO_E)
+    step(on and len(E) == 1 and not E[0]['out'], f'crew: opening the app again, automatic clock-in is still on and he is still on the clock (on: {on}; {E})')
+    for pg in (owner, pm, foreman): await pg.evaluate(SHIFTD, ['09:30', JOB])
+    await crew.context.set_geolocation({**at, 'latitude': at['latitude'] + 0.00001}); await crew.wait_for_timeout(2500)      # still on site at 9:30
+    await crew.context.set_geolocation(far); await crew.wait_for_timeout(2500)                                               # walks away
+    step(len(await crew.evaluate(GEO_E)) == 1 and not (await crew.evaluate(GEO_E))[0]['out'], 'crew: away from the site for less than three minutes, he is still on the clock')
+    for pg in everyone: await pg.evaluate(SHIFTD, ['09:34', JOB])
+    await crew.context.set_geolocation({**far, 'latitude': far['latitude'] + 0.00001})
+    s = await until(crew, "() => (DB.time || []).some((t) => t.empId === 'em2' && t.date === today() && !!t.out)", None, 40)
+    E = await crew.evaluate(GEO_E)
+    step(s >= 0 and len(E) == 1 and E[0]['out'] == '09:30', f'crew: four minutes away, the phone clocks him out at the time he left, not the time it noticed ({s} s; {E}; {await crew.evaluate(TOAST)!r})')
+    s = await until(owner, "() => (DB.time || []).some((t) => t.empId === 'em2' && t.date === today() && String(t.in).slice(11, 16) === '09:10' && String(t.out || '').slice(11, 16) === '09:30')", None, 60)
+    step(s >= 0, f'owner at the desk: the hours are there, 9:10 to 9:30, marked as clocked by location ({s} s; {await owner.evaluate(GEO_E)})')
+    # set-up for later runs: the test hours come off at the desk and the crew member's clock goes back to manual
+    await owner.evaluate(CLEAN)
+    await shut(crew); await bar(crew, 'clock'); await crew.wait_for_timeout(500)
+    if await crew.locator('.view.on [data-tkgoff]').count(): await tap(crew, '.view.on [data-tkgoff]'); await crew.wait_for_timeout(1500)
+    await crew.context.clear_permissions()
+
 async def main():
     async with async_playwright() as p:
         kw = {'proxy': {'server': os.environ['HTTPS_PROXY'], 'bypass': '127.0.0.1,localhost'}} if os.environ.get('HTTPS_PROXY') else {}
@@ -262,7 +327,7 @@ async def main():
         on = await foreman.evaluate("(k) => !!document.querySelector('#fa-home [data-fa-thread=\"' + k + '\"]')", 'job:' + JOB)
         if not on:      # an earlier walk stopped with the two off the job: put them back, as the PM
             await W.set_crew(pm, True); await until(foreman, "(k) => !!document.querySelector('#fa-home [data-fa-thread=\"' + k + '\"]')", 'job:' + JOB)
-        for name, fn in (('flag', flag), ('plan', plan), ('day', day), ('delivery', delivery)):
+        for name, fn in (('flag', flag), ('plan', plan), ('day', day), ('delivery', delivery), ('arrive', arrive)):
             if name not in SLICES: continue
             print(f'---- {name}', flush=True)
             try:

@@ -54267,7 +54267,9 @@ function cloudFieldShape(force) {
 // A new store, because the one that holds them is closed to the field by the server's rule; office seats do not use it.
 // The language is not one of them: the office and the translator have to know it, so it stays on the shared record and
 // a field person's own choice goes to the server by its own door (cloudMyLang).
-const CLOUD_MINE = ["faLook", "faFirst", "faAsst"],
+// geoAck: the person's agreement to automatic clock-in by location. It was written on the person and lost at the next
+// start like the look was, so a crew member who agreed found the clock manual again every morning (12-27).
+const CLOUD_MINE = ["faLook", "faFirst", "faAsst", "geoAck"],
   cloudMineSeen = new WeakSet(); // the person records this device has put the settings back on: only those are copied out
 const cloudMineMe = () => (cloudOn() && Cloud.isField && Cloud.isField() && window.__cloudPerson && (DB.users || []).find((x) => x.id === window.__cloudPerson)) || null;
 function cloudMineApply() {
