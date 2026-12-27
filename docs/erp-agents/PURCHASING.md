@@ -84,6 +84,39 @@ Five duties. Each is separate on purpose: the one who buys never checks their ow
   - delivery checked.
 - A complete file passes in silence. The Controller agent works only the files that fail, and a sample of the ones that pass, so a gap in the rules is found.
 
+## 4a. The app: the person acts, after the agents have done their work
+
+**(Alan, 12-27)** "The purchasing manager app should display all the information and provide all the tools required for a purchasing manager to act after the agents have done all their work."
+
+So the app is a decision desk. Every row that reaches the person arrives prepared, and the one screen it opens holds everything needed to decide: no second app, no hunting for the thread, the receipt or the spec.
+
+**What it extends (design gate).** The ERP's Purchasing pages already open on Needs You and Waiting on Someone Else. The app is that structure made the whole front: Needs You is the decisions below, Waiting on Someone Else is what the agents and the vendors are working, each row naming who. Same records, same counts.
+
+**The decisions the person makes, and what the agents have ready for each**
+
+| The decision | What is on the screen, prepared |
+|---|---|
+| **Award a Bid** | The line and its budget; who asked and the day the site needs it; every bid side by side at total landed cost with delivery date; the last price paid; what the agent asked, of whom, and how each vendor moved; the recommendation and why; what the agent is unsure of |
+| **Confirm a Finish Item** | The invoice line beside what the link shows today, field by field (description, colour, size, quantity, price), differences marked; the snapshot from the day the client approved; lead time against the install date |
+| **Approve Over the Line** | How far over in quantity or cost, and why; the alternatives tried; what it does to the job's margin; who must approve |
+| **Order With No Line** | What was asked and by whom; the nearest lines it might belong to; the two ways out: change order, or approved cost with a reason |
+| **A Price Went Up** | The item's price history from the firm's own receipts; the vendor's last three prices; what other vendors charge; a drafted reply |
+| **Delivery Problem** | The PO line against what arrived, with the site's photos; the claim drafted, and the day the claim window closes |
+| **Return or Exchange** | What goes back and why; the credit expected; the last return date; the exchange tied to its original line |
+| **Out-of-Area Source** | The local price against the landed price from elsewhere (freight, lead time, tax); the evidence on quality: sample, spec sheet, reference |
+
+**Every decision screen carries the same four things**
+1. **The line it traces to**, with the budget and what has been bought against it.
+2. **What the agents did**, in order, with times: asked, compared, checked, drafted.
+3. **The recommendation**, the value or standard behind it, and what the agent is not sure of, shown first.
+4. **The tools to act**: approve, send back with a note, choose differently with a reason, hold, hand to the PM or Alan. The button says what it commits ("Award $4,180 to ..."), never just "Approve".
+
+**What must also be true**
+- **It works by hand.** When an agent has not done its work (no bids back, the AI off, a vendor who only phones), the person can do every step themselves on the same screen, and the screen says what was not done.
+- **Choosing differently teaches.** A person's override with its reason becomes a lesson the agent reads; a rule changes only when Alan approves it.
+- **No rubber stamp.** If every row arrives recommended, people stop reading. So: uncertainty is shown before the recommendation, the button names the money, and the Controller samples approved files.
+- **Measured.** Time from a need arriving to a decision, and from decision to site, per kind.
+
 ## 5. What Alan may not be thinking about
 
 1. **Bidding against the clock.** The foreman needs it tomorrow; a bidding round takes time. The Standard ranks schedule above cost. Needed: a bid window set by the need date, and standing prices with the supply houses for repeat items so most orders need no round at all.
