@@ -2331,4 +2331,18 @@ esAdd({
   "The photos could not be saved": "No se pudieron guardar las fotos",
   "The photos could not be read": "No se pudieron leer las fotos",
   "Eight photos at a time. Save these first": "Ocho fotos a la vez. Guarda estas primero",
+  // ---- the field app's Clock page (src/fieldclockpage.js, Alan 12-30): the clock, one button, the week
+  "Not clocked in": "Sin ponchar",
+  "On the clock since {d}": "Trabajando desde las {d}",
+  "{n} h {n} min": "{n} h {n} min",
+  "Team Hours": "Horas del Equipo",
+  "Automatic Clock-In": "Ponche Automático",
+  "On. Tap to turn it off.": "Activado. Toca para apagarlo.",
+  "Off. Tap to read what it does.": "Apagado. Toca para leer qué hace.",
+  "Today's hours are not sent.": "Las horas de hoy no se han enviado.",
+  "Your hours for {t} are not sent.": "Tus horas del {t} no se han enviado.",
+  "Say what you worked on so the day can be approved.": "Di en qué trabajaste para que se apruebe el día.",
+  "Finish the Day": "Terminar el Día",
+  "The app cannot read your location. Clock in by hand.": "La app no puede leer tu ubicación. Poncha a mano.",
+  "Your clock and your hours show here once the office links you to your employee record.": "Tu reloj y tus horas aparecen aquí cuando la oficina te conecte con tu registro de empleado.",
 });

@@ -237,7 +237,7 @@ let faScr = "home", // home | projects | settings | language | host
   faMenuOn = !1,
   faSheetOn = !1,
   faWasOn = !1;
-const FA_OWN_TITLE = { home: "Chats", projects: "Projects", settings: "Settings", language: "Language", todo: "To Do" };
+const FA_OWN_TITLE = { home: "Chats", projects: "Projects", settings: "Settings", language: "Language", todo: "To Do", clock: "Clock" };
 function faPush() {
   // the field app's own chat screen (src/fieldchat.js) keeps which chat and which of its screens was up
   "chat" === faScr && "undefined" != typeof fcKey
@@ -315,6 +315,9 @@ function faTab(k) {
   if ("plus" === k) return (faSheetOn = !0), faDraw();
   if ("clock" === k) {
     const v = faClockView();
+    // the field app's own Clock page (src/fieldclockpage.js): the clock, one button, the week. The platform's page it
+    // used to open here is unchanged, and the office seats still reach it from this page (Team Hours).
+    if (v && "function" == typeof fckHtml) return faGoOwn("clock");
     return v ? faOpenView(v, "Clock") : toast("There is no clock for your role");
   }
   if ("todo" === k) return faTodoPage() ? faOpenView("tkall", "To Do") : faGoOwn("todo");
@@ -459,7 +462,7 @@ function faSettingsHtml(u) {
   return `<div class="fa-sec">Look</div>${FA_LOOKS.map(
     ([k, l]) =>
       `<button type="button" class="fa-row fa-opt" data-fa-look="${k}" role="radio" aria-checked="${k === cur}"><span class="fa-sw fa-sw-${k}" aria-hidden="true"><i></i><b></b></span><span class="fa-mid"><span class="fa-rt">${l}</span></span>${k === cur ? `<span class="fa-tick">${faSvg("check", 20, 2.2)}</span>` : ""}</button>`,
-  ).join("")}${"function" == typeof ffSettingsMore ? ffSettingsMore(u) : ""}<div class="fa-sec">Platform</div><button type="button" class="fa-row fa-opt" data-fa-leave><span class="fa-mid"><span class="fa-rt">Use the Full Platform</span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
+  ).join("")}${"function" == typeof ffSettingsMore ? ffSettingsMore(u) : ""}${"function" == typeof fckSettingsHtml ? fckSettingsHtml(u) : ""}<div class="fa-sec">Platform</div><button type="button" class="fa-row fa-opt" data-fa-leave><span class="fa-mid"><span class="fa-rt">Use the Full Platform</span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
 }
 // the frame's own To Do for the field: what is put on the person, each row the platform's own (it opens the sheet, Done)
 function faTodoHtml(u) {
@@ -581,19 +584,19 @@ function faDraw() {
   else if (proj) (pg.dataset.fcLast = ""), fpDrawPage(pg, u);
   else if (own) {
     pg.dataset.fcLast = "";
-    const html = faFfOwn() ? ffOwnHtml(faScr, u) : "home" === faScr ? `<section data-fa-screen="home" id="fa-home">${faHomeHtml(u)}</section>` : "projects" === faScr ? `<section data-fa-screen="projects" id="fa-projects">${faProjectsHtml(u)}</section>` : "settings" === faScr ? `<section data-fa-screen="settings" id="fa-settings">${faSettingsHtml(u)}</section>` : "todo" === faScr ? `<section data-fa-screen="todo" id="fa-todo">${faTodoHtml(u)}</section>` : `<section data-fa-screen="language" id="fa-language">${faLanguageHtml(u)}</section>`;
+    const html = faFfOwn() ? ffOwnHtml(faScr, u) : "home" === faScr ? `<section data-fa-screen="home" id="fa-home">${faHomeHtml(u)}</section>` : "projects" === faScr ? `<section data-fa-screen="projects" id="fa-projects">${faProjectsHtml(u)}</section>` : "clock" === faScr && "function" == typeof fckHtml ? `<section data-fa-screen="clock" id="fa-clock">${fckHtml(u)}</section>` : "settings" === faScr ? `<section data-fa-screen="settings" id="fa-settings">${faSettingsHtml(u)}</section>` : "todo" === faScr ? `<section data-fa-screen="todo" id="fa-todo">${faTodoHtml(u)}</section>` : `<section data-fa-screen="language" id="fa-language">${faLanguageHtml(u)}</section>`;
     pg.innerHTML !== html && (pg.innerHTML = html);
     pg.hidden = !1;
   } else (pg.hidden = !0), pg.innerHTML && (pg.innerHTML = "");
   // the bar: five items; the plus is the screen's one filled button only on the frame's own screens
   const bar = faEl("fa-bar", "nav"),
-    tab = "host" === faScr ? (faHostView === faClockView() && "Clock" === faHostTitle ? "clock" : "To Do" === faHostTitle ? "todo" : "") : "home" === faScr ? "chats" : "projects" === faScr || proj ? "projects" : "todo" === faScr ? "todo" : "",
+    tab = "host" === faScr ? (faHostView === faClockView() && "Clock" === faHostTitle ? "clock" : "To Do" === faHostTitle ? "todo" : "") : "clock" === faScr ? "clock" : "home" === faScr ? "chats" : "projects" === faScr || proj ? "projects" : "todo" === faScr ? "todo" : "",
     n = faTodoN(),
     item = (k, ic, t, extra) => `<button type="button" class="fa-tab ${tab === k ? "on" : ""}" data-fa-tab="${k}"${tab === k ? ' aria-current="page"' : ""}>${faSvg(ic, 24)}<span>${t}</span>${extra || ""}</button>`;
   bar.setAttribute("aria-label", "Field app");
   const barHtml = FA_BAR.map(([k, t, ic]) =>
     "plus" === k
-      ? `<button type="button" class="fa-tab fa-tab-plus" data-fa-tab="plus" aria-label="${t}" aria-expanded="${faSheetOn}"><span class="fa-plus ${own ? "" : "soft"}" ${own ? "data-fa-primary" : ""}>${faSvg(ic, 26, 2.2)}</span></button>`
+      ? `<button type="button" class="fa-tab fa-tab-plus" data-fa-tab="plus" aria-label="${t}" aria-expanded="${faSheetOn}"><span class="fa-plus ${own && "clock" !== faScr ? "" : "soft"}" ${own && "clock" !== faScr ? "data-fa-primary" : ""}>${faSvg(ic, 26, 2.2)}</span></button>`
       : item(k, ic, t, "todo" === k && n ? `<span class="fa-n fa-tn" aria-label="${n} to do">${n}</span>` : ""),
   ).join("");
   bar.innerHTML !== barHtml && (bar.innerHTML = barHtml);

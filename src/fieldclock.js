@@ -63,6 +63,8 @@ const tkgField = () => ["foreman", "crew", "driver"].includes("function" == type
 const tkgEmp = () => ("function" == typeof myEmp ? myEmp() : null);
 // where this person clocks in: the foreman's Today, everyone else's Clock page
 const tkgHome = () => ((ROLE_VIEWS[role()] || []).includes("time") ? "time" : "ftoday");
+// the same place from an Open link: the field app's own Clock page while the field app is on (src/fieldclockpage.js)
+const tkgGoHome = () => ("function" == typeof faOn && faOn() && "function" == typeof fckHtml && "function" == typeof faGoOwn ? faGoOwn("clock") : setView(tkgHome()));
 const tkgAcked = (u) => !!(u && u.geoAck && u.geoAck.at && !u.geoAck.off);
 const tkgJob = (id) => (DB.projects || []).find((p) => p.id === id) || null;
 const tkgMs = (s) => new Date(s).getTime();
@@ -122,7 +124,7 @@ function tkGeoAgree(u, o) {
     startGeofence();
   } catch (e) {}
   render();
-  toast("Automatic clock-in is on: the app clocks you in at a job site", [{ label: "Open", run: "function" == typeof o.open ? o.open : () => setView(tkgHome()) }]);
+  toast("Automatic clock-in is on: the app clocks you in at a job site", [{ label: "Open", run: "function" == typeof o.open ? o.open : () => tkgGoHome() }]);
 }
 function tkGeoOff(u) {
   u.geoAck = Object.assign({}, u.geoAck || {}, { off: appNowIso() });
@@ -713,7 +715,7 @@ function tkStillAnswer(t, how) {
       audit("time", t.id, "still-on-" + why, null, { at: at, by: by });
     } catch (x) {}
     save(), render();
-    return void toast(`Still on ${why}, recorded at ${stampTime(at)}. Not paid${"break" === why ? " past 15 minutes" : ""}.`, [{ label: "Open", run: () => setView(tkgHome()) }]);
+    return void toast(`Still on ${why}, recorded at ${stampTime(at)}. Not paid${"break" === why ? " past 15 minutes" : ""}.`, [{ label: "Open", run: () => tkgGoHome() }]);
   }
   if ("yes" === how) {
     (s.answers = s.answers || []).push({ at: at, by: by, why: why });
@@ -723,7 +725,7 @@ function tkStillAnswer(t, how) {
       audit("time", t.id, "still-working", null, { at: at, by: by });
     } catch (x) {}
     save(), render();
-    return void toast(`Still working, recorded at ${stampTime(at)}.`, [{ label: "Open", run: () => setView(tkgHome()) }]);
+    return void toast(`Still working, recorded at ${stampTime(at)}.`, [{ label: "Open", run: () => tkgGoHome() }]);
   }
   // Done for the Day or Clock Out: when he left, defaulting to now (an automatic punch: his last reading on site)
   const def = (tkgAuto(t) && t.lastOnSite) || at;
@@ -743,7 +745,7 @@ function tkStillAnswer(t, how) {
           audit("time", t.id, "clock-out-asked", null, { out: out, by: by });
         } catch (x) {}
         save(), render();
-        toast(`Clocked out at ${stampTime(out)}: ${hoursOf(t).toFixed(1)} h. Log what you worked on to send the day.`, [{ label: "Open", run: () => setView(tkgHome()) }]);
+        toast(`Clocked out at ${stampTime(out)}: ${hoursOf(t).toFixed(1)} h. Log what you worked on to send the day.`, [{ label: "Open", run: () => tkgGoHome() }]);
         return !0;
       },
     },
@@ -778,7 +780,7 @@ function tkSentAnswer(how) {
   "notmine" === how && tkNotMine(a.ids);
   tkGeo.again = a.pid + "|" + today();
   const r = tkGeoTick(a.pos, a.test ? a.at : appNowIso());
-  "notmine" === how && r && "in" === r.did && toast(`Clocked in. ${tkTodaySentSay([]).fore} is told the earlier ${fmt(today())} hours are not yours and checks them before anything is approved.`, [{ label: "Open", run: () => setView(tkgHome()) }]);
+  "notmine" === how && r && "in" === r.did && toast(`Clocked in. ${tkTodaySentSay([]).fore} is told the earlier ${fmt(today())} hours are not yours and checks them before anything is approved.`, [{ label: "Open", run: () => tkgGoHome() }]);
   return r;
 }
 // "Those hours aren't mine": the earlier punches are flagged to the foreman (timeFlags; timeApproveBlock refuses them
@@ -834,7 +836,8 @@ function tkHoldMount() {
   const emp = tkgEmp();
   if (!emp) return;
   const host = "time" === view ? document.getElementById("clock-card") : "ftoday" === view && "foreman" === role() ? document.querySelector("#ftoday-body .f-hero") : null;
-  document.querySelectorAll(".tkh-card").forEach((c) => c.remove());
+  // the field app's Clock page draws these cards itself (fckAskHtml): those are left alone
+  document.querySelectorAll(".tkh-card").forEach((c) => c.closest("#fa-clock") || c.remove());
   if (!host || !host.parentNode) return;
   const L = (DB.time || []).filter((t) => t.empId === emp.id && timeHeld(t) && !t.payrollId),
     html = tkStillHtml() + tkHoldHtml(L) + tkSentAskHtml() + tkLateHtml(emp) + tkLunchSelfHtml(emp);
@@ -1754,7 +1757,7 @@ function tkPauseStart(e, kind) {
       : n >= TKG_BREAK_PAID
         ? `Break from ${stampTime(at)}. This is your third break today: it is not paid.`
         : `Break from ${stampTime(at)}. Paid up to 15 minutes.`,
-    [{ label: "Open", run: () => setView(tkgHome()) }],
+    [{ label: "Open", run: () => tkgGoHome() }],
   );
 }
 function tkPauseEnd(e, at0) {
@@ -1769,7 +1772,7 @@ function tkPauseEnd(e, at0) {
   } catch (x) {}
   save(), render();
   const dur = tkMinBetween(P.from, P.to);
-  toast(`Clocked in at ${stampTime(P.to)}. ${"lunch" === P.kind ? `Lunch ${dur} min, not paid.` : P.unpaid ? `Break ${dur} min: ${P.unpaid} min not paid.` : `Break ${dur} min, paid.`}`, [{ label: "Open", run: () => setView(tkgHome()) }]);
+  toast(`Clocked in at ${stampTime(P.to)}. ${"lunch" === P.kind ? `Lunch ${dur} min, not paid.` : P.unpaid ? `Break ${dur} min: ${P.unpaid} min not paid.` : `Break ${dur} min, paid.`}`, [{ label: "Open", run: () => tkgGoHome() }]);
 }
 // One Clock Out button; it asks which (mock-up 8a)
 function tkOutAsk(e) {
@@ -1856,7 +1859,7 @@ function tkLateAnswer(t, card) {
     audit("time", t.id, "past-closing-answered", null, { said: said, what: what });
   } catch (x) {}
   save(), render();
-  toast(`Thanks. Your day is ${tkHm(hoursOf(t))}. ${t.pastClose.min > TKG_PAST_FREE_MIN ? "Your foreman confirms the time after closing." : ""}`.trim(), [{ label: "Open", run: () => setView(tkgHome()) }]);
+  toast(`Thanks. Your day is ${tkHm(hoursOf(t))}. ${t.pastClose.min > TKG_PAST_FREE_MIN ? "Your foreman confirms the time after closing." : ""}`.trim(), [{ label: "Open", run: () => tkgGoHome() }]);
 }
 // ---- what the foreman (and the PM) sees with the hours, needing no tap -------------------------------------------------
 // ---- lunch is asked, never assumed (Alan, 12-17; the review, 12-18) -----------------------------------------------------
@@ -2008,7 +2011,7 @@ function tkLunchSelf(e, said) {
     audit("time", e.id, "lunch-said", null, { said: said });
   } catch (x) {}
   save(), render();
-  toast(`Thanks. ${"yes" === said ? "Your foreman records the lunch" : "Your foreman confirms you worked through"} for ${fmt(e.date)}.`, [{ label: "Open", run: () => setView(tkgHome()) }]);
+  toast(`Thanks. ${"yes" === said ? "Your foreman records the lunch" : "Your foreman confirms you worked through"} for ${fmt(e.date)}.`, [{ label: "Open", run: () => tkgGoHome() }]);
 }
 document.addEventListener(
   "click",
@@ -2198,7 +2201,7 @@ if ("function" == typeof clockEvent) {
             audit("time", e.id, "starts-at-opening", { in: e.arrivedAt }, { in: openIso });
           } catch (x) {}
           save(), render();
-          toast(`Clocked in at ${tkgSay(p)}. Your clock starts at ${stampTime(openIso)}, when the site opens.`, [{ label: "Open", run: () => setView(tkgHome()) }]);
+          toast(`Clocked in at ${tkgSay(p)}. Your clock starts at ${stampTime(openIso)}, when the site opens.`, [{ label: "Open", run: () => tkgGoHome() }]);
         }
       }
     } catch (x) {}

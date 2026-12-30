@@ -193,7 +193,8 @@ async def main():
                 await tap(pg, f'#fa-bar [data-fa-tab="{k}"]')
                 s = await pg.evaluate(SCREEN)
                 if k == 'clock':
-                    ok = s['host'] and s['view'] == CLOCK_VIEW[who]
+                    # the field app's own Clock page since 12-30 (src/fieldclockpage.js); it was the platform's page, hosted
+                    ok = s['own'] == 'clock' and not s['host']
                 elif k == 'todo':
                     w = TODO_AT[who]
                     ok = (s['own'] == 'todo') if w[0] == 'own' else (s['host'] and s['view'] == w[1])
@@ -225,11 +226,11 @@ async def main():
                     else:
                         step(False, f'{who}: Projects lists no job')
             if who == 'crew':
-                # a hosted page is drawn as the person sees it: the Clock keeps its one blue Clock In (11-12), as with the switch off
+                # the Clock tab is the field app's own page (12-30, src/fieldclockpage.js): its one button is the screen's one primary
                 await tap(pg, '#fa-bar [data-fa-tab="chats"]')
                 await tap(pg, '#fa-bar [data-fa-tab="clock"]')
-                ci = await pg.evaluate("() => { const b = document.getElementById('clock-in'); return b ? b.className : 'none'; }")
-                step('primary' in ci.split(), f'crew: the hosted Clock keeps its blue Clock In ({ci})')
+                ci = await pg.evaluate("() => ({ scr: faScr, prim: [...document.querySelectorAll('[data-fa-primary]')].filter((b) => b.getClientRects().length).map((b) => (b.innerText || '').trim()) })")
+                step(ci['scr'] == 'clock' and len(ci['prim']) == 1 and ci['prim'][0] in ('Clock In', 'Clock Out'), f'crew: the Clock page has one primary, its Clock In or Clock Out ({ci})')
             await tap(pg, '#fa-bar [data-fa-tab="plus"]')
             C = await pg.evaluate("() => [...document.querySelectorAll('#fa-sheet [data-fa-create]')].map((b) => b.innerText.trim().split('\\n')[0])")
             step(len(C) >= 1 and await pg.evaluate("() => /Create/.test((document.querySelector('#fa-sheet .fa-sheet-t') || {}).innerText || '')"), f'{who}: the plus opens Create ({C})')

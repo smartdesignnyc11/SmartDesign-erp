@@ -549,7 +549,7 @@ document.addEventListener("click", (e) => {
   if ((b = t.closest("[data-ff-clockq]"))) {
     e.preventDefault();
     const v = faClockView();
-    return void (v ? faOpenView(v, "Clock", "[data-tklself]") : 0);
+    return void (v ? ("function" == typeof fckHtml ? faGoOwn("clock") : faOpenView(v, "Clock", "[data-tklself]")) : 0);
   }
 });
 // the name as it is typed: the example line follows it (no redraw, so the keyboard stays up)

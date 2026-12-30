@@ -478,7 +478,9 @@ async def main():
         # ---- 11. one count: the foreman's Today card and his To Do's own tasks (Put on You), not the badge (offers too)
         await todo_text(pg)
         n = await pg.evaluate("() => +((document.querySelector('#fa-todo [data-fa-count]') || {}).innerText || 0)")
-        await tap(pg, '#fa-bar [data-fa-tab="clock"]')
+        # the Clock tab is the field app's own page since 12-30; the platform's Today is opened in the frame to read its card
+        await pg.evaluate("() => faOpenView('ftoday', 'Today')")
+        await pg.wait_for_timeout(500)
         card = await pg.evaluate("() => { const c = document.querySelector('.view.on .f-mine'); return c ? { rows: c.querySelectorAll('[data-tkopen]').length, more: (c.innerText.match(/and (\\d+) more/) || [0, 0])[1] } : null; }")
         shown = (card['rows'] + int(card['more'])) if card else 0
         step(n >= 1 and n == shown, f'foreman: Today\'s Put on You shows the same number as his To Do\'s Put on You, and it is not empty ({shown} and {n})')
