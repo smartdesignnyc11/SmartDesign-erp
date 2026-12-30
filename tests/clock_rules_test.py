@@ -586,7 +586,8 @@ async def s_foreman(p):
     await at(pg, '14:00'); await sign_in(pg, 'u_angel')
     await pg.wait_for_selector('#fa-bar [data-fa-tab=clock]', timeout=8000)
     await tap(pg, '#fa-bar [data-fa-tab=clock]'); await pg.wait_for_timeout(500)
-    await clock_out_choice(pg, 'break'); await pg.wait_for_timeout(500)
+    await tap(pg, '#fa-clock [data-fck-go=out]'); await mbm(pg)
+    await tap(pg, '#mbm [data-tko="break"]'); await pg.wait_for_timeout(500)
     # the Clock tab is the field app's own page since 12-30 (src/fieldclockpage.js), not the foreman's Today
     c = await pg.evaluate("""() => { const say = document.querySelector('#fa-clock [data-fck-say]'), b = document.querySelector('#fa-clock [data-fck-go]'); if (!say || !b) return null;
       const r = b.getBoundingClientRect(), bar = document.getElementById('fa-bar').getBoundingClientRect();
