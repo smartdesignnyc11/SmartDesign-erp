@@ -52,6 +52,14 @@ async def shot(pg, name):
     if SHOTS:
         await pg.screenshot(path=os.path.join(SHOTS, name + '.png'))
 
+LOOK = """() => { const s = document.getElementById('fa-clock'), hex = (c) => { const m = String(c).match(/\\d+/g); return m ? '#' + m.slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('') : ''; };
+  const ring = s.querySelector('.fck-ring'), arc = s.querySelector('.fck-ring .arc'), bar = document.getElementById('fa-bar'), plus = bar.querySelector('.fa-plus'), cards = [...s.querySelectorAll('.fck-card')];
+  const tb = s.querySelector('.fck-day.today i u'), R = ring.getBoundingClientRect(), B = bar.getBoundingClientRect(), P = plus.getBoundingClientRect();
+  const da = arc ? arc.getAttribute('stroke-dasharray').split(' ').map(Number) : [0, 1];
+  return { ring: [Math.round(R.width), Math.round(R.height)], arc: arc ? hex(getComputedStyle(arc).stroke) : '', frac: +(da[0] / da[1]).toFixed(3), cards: cards.length, radius: [...new Set(cards.map((c) => getComputedStyle(c).borderRadius))],
+    ground: hex(getComputedStyle(s).backgroundColor), card: cards[0] ? hex(getComputedStyle(cards[0]).backgroundColor) : '', bars: s.querySelectorAll('[data-fck-day] i').length, todayBar: tb ? hex(getComputedStyle(tb).backgroundColor) : '',
+    past: [...new Set([...s.querySelectorAll('.fck-day:not(.today) i u')].map((u) => hex(getComputedStyle(u).backgroundColor)))], bar: [Math.round(B.height), hex(getComputedStyle(bar).backgroundColor)],
+    plus: [Math.round(P.width), Math.round(P.height), hex(getComputedStyle(plus).backgroundColor)], plusUp: Math.round(B.top - P.top) }; }"""
 PAGE = """() => { const s = document.getElementById('fa-clock'), pg = document.getElementById('fa-page');
   if (!s) return { own: false, scr: typeof faScr !== 'undefined' ? faScr : '', view: typeof view !== 'undefined' ? view : '' };
   const vis = (e) => !!e.getClientRects().length, q = (x) => [...s.querySelectorAll(x)].filter(vis);
@@ -100,7 +108,10 @@ async def main():
         step(abs(sum(d[1] for d in s['days']) - s['total']) < 0.02 and abs(s['total'] - s['payWeek']) < 0.011, f'{who}: the days add up to the total, and the total is payroll\'s week ({s["total"]} and {s["payWeek"]})')
         mine = await pg.evaluate("() => { const W = ffWeekOf(myEmp()); return W.days.map((x) => x.h); }")
         step([d[1] for d in s['days']] == mine, f'{who}: each day is the number My Hours shows ({mine})')
-        step(all((d[2] == 'No hours') == (d[1] == 0 and i <= 4) for i, d in enumerate(s['days']) if d[1] == 0 or d[2] == 'No hours') and all(d[2] == '' for d in s['days'][5:]), f'{who}: a day worked shows its hours, a day past with none says so, a day to come is blank ({[d[2] for d in s["days"]]})')
+        step(all((d[2] == 'No hours') == (d[1] == 0 and i <= 3) for i, d in enumerate(s['days']) if d[1] == 0 or d[2] == 'No hours') and all(d[2] == '' for d in s['days'][5:]), f'{who}: a day worked shows its hours, a day past with none says so, today before work and a day to come are blank ({[d[2] for d in s["days"]]})')
+        g = await pg.evaluate(LOOK)
+        step(g['ring'] == [164, 164] and g['arc'] == '' and g['cards'] >= 2 and g['radius'] == ['4px'] and g['ground'] != g['card'], f'{who}: drawn to the approved picture: one ring, two cards with squared corners on a grey ground ({g["ring"]}, {g["cards"]} cards, corners {g["radius"]})')
+        step(g['bars'] == 7 and g['todayBar'] == '' and g['bar'] == [76, '#111111'] and g['plus'] == [64, 64, '#ffffff'] and g['plusUp'] >= 10, f'{who}: a bar a day; the bottom menu is the black bar at its old height with a 64 px white plus raised above it (bar {g["bar"]}, plus {g["plus"]}, up {g["plusUp"]})')
         await shot(pg, 'clock_out')
 
         # ---- 2. Clock In, by one tap
@@ -114,6 +125,8 @@ async def main():
         step(s['state'] == 'in' and s['say'].startswith('On the clock since') and '121 State' in s['job'] and s['btn'] == ['Clock Out'] and s['prim'] == ['Clock Out'], f'{who}: the page says on the clock, since when and where, and the one button is Clock Out ({s["say"]}, {s["job"]}, {s["btn"]})')
         await at(pg, '09:34')
         s = await pg.evaluate(PAGE)
+        g = await pg.evaluate(LOOK)
+        step(g['arc'] == '#1e7f4e' and g['todayBar'] == '#1e7f4e' and g['past'] == ['#0e0e0e'] and 0.2 < g['frac'] < 0.3, f'{who}: on the clock the ring and today\'s bar are green, past days black, and the ring is a quarter round at two hours ({g["arc"]}, {g["todayBar"]}, {g["past"]}, {g["frac"]})')
         today = [d for d in s['days'] if d[0] == 'Today'][0]
         step(1.9 <= s['today'] <= 2.1 and abs(today[1] - s['today']) < 0.011 and abs(s['total'] - week0 - s['today']) < 0.02, f'{who}: two hours in, today reads two hours at the top, on its line and in the total ({s["today"]}, {today[1]}, week {week0} to {s["total"]})')
         await shot(pg, 'clock_in')
@@ -126,6 +139,8 @@ async def main():
         await shot(pg, 'clock_out_asks')
         await tap(pg, '#mbm [data-tko="lunch"]', 700)
         s = await pg.evaluate(PAGE)
+        g = await pg.evaluate(LOOK)
+        step(g['arc'] == '#a85f00' and g['todayBar'] == '#a85f00', f'{who}: on lunch the ring and today\'s bar turn amber ({g["arc"]}, {g["todayBar"]})')
         h_lunch = s['today']
         step(s['state'] == 'lunch' and s['say'].startswith('On lunch since') and s['btn'] == ['Clock In'] and s['asks'] == 0, f'{who}: on lunch the page says so once, and the one button is Clock In ({s["say"]}, {s["btn"]}, {s["asks"]} cards)')
         await at(pg, '12:20')

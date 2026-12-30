@@ -22,7 +22,7 @@ const FB_BACKSEL = '[aria-label="Back"], [aria-label="Close"], [aria-label="AtrÃ
 const FB_CLOSE = /^(back|close|cancel|done|go back|atr[aÃ¡]s|cerrar|cancelar|listo|volver)\b/i;
 let fbBusy = !1,
   fbSkip = 0,
-  fbSkipAt = 0,
+  fbSkipT = 0,
   fbSig = "",
   fbTapAt = 0,
   fbTapBack = !1;
@@ -130,19 +130,33 @@ function fbPush(n) {
 }
 function fbGo(n) {
   try {
-    fbSkip++, (fbSkipAt = performance.now()), history.go(n);
+    fbSkip++, history.go(n), fbWait();
   } catch (e) {
     fbSkip = Math.max(0, fbSkip - 1);
   }
+}
+// A step of ours that the phone never answers (there was nothing left to go back to) must not hold the frame for good,
+// so the wait ends after a second and a half. The wait is counted by timers, started once the phone is free to answer,
+// never by the clock inside a draw: a draw that took longer than the wait (a slow phone, a big job) used to read as
+// "no answer", a second step went out before the first had landed, and the two together left the app (12-30).
+function fbWait() {
+  clearTimeout(fbSkipT);
+  fbSkipT = setTimeout(() => {
+    fbSkipT = setTimeout(() => {
+      if (fbSkip > 0) {
+        fbSkip = 0;
+        try {
+          fbSync("draw");
+        } catch (e) {}
+      }
+    }, 1500);
+  }, 0);
 }
 // keep the phone's history in step with the screen; `kind` is "draw", "tap" or "pop"
 function fbSync(kind) {
   if (fbBusy) return;
   // a step of ours is still on its way: the phone answers it first, then this runs again
-  if (fbSkip > 0) {
-    if (performance.now() - fbSkipAt < 1500) return;
-    fbSkip = 0;
-  }
+  if (fbSkip > 0) return;
   const at = fbAt();
   if (!fbIsOn()) {
     // the full platform keeps its own history; nothing of ours stays under it
@@ -188,7 +202,7 @@ window.addEventListener(
     if (!fbIsOn()) return;
     e.stopImmediatePropagation();
     if (fbSkip > 0) {
-      fbSkip--;
+      fbSkip--, fbSkip || clearTimeout(fbSkipT);
       return void setTimeout(() => {
         try {
           fbSync("draw");

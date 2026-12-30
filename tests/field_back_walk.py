@@ -283,6 +283,27 @@ async def chains(pg, uid, who):
     left = await pg.evaluate("() => (history.state && history.state.fb) | 0")
     step(left == 0, '%s: on Chats with nothing open, no entry of ours is left in the history (%s)' % (who, left))
 
+async def slow_draw(pg, uid, who):
+    """A draw slower than the wait for the phone's answer. On 12-30 it read as "no answer": a second step back went out
+    before the first had landed and the two together left the app. The draw here is held for 1.7 seconds on purpose."""
+    await sign_in(pg, uid)
+    await pg.evaluate(PROBE)
+    await home(pg, uid)
+    opened = await tap(pg, '#fa-top [data-fa-menu]')
+    await pg.evaluate("u => { signIn('u_owner'); render(); const t = performance.now(); while (performance.now() - t < 1700) {} signIn(u); render(); }", uid)
+    await pg.wait_for_timeout(800)
+    try:
+        r = await pg.evaluate("() => ({ alive: window.__alive === 1 && typeof faOn === 'function' && faOn(), at: (history.state || {}).fb, scr: faScr })")
+    except Exception:
+        r = {'alive': False}
+    step(opened and bool(r.get('alive')) and r.get('at') == 0 and r.get('scr') == 'home', '%s: a draw that takes 1.7 seconds with the menu open takes one step back, not two, and the app is still open (%s)' % (who, r))
+    await pg.wait_for_timeout(1800)
+    s0 = await pg.evaluate("() => (window.__fb ? window.__fb.sig() : '')")
+    ok = await tap(pg, '#fa-bar [data-fa-tab="projects"]')
+    alive, added = await swipe(pg)
+    s1 = await pg.evaluate("() => (window.__fb ? window.__fb.sig() : '')")
+    step(ok and alive and s1 == s0 and bool(s0), '%s: after it, Back still works: Projects opens and the swipe returns to Chats' % who)
+
 async def main():
     async with async_playwright() as p:
         b, pg, errs = await open_app(p, phone=True)
@@ -301,6 +322,10 @@ async def main():
                     await pg.wait_for_function("document.body.dataset.booted==='1'", timeout=90000)
                 except Exception:
                     pass
+        try:
+            await slow_draw(pg, 'u_angel', 'the foreman')
+        except Exception as e:
+            step(False, 'a slow draw: the walk stopped: %s' % str(e)[:300])
         step(not errs, 'no page errors (%s)' % (errs[:3],))
         await b.close()
     bad = [m for ok, m in results if not ok]

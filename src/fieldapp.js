@@ -588,15 +588,17 @@ function faDraw() {
     pg.innerHTML !== html && (pg.innerHTML = html);
     pg.hidden = !1;
   } else (pg.hidden = !0), pg.innerHTML && (pg.innerHTML = "");
-  // the bar: five items; the plus is the screen's one filled button only on the frame's own screens
+  // the bar (Alan, 12-30, docs/design/field/bar_proposed_*.png): a solid band in the look's primary, the lit tab under a marker,
+  // the plus a larger white square raised above it. The bar's height does not change. The plus is still marked as the
+  // screen's lead action on the frame's own screens (data-fa-primary); it no longer changes color between screens.
   const bar = faEl("fa-bar", "nav"),
     tab = "host" === faScr ? (faHostView === faClockView() && "Clock" === faHostTitle ? "clock" : "To Do" === faHostTitle ? "todo" : "") : "clock" === faScr ? "clock" : "home" === faScr ? "chats" : "projects" === faScr || proj ? "projects" : "todo" === faScr ? "todo" : "",
     n = faTodoN(),
-    item = (k, ic, t, extra) => `<button type="button" class="fa-tab ${tab === k ? "on" : ""}" data-fa-tab="${k}"${tab === k ? ' aria-current="page"' : ""}>${faSvg(ic, 24)}<span>${t}</span>${extra || ""}</button>`;
+    item = (k, ic, t, extra) => `<button type="button" class="fa-tab ${tab === k ? "on" : ""}" data-fa-tab="${k}"${tab === k ? ' aria-current="page"' : ""}>${faSvg(ic, 26, 2)}<span>${t}</span>${extra || ""}</button>`;
   bar.setAttribute("aria-label", "Field app");
   const barHtml = FA_BAR.map(([k, t, ic]) =>
     "plus" === k
-      ? `<button type="button" class="fa-tab fa-tab-plus" data-fa-tab="plus" aria-label="${t}" aria-expanded="${faSheetOn}"><span class="fa-plus ${own && "clock" !== faScr ? "" : "soft"}" ${own && "clock" !== faScr ? "data-fa-primary" : ""}>${faSvg(ic, 26, 2.2)}</span></button>`
+      ? `<button type="button" class="fa-tab fa-tab-plus" data-fa-tab="plus" aria-label="${t}" aria-expanded="${faSheetOn}"><span class="fa-plus ${own && "clock" !== faScr ? "" : "soft"}" ${own && "clock" !== faScr ? "data-fa-primary" : ""}>${faSvg(ic, 32, 2.4)}</span></button>`
       : item(k, ic, t, "todo" === k && n ? `<span class="fa-n fa-tn" aria-label="${n} to do">${n}</span>` : ""),
   ).join("");
   bar.innerHTML !== barHtml && (bar.innerHTML = barHtml);
@@ -787,15 +789,16 @@ body.fa-on{--fa-mono-ground:#F4F4F2;--fa-mono-card:#FFFFFF;--fa-mono-rule:#E4E4E
 .fa-sw-mono{background:var(--fa-mono-ground)} .fa-sw-mono i{background:var(--fa-mono-card);border:1px solid var(--fa-mono-rule)} .fa-sw-mono b{background:var(--fa-mono-primary)}
 .fa-sw-paper{background:var(--fa-paper-ground)} .fa-sw-paper i{background:var(--fa-paper-tint)} .fa-sw-paper b{background:var(--fa-paper-primary)}
 .fa-sw-blue{background:var(--fa-blue-ground)} .fa-sw-blue i{background:var(--fa-blue-tint)} .fa-sw-blue b{background:var(--fa-blue-primary)}
-#fa-bar{position:fixed;left:0;right:0;bottom:0;height:var(--fa-bar-h);z-index:19;display:flex;align-items:center;gap:8px;padding:6px 8px calc(14px + var(--fa-sab,0px));background:var(--fa-card);border-top:1px solid var(--fa-rule)}
-.fa-tab{flex:1 1 0;min-width:44px;height:56px;border:0;background:none;color:var(--fa-ink2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;position:relative;padding:0;font:inherit;cursor:pointer;border-radius:12px}
+#fa-bar{position:fixed;left:0;right:0;bottom:0;height:var(--fa-bar-h);z-index:19;display:flex;align-items:center;gap:8px;padding:6px 8px calc(14px + var(--fa-sab,0px));background:var(--fa-primary);color:var(--fa-on-primary)}
+.fa-tab{flex:1 1 0;min-width:44px;height:56px;border:0;background:none;color:var(--fa-on-primary);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;position:relative;padding:0;font:inherit;cursor:pointer;border-radius:4px}
 .fa-tab span{font-size:12px;font-weight:500;white-space:nowrap}
-.fa-tab.on{color:var(--fa-active)}
+.fa-tab:not(.fa-tab-plus):not(.on) > svg,.fa-tab:not(.fa-tab-plus):not(.on) > span:not(.fa-tn){opacity:.74}
 .fa-tab.on span{font-weight:700}
-.fa-tab.fa-tab-plus{flex:0 0 56px;margin:0 auto}
-.fa-plus{width:56px;height:56px;border-radius:28px;background:var(--fa-primary);color:var(--fa-on-primary);display:flex;align-items:center;justify-content:center}
-.fa-plus.soft{background:var(--fa-tint);color:var(--fa-ink)}
-.fa-tab .fa-tn{position:absolute;top:2px;left:calc(50% + 4px);font-size:11px;min-width:20px;height:20px}
+.fa-tab.on:before{content:"";position:absolute;top:-6px;left:24%;right:24%;height:3px;background:var(--fa-on-primary)}
+.fa-tab.fa-tab-plus{flex:0 0 64px;margin:0 auto;overflow:visible}
+.fa-plus{width:64px;height:64px;flex:none;border-radius:4px;background:var(--fa-card);color:var(--fa-ink);border:2.5px solid var(--fa-primary);box-shadow:0 4px 12px var(--fa-shadow);display:flex;align-items:center;justify-content:center;transform:translateY(-14px)}
+.fa-tab-plus:active .fa-plus{background:var(--fa-tint)}
+.fa-tab .fa-tn{position:absolute;top:1px;left:calc(50% + 7px);font-size:11px;min-width:19px;height:19px;padding:0 4px;border-radius:4px;background:var(--fa-card);color:var(--fa-ink);border:1.5px solid var(--fa-primary)}
 #fa-menu,#fa-sheet{position:fixed;inset:0;z-index:62;display:none}
 #fa-menu.on,#fa-sheet.on{display:block}
 .fa-scrim{position:absolute;inset:0;background:var(--fa-scrim)}

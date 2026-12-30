@@ -345,8 +345,8 @@ async def main():
             await tap(pg, '#fa-menu [data-fa-item="settings"]')
             await tap(pg, f'#fa-settings [data-fa-look="{name}"]')
             await tap(pg, '#fa-bar [data-fa-tab="chats"]')
-            got = await pg.evaluate("""() => { const g = document.getElementById('fa-page'), p = document.querySelector('#fa-bar [data-fa-tab=plus] .fa-plus'); return { g: g ? getComputedStyle(g).backgroundColor : '', p: p ? getComputedStyle(p).backgroundColor : '' }; }""")
-            step(rgb_hex(got['g']) == ground and rgb_hex(got['p']) == primary, f'look {name}: the ground and the primary are {ground} and {primary} ({rgb_hex(got["g"])}, {rgb_hex(got["p"])})')
+            got = await pg.evaluate("""() => { const g = document.getElementById('fa-page'), p = document.getElementById('fa-bar'); return { g: g ? getComputedStyle(g).backgroundColor : '', p: p ? getComputedStyle(p).backgroundColor : '' }; }""")
+            step(rgb_hex(got['g']) == ground and rgb_hex(got['p']) == primary, f'look {name}: the ground and the bar (the primary) are {ground} and {primary} ({rgb_hex(got["g"])}, {rgb_hex(got["p"])})')
             if name != 'mono':
                 await shot(pg, 'home_look_' + name)
         await saved(pg)

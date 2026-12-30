@@ -2333,6 +2333,8 @@ esAdd({
   "Eight photos at a time. Save these first": "Ocho fotos a la vez. Guarda estas primero",
   // ---- the field app's Clock page (src/fieldclockpage.js, Alan 12-30): the clock, one button, the week
   "Not clocked in": "Sin ponchar",
+  "of {n} h today": "de {n} h hoy",
+  "of {n} h": "de {n} h",
   "On the clock since {d}": "Trabajando desde las {d}",
   "{n} h {n} min": "{n} h {n} min",
   "Team Hours": "Horas del Equipo",

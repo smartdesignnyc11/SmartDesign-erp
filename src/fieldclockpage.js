@@ -8,6 +8,8 @@
    this page instead.
 
    What is on it, top to bottom, and nothing else:
+     Drawn to docs/design/field/clock_proposed.png (Alan's picks, 12-30: one ring for today, a bar a day, two cards
+     on a grey ground, squared corners, color only for the clock's state).
      1. where the clock stands (not clocked in, on the clock since, on lunch since), today's hours, and ONE button:
         Clock In or Clock Out. Clock Out asks Lunch, Break or Done for the Day (tkOutAsk); the button never says Lunch.
      2. a question, only while the clock has one open for this person (still on lunch, confirm when you left, lunch
@@ -24,36 +26,52 @@
    to someone who has been working since 7.
    Suite: tests/field_clock_page_walk.py.
 --------------------------------------------------------------------------------------------------------------------- */
+const FCK_DAY_H = 8; // the ring's yardstick for a day (the week's is the payroll's own OT_WEEK_H)
 const FCK_CSS = `
-#fa-clock{padding-bottom:24px}
-.fck-now{padding:22px 16px 18px;display:flex;flex-direction:column;gap:6px}
-.fck-st{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--fa-ink)}
-.fck-dot{width:10px;height:10px;border-radius:5px;background:var(--fa-ink3);flex:none}
-.fck-dot.in{background:var(--fa-ok)}
-.fck-dot.pause{background:var(--fa-warn)}
-.fck-job{font-size:14px;color:var(--fa-ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fck-h{font-size:44px;line-height:1.1;font-weight:700;letter-spacing:-.01em;color:var(--fa-ink);font-variant-numeric:tabular-nums;margin-top:6px}
+#fa-page > section#fa-clock{background:var(--fa-ground);padding:12px 12px 24px}
+.fck-card{background:var(--fa-card);border:1px solid var(--fa-rule);border-radius:4px}
+.fck-now{padding:16px;display:flex;flex-direction:column;align-items:center}
+.fck-ring{position:relative;width:164px;height:164px;flex:none}
+.fck-ring svg{position:absolute;inset:0;width:100%;height:100%}
+.fck-ring .trk{stroke:var(--fa-tint)}
+.fck-ring .arc{stroke:var(--fa-ink)}
+.fck-now[data-fck-state=in] .fck-ring .arc{stroke:var(--fa-ok)}
+.fck-now[data-fck-state=lunch] .fck-ring .arc,.fck-now[data-fck-state=break] .fck-ring .arc{stroke:var(--fa-warn)}
+.fck-ringin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.fck-h{font-size:21px;line-height:1.15;font-weight:700;letter-spacing:-.01em;color:var(--fa-ink);font-variant-numeric:tabular-nums}
 .fck-hl{font-size:13px;color:var(--fa-ink3)}
-.fck-btn{margin-top:14px;width:100%;min-height:64px;border:0;border-radius:16px;background:var(--fa-primary);color:var(--fa-on-primary);font:inherit;font-size:19px;font-weight:700;cursor:pointer}
+.fck-st{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--fa-ink);margin-top:12px;text-align:center}
+.fck-dot{width:10px;height:10px;border-radius:5px;background:var(--fa-ink3);opacity:.5;flex:none}
+.fck-dot.in{background:var(--fa-ok);opacity:1}
+.fck-dot.pause{background:var(--fa-warn);opacity:1}
+.fck-job{font-size:14px;color:var(--fa-ink2);margin-top:4px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fck-btn{margin-top:12px;width:100%;min-height:60px;border:0;border-radius:4px;background:var(--fa-primary);color:var(--fa-on-primary);font:inherit;font-size:19px;font-weight:700;cursor:pointer}
 .fck-btn:active{opacity:.85}
-.fck-warn{font-size:14px;color:var(--fa-warn);margin-top:8px}
-.fck-empty{padding:28px 16px;font-size:15px;color:var(--fa-ink2)}
-#fa-clock .tkh-card{margin:0 16px 12px;padding:14px;border:1px solid var(--fa-rule);border-radius:14px;background:var(--fa-pin);box-shadow:none}
+.fck-warn{font-size:14px;color:var(--fa-warn);margin-top:8px;text-align:center}
+.fck-empty{padding:20px 16px;font-size:15px;color:var(--fa-ink2)}
+#fa-clock .tkh-card{margin:12px 0 0;padding:14px;border:1px solid var(--fa-rule);border-radius:4px;background:var(--fa-card);box-shadow:none}
 #fa-clock .tkh-card .small{font-size:15px;line-height:1.4;color:var(--fa-ink)}
 #fa-clock .tkh-acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
-#fa-clock .tkh-card .btn{min-height:46px;padding:0 16px;border-radius:12px;font-size:15px}
+#fa-clock .tkh-card .btn{min-height:46px;padding:0 16px;border-radius:4px;font-size:15px}
 #fa-clock .tkh-card .f{margin-top:10px}
-.fck-wk{margin:6px 16px 0;border-top:1px solid var(--fa-rule)}
-.fck-wkh{width:100%;display:flex;align-items:center;gap:8px;min-height:52px;padding:6px 0;border:0;background:none;color:var(--fa-ink);font:inherit;font-size:15px;font-weight:700;text-align:left;cursor:pointer}
+.fck-wk{margin-top:12px;padding:4px 16px 12px}
+.fck-wkh{width:100%;display:flex;align-items:center;gap:6px;min-height:44px;padding:0;border:0;background:none;color:var(--fa-ink);font:inherit;font-size:15px;font-weight:700;text-align:left;cursor:pointer}
 .fck-wkh span:first-child{flex:1;min-width:0}
-.fck-day{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;border-top:1px solid var(--fa-rule);font-size:16px;color:var(--fa-ink)}
-.fck-day b{font-weight:600;font-variant-numeric:tabular-nums}
-.fck-day.today span{font-weight:700}
-.fck-day.none b{font-weight:400;color:var(--fa-ink3);font-size:14px}
-.fck-day.tot{border-top:2px solid var(--fa-ink);min-height:54px;font-size:17px}
+.fck-wkh .fck-of{font-size:13px;font-weight:500;color:var(--fa-ink3)}
+.fck-wkh svg{color:var(--fa-ink3);flex:none}
+.fck-day{display:grid;grid-template-columns:92px 1fr 86px;align-items:center;gap:10px;min-height:29px;font-size:15px;color:var(--fa-ink)}
+.fck-day i{display:block;height:8px;border-radius:1px;background:var(--fa-tint);position:relative;overflow:hidden}
+.fck-day i u{position:absolute;left:0;top:0;bottom:0;background:var(--fa-ink)}
+.fck-day.run i u{background:var(--fa-ok)}
+.fck-day.hold i u{background:var(--fa-warn)}
+.fck-day b{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fck-day.today span,.fck-day.today b{font-weight:700}
+.fck-day.none b{font-weight:400;color:var(--fa-ink3);font-size:13px}
+.fck-day.tot{display:flex;justify-content:space-between;border-top:2px solid var(--fa-ink);margin-top:4px;padding-top:8px;min-height:0;font-size:17px}
 .fck-day.tot span,.fck-day.tot b{font-weight:700}
-.fck-more{margin-top:18px;border-top:1px solid var(--fa-rule)}
+.fck-more{margin-top:12px;overflow:hidden}
 .fck-more .fa-row{min-height:60px}
+.fck-more .fa-row:last-child{border-bottom:0}
 `;
 function fckCss() {
   if (document.getElementById("fck-css")) return;
@@ -118,7 +136,7 @@ function fckHtml(u) {
           `<button type="button" class="fa-row" data-ff-hrsjob="${faEsc(x.p.id)}"><span class="fa-mid"><span class="fa-rt">Hours to Approve</span><span class="fa-l2" data-nocase>${faEsc(msgJobName(x.p))}</span></span><span class="fa-cnt" data-fck-apprn>${x.n}</span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`,
       )
       .join("");
-  if (!emp) return `<div class="fck-empty" data-fck-noemp>Your clock and your hours show here once the office links you to your employee record.</div>${team ? `<div class="fck-more">${team}</div>` : ""}`;
+  if (!emp) return `<div class="fck-card fck-empty" data-fck-noemp>Your clock and your hours show here once the office links you to your employee record.</div>${team ? `<div class="fck-card fck-more">${team}</div>` : ""}`;
   const e = fckOpen(emp),
     P = e ? tkPauseOpen(e) : null,
     p = e ? tkgJob(e.projectId) : null,
@@ -127,15 +145,29 @@ function fckHtml(u) {
     say = "out" === st ? "Not clocked in" : "in" === st ? `On the clock since ${stampTime(e.in)}` : `${"lunch" === st ? "On lunch" : "On a break"} since ${stampTime(P.from)}`,
     geoErr = "undefined" != typeof clockState && clockState && clockState.err && !clockState.blocked && tkgAcked(u),
     geoOff = !tkgAcked(u) && !("undefined" != typeof clockState && clockState && clockState.blocked),
-    now = `<div class="fck-now" data-fck-state="${st}"><div class="fck-st"><span class="fck-dot ${"in" === st ? "in" : "out" === st ? "" : "pause"}" aria-hidden="true"></span><span data-fck-say>${faEsc(say)}</span></div>${p ? `<div class="fck-job" data-nocase>${faEsc(tkgSay(p))}</div>` : ""}${
-      e || W.today > 0 ? `<div class="fck-h" data-fck-today="${W.today}">${faEsc(tkHm(W.today))}</div><div class="fck-hl">Today</div>` : ""
+    // the ring: today's hours against a day's yardstick; green while the clock runs, amber while it is paused
+    R = 72,
+    C = 2 * Math.PI * R,
+    frac = Math.min(1, W.today / FCK_DAY_H),
+    ring = `<div class="fck-ring"><svg viewBox="0 0 164 164" aria-hidden="true"><circle class="trk" cx="82" cy="82" r="${R}" fill="none" stroke-width="11"/>${
+      frac > 0 ? `<circle class="arc" cx="82" cy="82" r="${R}" fill="none" stroke-width="11" stroke-dasharray="${(C * frac).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 82 82)"/>` : ""
+    }</svg><div class="fck-ringin"><div class="fck-h" data-fck-today="${W.today}">${faEsc(tkHm(W.today))}</div><div class="fck-hl">of ${FCK_DAY_H} h today</div></div></div>`,
+    now = `<div class="fck-card fck-now" data-fck-state="${st}">${ring}<div class="fck-st"><span class="fck-dot ${"in" === st ? "in" : "out" === st ? "" : "pause"}" aria-hidden="true"></span><span data-fck-say>${faEsc(say)}</span></div>${
+      p ? `<div class="fck-job" data-nocase>${faEsc(tkgSay(p))}</div>` : ""
     }<button type="button" class="fck-btn" data-fck-go="${"in" === st ? "out" : "out" === st ? "in" : "back"}" data-fa-primary>${"in" === st ? "Clock Out" : "Clock In"}</button>${geoErr ? `<div class="fck-warn" data-fck-geoerr>The app cannot read your location. Clock in by hand.</div>` : ""}</div>`,
-    week = `<div class="fck-wk" data-fck-week data-weektotal="${W.total}"><button type="button" class="fck-wkh" data-fck-hours><span>Week of ${faEsc(tkMd(W.from))} to ${faEsc(tkMd(W.to))}</span>${faSvg("chev", 18, 2)}</button>${W.days
-      .map((x) => `<div class="fck-day${x.d === W.td ? " today" : ""}${x.h ? "" : " none"}" data-fck-day="${x.d}"><span>${x.d === W.td ? "Today" : FF_DAY[new Date(`${x.d}T12:00:00`).getDay()]}</span><b data-fck-h="${x.h}">${x.h ? faEsc(tkHm(x.h)) : x.d <= W.td ? "No hours" : ""}</b></div>`)
+    // the week: a bar a day on one scale (10 hours fills it), today's in the clock's color
+    wkH = "undefined" != typeof OT_WEEK_H ? OT_WEEK_H : 40,
+    week = `<div class="fck-card fck-wk" data-fck-week data-weektotal="${W.total}"><button type="button" class="fck-wkh" data-fck-hours><span>Week of ${faEsc(tkMd(W.from))} to ${faEsc(tkMd(W.to))}</span><span class="fck-of">of ${wkH} h</span>${faSvg("chev", 16, 2)}</button>${W.days
+      .map(
+        (x) =>
+          `<div class="fck-day${x.d === W.td ? ` today${"in" === st ? " run" : "out" === st ? "" : " hold"}` : ""}${x.h ? "" : " none"}" data-fck-day="${x.d}"><span>${x.d === W.td ? "Today" : FF_DAY[new Date(`${x.d}T12:00:00`).getDay()]}</span><i aria-hidden="true">${
+            x.h ? `<u style="width:${Math.min(100, Math.round((x.h / 10) * 100))}%"></u>` : ""
+          }</i><b data-fck-h="${x.h}">${x.h ? faEsc(tkHm(x.h)) : x.d < W.td ? "No hours" : ""}</b></div>`,
+      )
       .join("")}<div class="fck-day tot"><span>Total</span><b data-fck-total="${W.total}">${faEsc(tkHm(W.total))}</b></div></div>`,
     auto = geoOff ? `<button type="button" class="fa-row" data-fck-auto><span class="fa-mid"><span class="fa-rt">Turn On Automatic Clock-In</span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>` : "",
     more = appr + team + auto;
-  return `${now}<div data-fck-ask>${fckAskHtml(emp)}</div>${week}${more ? `<div class="fck-more">${more}</div>` : ""}`;
+  return `${now}<div data-fck-ask>${fckAskHtml(emp)}</div>${week}${more ? `<div class="fck-card fck-more">${more}</div>` : ""}`;
 }
 // Settings: the one switch for automatic clock-in, for a person with a clock (the notice opens before it turns on)
 function fckSettingsHtml(u) {

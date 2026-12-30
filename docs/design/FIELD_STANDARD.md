@@ -53,4 +53,12 @@ No interface code without an approved picture. A page of the ERP is never shown 
 
 ## Approved pictures
 
-None yet. `docs/design/field/clock_proposed.png` is the Clock page drawn to this standard and waits on his look.
+| Screen | Approved picture | His words | Built | Proof beside the picture |
+|---|---|---|---|---|
+| Bottom menu | `docs/design/field/bar_proposed_chats.png`, `bar_proposed_clock.png`, column A | "Go with A" (12-30) | `src/fieldapp.js`, 12-30 | `docs/design/field/bar_built_beside.png` |
+| Clock page | `docs/design/field/clock_proposed.png` (one ring), also the page shown in the bar pictures | His picks 1B and 2B, then "go back to one ring" (12-30). He has not said the word yes to this picture; it was built on those words and is his to mark up. | `src/fieldclockpage.js`, 12-30 | `docs/design/field/clock_built_beside.png` |
+
+Known differences between the built screens and the pictures:
+- The built app has no drawn phone frame or status bar; the phone supplies its own.
+- In the Blue and the Ink and Paper themes the bar takes that theme's primary (blue, warm black). Only black and white was drawn.
+- Chats, Projects, To Do and the Create sheet under the new bar are still the old screens (rounded corners, old rows). Each waits on its own picture.
