@@ -18,7 +18,7 @@ No interface code without an approved picture. A page of the ERP is never shown 
 
 | # | Question | His pick | The rule |
 |---|---|---|---|
-| 1 | Clock: words and numbers, or a ring and bars | B, ring and bars | A person's own status is drawn: a ring for today, a bar for each day. The number is still written beside it. |
+| 1 | Clock: words and numbers, or a ring and bars | B, ring and bars | A person's own status is drawn: a ring for the week on the left, a ring for today on the right, a bar for each day. The number is always written with it. |
 | 2 | Clock: one flat page, or cards | B, cards (read from "B for the clock"; pair 2 was also a Clock pair) | The Clock groups its two parts as cards on a grey ground. Other pages stay flat unless he says so. |
 | 3 | Chats: compact or roomy | A, compact | Lists are compact: about 62 px a row, name 15 px, second line 13 px. More rows on the screen beats bigger type. |
 | 4 | Create: a list or tiles | A, a list | A menu of actions is a list, and each line says in a few words what it is for. |
