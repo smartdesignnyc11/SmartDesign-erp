@@ -1,0 +1,47 @@
+/* Brownstone: a proposed third look for SmartDesigns Projects (beside Classic and Mono), 2026-12-30.
+   A DRAFT for Alan's approval, not loaded by the build. It was laid over the built app to take the before-and-after
+   pictures. The blanket rules marked !important stand in for work that the build does module by module.
+   Type: Libre Franklin (OFL), to be embedded in the file so the look holds with no network. */
+html.brownstone{
+  --brownstone:#54382F; --brownstone-2:#6B4A3E; --brownstone-ink:#F4EEE8; --brownstone-mute:#CDBBAE;
+  --ink:#1C1E20; --ink-2:#44484D; --ink-3:#6C7177; --ink-4:#9DA2A7;
+  --paper:#FFFFFF; --paper-2:#F3F4F1; --paper-3:#E9EBE7; --rule:#DCDFDB; --rule-2:#E9EBE7;
+  --accent:#173F8F; --accent-2:#E5EBF6; --accent-3:#0F2E6E; --info:#173F8F; --info-2:#E5EBF6;
+  --ok:#24705F; --ok-2:#E1F0EB; --warn:#8A5F0E; --warn-2:#F7EED8; --bad:#A3311F; --bad-2:#F8E7E2;
+  --neutral:#565B60; --neutral-2:#E9EBE7;
+  --sans:"Libre Franklin",-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --r:3px;
+}
+html.brownstone body{background:var(--paper-2);font-variant-numeric:tabular-nums lining-nums;font-feature-settings:"tnum" 1,"lnum" 1}
+html.brownstone .td2{--t2-ink:var(--ink);--t2-ink2:var(--ink-2);--t2-ink3:var(--ink-3);--t2-mute:var(--ink-3);--t2-blue:var(--accent);--t2-late:var(--bad);--t2-line:var(--rule-2);--t2-sep:var(--rule-2)}
+/* the rail is the one bold thing: the stone itself */
+html.brownstone .rail{background:var(--brownstone);color:var(--brownstone-ink)}
+html.brownstone .rail .brand .mark{background:var(--brownstone-ink);color:var(--brownstone);border-radius:2px;font-weight:800}
+html.brownstone .rail .brand .name{font-weight:700;letter-spacing:-.005em}
+html.brownstone .rail .mn-cap,html.brownstone .rail label{text-transform:none;letter-spacing:0;font-size:12px;color:var(--brownstone-mute)}
+html.brownstone .rail .mn-top.on,html.brownstone .rail .ws button.on{background:rgba(255,255,255,.16)}
+html.brownstone .rail select.rolesel{background:var(--brownstone-2);border-color:rgba(255,255,255,.18)}
+html.brownstone .topbar{background:var(--paper);border-bottom:1px solid var(--rule)}
+html.brownstone h1,html.brownstone h2,html.brownstone .td2 h1,html.brownstone .td2 h2{font-weight:800;letter-spacing:-.015em}
+html.brownstone .btn.primary{background:var(--accent);border-color:var(--accent)}
+/* labels in Title Case, as the house rule says; no tracked capitals */
+html.brownstone .shell *{text-transform:none!important}
+html.brownstone .mn-cap,html.brownstone .rail label,html.brownstone th,html.brownstone .td2 h2{letter-spacing:0!important}
+html.brownstone .rail .mn-cap,html.brownstone .rail label{font-size:12px!important;font-weight:600;color:var(--brownstone-mute)!important}
+/* counts in the rail read as plaster on stone; red is kept for what is late */
+html.brownstone .rail span.n{background:var(--brownstone-ink)!important;color:var(--brownstone)!important;font-weight:700}
+/* surfaces and controls are drafted square; only status pills and counts stay round */
+html.brownstone .main :is(div,section,aside,article,button,input,select,textarea,p,table):not(.pill):not(.n){border-radius:var(--r)!important}
+html.brownstone .main :is(button.pu-chip,button.ac-chip,.td-tabs button){border-radius:var(--r)!important}
+/* tables read like the schedules on a drawing sheet: a white head with one firm rule under it */
+html.brownstone th{background:var(--paper)!important;color:var(--ink-2)!important;font-size:12px!important;font-weight:600!important;border-bottom:1.5px solid var(--ink)!important}
+/* the brief on Today: paper, not a tinted box */
+html.brownstone .td2-brief{background:var(--paper)!important;border:1px solid var(--rule)!important;border-left:3px solid var(--accent)!important}
+html.brownstone .td2-sec,html.brownstone .td2-aside{border-color:var(--rule)!important}
+/* on the phone the stone is the bottom bar, so the look is the same firm on both devices */
+html.brownstone #mtabs{background:var(--brownstone)!important;border-top:0!important}
+html.brownstone #mtabs button{color:var(--brownstone-mute)!important}
+html.brownstone #mtabs button.on{color:var(--brownstone-ink)!important}
+html.brownstone #mtabs .n{background:var(--brownstone-ink)!important;color:var(--brownstone)!important;font-weight:700;border-color:var(--brownstone)!important}
+html.brownstone #mtabs .n.late{color:var(--bad)!important}
+html.brownstone .td2-anote{border-radius:var(--r)!important}
