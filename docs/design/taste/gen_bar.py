@@ -30,16 +30,16 @@ CSS = T.CSS3 + C.CSS + """
 .nb .plus{display:flex;align-items:center;justify-content:center;border-radius:4px}
 .nb .n{position:absolute;top:1px;left:50%;margin-left:9px;min-width:19px;height:19px;padding:0 4px;border-radius:4px;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
 .nb .hi{position:absolute;left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:3px}
-/* A: a solid ink bar, the plus a white square inside it */
-.nbA{height:96px;background:#111;padding:6px 6px 0}
-.nbA .tab{height:64px;color:rgba(255,255,255,.74)}
+/* A: a solid ink bar at today's height, the plus a white square raised above it */
+.nbA{height:84px;background:#111;padding:6px 6px 0}
+.nbA .tab{height:54px;color:rgba(255,255,255,.74)}
 .nbA .tab.on{color:#fff;font-weight:700}
 .nbA .tab.on:before{content:"";position:absolute;top:-6px;left:24%;right:24%;height:3px;background:#fff}
-.nbA .plus{width:64px;height:64px;background:#fff;color:#111}
+.nbA .plus{width:64px;height:64px;margin-top:-18px;background:#fff;color:#111;border:2.5px solid #111;box-shadow:0 4px 12px rgba(0,0,0,.18)}
 .nbA .n{background:#fff;color:#111;border:1.5px solid #111}
 .nbA .hi{background:#fff}
 /* B: a white bar under an ink line, the lit tab a black block, the plus a black square raised above the bar */
-.nbB{height:88px;background:#fff;border-top:1.5px solid #111;padding:8px 6px 0}
+.nbB{height:84px;background:#fff;border-top:1.5px solid #111;padding:6px 6px 0}
 .nbB .tab{height:54px;color:var(--ink2)}
 .nbB .tab.on{color:#111;font-weight:700}
 .nbB .tab.on .ico{background:#111;color:#fff;border-radius:4px}
@@ -55,9 +55,9 @@ def clock_phone(bar):
     return ph.replace(old, bar)
 def old_bar(on, pri): return T.bar(on, 2, pri).replace('</div>', '</div>', 1)[:-6] + '<i class="hi0"></i></div>'
 def sheet(name, title, sub, f, on, pri):
-    cols = [('Now', 'As it is today', f(old_bar(on, pri))), ('A', 'Black bar, white plus', f(bar_new('A', on))), ('B', 'White bar, raised black plus', f(bar_new('B', on)))]
+    cols = [('Now', 'As it is today', f(old_bar(on, pri))), ('A', 'Black bar, raised white plus', f(bar_new('A', on))), ('B', 'White bar, raised black plus', f(bar_new('B', on)))]
     body = ''.join(f'<div class="col"><div class="lab"><b>{k}</b><span>{l}</span></div>{p}</div>' for k, l, p in cols)
     open(os.path.join(OUT, name + '.html'), 'w').write(f'<!doctype html><html><head><meta charset="utf-8"><style>{T.BASE}{CSS}</style></head><body><div class="sheet"><div class="q">{title}</div><div class="qs">{sub}</div><div class="pair">{body}</div></div></body></html>')
-sheet('bar_chats', 'The bottom menu, on Chats', 'Only the bar changes between the three. The plus goes from 54 to 64 or 66 points and becomes a square, to match the squared corners you picked.', chats_phone, 'chats', True)
+sheet('bar_chats', 'The bottom menu, on Chats', 'The bar is the same height in all three (84 points). Only the plus grows: 54 points today, 64 in A, 66 in B, and it becomes a square to match the squared corners you picked.', chats_phone, 'chats', True)
 sheet('bar_clock', 'The bottom menu, on the Clock', 'The same three bars under a page that has its own black button.', clock_phone, 'clock', False)
 print('wrote bar sheets')

@@ -36,6 +36,7 @@ No interface code without an approved picture. A page of the ERP is never shown 
 ## Standing rules from earlier decisions
 
 - One primary button a screen, and it is the safe next step.
+- The bottom menu keeps its height (84 points with the phone's own inset). Only the plus is larger than the tabs (12-30).
 - Line-drawn icons only. No emoji, no glyph characters as icons.
 - Buttons are short, clear sentences or two words. Title Case on labels only.
 - No notes or explanations on a page. If a page needs a note, the page is wrong.
