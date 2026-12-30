@@ -1,0 +1,55 @@
+# The field app's design standard
+
+Alan's picks, written down so every screen is held to the same thing. Change it only on his word, and log the change in `docs/DECISIONS.md`.
+
+Source: the taste round of 2026-12-30 (`docs/design/taste/pair1.png` to `pair7.png`). His answer: "B for the clock and everything else is A". Rule `field.design` in `src/houserules.js`.
+
+## How a screen gets made
+
+1. **Brief.** Who is on the screen, where they are standing, and the one thing they came to do. What is left off, and where it went.
+2. **Picture.** The screen at phone size (390 px), drawn to this standard, before any code.
+3. **His mark-up.** Keep, remove, change.
+4. **Code.**
+5. **Proof.** A picture of the built screen beside the approved one. They must match.
+
+No interface code without an approved picture. A page of the ERP is never shown inside the field app.
+
+## What he picked
+
+| # | Question | His pick | The rule |
+|---|---|---|---|
+| 1 | Clock: words and numbers, or a ring and bars | B, ring and bars | A person's own status is drawn: a ring for today, a bar for each day. The number is still written beside it. |
+| 2 | Clock: one flat page, or cards | B, cards (read from "B for the clock"; pair 2 was also a Clock pair) | The Clock groups its two parts as cards on a grey ground. Other pages stay flat unless he says so. |
+| 3 | Chats: compact or roomy | A, compact | Lists are compact: about 62 px a row, name 15 px, second line 13 px. More rows on the screen beats bigger type. |
+| 4 | Create: a list or tiles | A, a list | A menu of actions is a list, and each line says in a few words what it is for. |
+| 5 | A task: everything on one page, or summary first | A, everything on one page | A record shows all of its detail on one page, in sections, and scrolls. Detail is not hidden behind taps. |
+| 6 | Corners: squared or rounded | A, squared | Tabs, chips, cards, initials and buttons have squared corners (4 px). |
+| 7 | Color: black and white, or one blue | A, black and white | Buttons, the lit tab and counts are black. Color appears only where it means something in the data. |
+
+## What color means
+
+- **Green:** running or on track (the clock is running, a phase is on track).
+- **Amber:** paused or waiting (on lunch, on a break).
+- **Red:** late or wrong.
+- Nothing else is colored.
+
+## Standing rules from earlier decisions
+
+- One primary button a screen, and it is the safe next step.
+- Line-drawn icons only. No emoji, no glyph characters as icons.
+- Buttons are short, clear sentences or two words. Title Case on labels only.
+- No notes or explanations on a page. If a page needs a note, the page is wrong.
+- The crew never sees money. Hours only.
+- Never scrolls sideways at 390 px. Tap targets at least 44 px tall and 8 px apart.
+- Every page can be left by the phone's Back and by a Back or Close at the top (`field.back`).
+- Spanish first for the crew: every word on a new screen gets its Spanish line.
+
+## Open
+
+- The first-day walkthrough offers three color themes (ink and paper, blue, white and black), by his earlier decision. Pick 7 makes white and black the look every screen is designed in. Whether the other two themes stay is his call.
+- The ring measures today against 8 hours and the week against 40. Confirm these are the right yardsticks, or name others.
+- His screenshots of apps he likes have not been sent yet.
+
+## Approved pictures
+
+None yet. `docs/design/field/clock_proposed.png` is the Clock page drawn to this standard and waits on his look.

@@ -587,9 +587,12 @@ async def s_foreman(p):
     await pg.wait_for_selector('#fa-bar [data-fa-tab=clock]', timeout=8000)
     await tap(pg, '#fa-bar [data-fa-tab=clock]'); await pg.wait_for_timeout(500)
     await clock_out_choice(pg, 'break'); await pg.wait_for_timeout(500)
-    c = await pg.evaluate(FM_CARD, '[data-tkpause]')
-    ok('R11', c and 'On a break since 2:00 PM' in c['text'] and not c['folded'] and c['btnSeen'], f'in the field app, the Clock tab shows his break with Clock In ({c and (c["text"][:50], c["folded"], c["btnSeen"])})')
-    await tap(pg, '#ftoday-body [data-tkpin]'); await pg.wait_for_timeout(500)
+    # the Clock tab is the field app's own page since 12-30 (src/fieldclockpage.js), not the foreman's Today
+    c = await pg.evaluate("""() => { const say = document.querySelector('#fa-clock [data-fck-say]'), b = document.querySelector('#fa-clock [data-fck-go]'); if (!say || !b) return null;
+      const r = b.getBoundingClientRect(), bar = document.getElementById('fa-bar').getBoundingClientRect();
+      return { text: say.innerText.trim(), btn: b.innerText.trim(), go: b.dataset.fckGo, btnSeen: r.height >= 40 && r.top >= 0 && r.bottom <= bar.top } }""")
+    ok('R11', c and 'On a break since 2:00 PM' in c['text'] and c['btn'] == 'Clock In' and c['go'] == 'back' and c['btnSeen'], f'in the field app, the Clock tab shows his break with Clock In ({c})')
+    await tap(pg, '#fa-clock [data-fck-go=back]'); await pg.wait_for_timeout(500)
     e = await entry(pg, 'em1')
     ok('R11', e and not e['paused'] and not e['out'], f'and Clock In there ends the break ({e and (e["paused"], e["out"])})')
     await pg.evaluate("() => { try { localStorage.removeItem('sd.fieldapp') } catch (e) {} }")
