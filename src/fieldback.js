@@ -130,7 +130,7 @@ function fbPush(n) {
 }
 function fbGo(n) {
   try {
-    fbSkip++, (fbSkipAt = Date.now()), history.go(n);
+    fbSkip++, (fbSkipAt = performance.now()), history.go(n);
   } catch (e) {
     fbSkip = Math.max(0, fbSkip - 1);
   }
@@ -140,7 +140,7 @@ function fbSync(kind) {
   if (fbBusy) return;
   // a step of ours is still on its way: the phone answers it first, then this runs again
   if (fbSkip > 0) {
-    if (Date.now() - fbSkipAt < 1500) return;
+    if (performance.now() - fbSkipAt < 1500) return;
     fbSkip = 0;
   }
   const at = fbAt();
@@ -156,7 +156,7 @@ function fbSync(kind) {
   const can = !!fbTarget(),
     sig = fbSigNow(),
     changed = sig !== fbSig,
-    recent = Date.now() - fbTapAt < 1500;
+    recent = fbTapAt > 0 && performance.now() - fbTapAt < 1500;
   fbSig = sig;
   if (!can) return void (at > 0 && fbGo(-at)); // the first screen, nothing open: a swipe leaves the app, as on any site
   if ("pop" === kind) return void (0 === at && fbPush(1)); // more to go back to than entries left: one is put back
@@ -219,7 +219,7 @@ document.addEventListener(
   (e) => {
     if (fbBusy || !fbIsOn()) return;
     const t = e.target && e.target.closest ? e.target : null;
-    (fbTapAt = Date.now()), (fbTapBack = !!(t && t.closest(FB_BACKSEL)));
+    (fbTapAt = performance.now()), (fbTapBack = !!(t && t.closest(FB_BACKSEL)));
     const run = () => {
       try {
         fbSync("tap");
