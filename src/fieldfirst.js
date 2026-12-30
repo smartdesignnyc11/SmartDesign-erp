@@ -587,7 +587,7 @@ body.ff-on #fsay,body.ff-on .m-callbar,body.ff-on .p2n-resume{display:none!impor
 body.ff-on #toast{top:64px!important;bottom:auto!important}
 .ff-wrap{min-height:100%;display:flex;flex-direction:column;padding:0 16px;max-width:560px;margin:0 auto}
 .ff-in-frame{min-height:0;padding:8px 16px 24px;background:var(--fa-ground)}
-.ff-top{display:flex;align-items:center;justify-content:space-between;padding:10px 0 2px;min-height:56px}
+.ff-top{display:flex;align-items:center;justify-content:space-between;padding:calc(10px + var(--fa-sat,0px)) 0 2px;min-height:56px}
 .ff-back{width:44px;height:44px;border:0;background:none;color:var(--fa-ink);display:flex;align-items:center;justify-content:center;border-radius:22px;padding:0;flex:none;cursor:pointer}
 button.ff-back:active{background:var(--fa-tint)}
 .ff-dots{display:flex;gap:6px;align-items:center;justify-content:center}

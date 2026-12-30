@@ -725,7 +725,8 @@ document.addEventListener("click", (e) => {
 
 // ---- the frame's look: injected once, the way src/yourday.js injects #yd-css ----------------------------------------
 const FA_CSS = `
-body.fa-on{--fa-ground:#F4F4F2;--fa-card:#FFFFFF;--fa-ink:#0E0E0E;--fa-ink2:#3A3A3A;--fa-ink3:#6B6B6B;--fa-rule:#E4E4E2;--fa-primary:#111111;--fa-on-primary:#FFFFFF;--fa-tint:#EFEFEF;--fa-pin:#F9F9F8;--fa-active:#0E0E0E;--fa-ok:#1E7F4E;--fa-warn:#A85F00;--fa-warn2:#FBF1DF;--fa-bad:#B3261E;--fa-scrim:rgba(14,14,14,.45);--fa-shadow:rgba(14,14,14,.22);--fa-top-h:60px;--fa-bar-h:76px}
+html{--fa-sat:env(safe-area-inset-top,0px);--fa-sab:env(safe-area-inset-bottom,0px)}
+body.fa-on{--fa-ground:#F4F4F2;--fa-card:#FFFFFF;--fa-ink:#0E0E0E;--fa-ink2:#3A3A3A;--fa-ink3:#6B6B6B;--fa-rule:#E4E4E2;--fa-primary:#111111;--fa-on-primary:#FFFFFF;--fa-tint:#EFEFEF;--fa-pin:#F9F9F8;--fa-active:#0E0E0E;--fa-ok:#1E7F4E;--fa-warn:#A85F00;--fa-warn2:#FBF1DF;--fa-bad:#B3261E;--fa-scrim:rgba(14,14,14,.45);--fa-shadow:rgba(14,14,14,.22);--fa-top-h:calc(60px + var(--fa-sat,0px));--fa-bar-h:calc(76px + var(--fa-sab,0px))}
 body.fa-on.fa-look-paper{--fa-ground:#F4F1EA;--fa-card:#FFFDF8;--fa-ink:#1B1A17;--fa-ink2:#47443D;--fa-ink3:#635F56;--fa-rule:#E3DED3;--fa-primary:#1B1A17;--fa-on-primary:#F4F1EA;--fa-tint:#EAE6DC;--fa-pin:#F8F5EE;--fa-active:#1B1A17;--fa-scrim:rgba(27,26,23,.45);--fa-shadow:rgba(27,26,23,.22)}
 body.fa-on.fa-look-blue{--fa-ground:#F4F5F7;--fa-card:#FFFFFF;--fa-ink:#171C28;--fa-ink2:#3F4756;--fa-ink3:#5B6373;--fa-rule:#E6E8EC;--fa-primary:#2457A6;--fa-on-primary:#FFFFFF;--fa-tint:#E8EFFA;--fa-pin:#F7F9FC;--fa-active:#1A4382;--fa-scrim:rgba(23,28,40,.45);--fa-shadow:rgba(23,28,40,.25)}
 body.fa-on header.topbar,body.fa-on .tabbar,body.fa-on .mtabs,body.fa-on .rail,body.fa-on .railscrim,body.fa-on #fab.m-fab,body.fa-on #tb-ask{display:none!important}
@@ -738,7 +739,7 @@ body.fa-on.msg-thread #v-chat .msg-main{top:var(--fa-top-h);bottom:max(var(--msg
 body.fa-on #v-chat .msg-back{display:none}
 #fa-top,#fa-bar,#fa-page,#fa-menu,#fa-sheet{font-family:Inter,system-ui,sans-serif;color:var(--fa-ink);box-sizing:border-box}
 #fa-top *,#fa-bar *,#fa-page *,#fa-menu *,#fa-sheet *{box-sizing:border-box}
-#fa-top{position:fixed;left:0;right:0;top:0;height:var(--fa-top-h);z-index:19;display:flex;align-items:center;gap:4px;padding:8px 8px 6px;background:var(--fa-ground);border-bottom:1px solid var(--fa-rule)}
+#fa-top{position:fixed;left:0;right:0;top:0;height:var(--fa-top-h);z-index:19;display:flex;align-items:center;gap:4px;padding:calc(8px + var(--fa-sat,0px)) 8px 6px;background:var(--fa-ground);border-bottom:1px solid var(--fa-rule)}
 #fa-top .fa-title{flex:1;min-width:0;font-size:22px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fa-ink)}
 body.fa-host #fa-top .fa-title{font-size:18px}
 .fa-ib{width:44px;height:44px;flex:none;border:0;background:none;color:var(--fa-ink);display:flex;align-items:center;justify-content:center;border-radius:22px;padding:0;cursor:pointer}
@@ -783,7 +784,7 @@ body.fa-on{--fa-mono-ground:#F4F4F2;--fa-mono-card:#FFFFFF;--fa-mono-rule:#E4E4E
 .fa-sw-mono{background:var(--fa-mono-ground)} .fa-sw-mono i{background:var(--fa-mono-card);border:1px solid var(--fa-mono-rule)} .fa-sw-mono b{background:var(--fa-mono-primary)}
 .fa-sw-paper{background:var(--fa-paper-ground)} .fa-sw-paper i{background:var(--fa-paper-tint)} .fa-sw-paper b{background:var(--fa-paper-primary)}
 .fa-sw-blue{background:var(--fa-blue-ground)} .fa-sw-blue i{background:var(--fa-blue-tint)} .fa-sw-blue b{background:var(--fa-blue-primary)}
-#fa-bar{position:fixed;left:0;right:0;bottom:0;height:var(--fa-bar-h);z-index:19;display:flex;align-items:center;gap:8px;padding:6px 8px 14px;background:var(--fa-card);border-top:1px solid var(--fa-rule)}
+#fa-bar{position:fixed;left:0;right:0;bottom:0;height:var(--fa-bar-h);z-index:19;display:flex;align-items:center;gap:8px;padding:6px 8px calc(14px + var(--fa-sab,0px));background:var(--fa-card);border-top:1px solid var(--fa-rule)}
 .fa-tab{flex:1 1 0;min-width:44px;height:56px;border:0;background:none;color:var(--fa-ink2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;position:relative;padding:0;font:inherit;cursor:pointer;border-radius:12px}
 .fa-tab span{font-size:12px;font-weight:500;white-space:nowrap}
 .fa-tab.on{color:var(--fa-active)}

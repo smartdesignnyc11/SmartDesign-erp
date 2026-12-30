@@ -1430,7 +1430,7 @@ body.ft-open{overflow:hidden}
 #toast[data-plain] .toast-open,#toast[data-plain] .toast-sep{display:none}
 #ft-page{position:fixed;inset:0;z-index:64;background:var(--fa-ground,#F4F4F2);color:var(--fa-ink,#0E0E0E);display:flex;flex-direction:column;font-size:16px}
 #ft-page *{box-sizing:border-box}
-.ft-top{flex:none;height:52px;display:flex;align-items:center;gap:4px;padding:0 6px;border-bottom:1px solid var(--fa-rule)}
+.ft-top{flex:none;box-sizing:border-box;height:calc(52px + var(--fa-sat,0px));display:flex;align-items:center;gap:4px;padding:var(--fa-sat,0px) 6px 0;border-bottom:1px solid var(--fa-rule)}
 .ft-tt{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;justify-content:center}
 .ft-code{font-size:13px;font-weight:700;letter-spacing:.02em;color:var(--fa-ink2)}
 .ft-job{font-size:13px;color:var(--fa-ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
