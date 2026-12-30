@@ -74,7 +74,7 @@ PROBE = r"""() => {
       S.forEach((n) => (n.scrollTop = n.scrollHeight));
       return S.length;
     },
-    topScreen: () => g(() => !pages().length && !overlays().length && !faMenuOn && !faSheetOn && ['home', 'projects', 'todo'].includes(faScr)),
+    topScreen: () => g(() => !pages().length && !overlays().length && !faMenuOn && !faSheetOn && ['home', 'projects', 'todo', 'clock'].includes(faScr)),
   };
 }"""
 

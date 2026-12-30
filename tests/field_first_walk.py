@@ -420,8 +420,9 @@ async def walk(pg, errs):
         await shot(pg, 'todo_crew')
         await tap(pg, '#fa-todo [data-ff-clockq]')
         s = await pg.evaluate(SCREEN)
-        card = await pg.evaluate("() => { const c = document.querySelector('.view.on [data-tklself]'); return !!c && c.getClientRects().length > 0; }")
-        step(s['host'] and s['view'] == 'time' and card and s['back'], f'{who}: the row opens his Clock page on the question itself ({s["view"]}, card {card})')
+        # the Clock is the field app's own page since 12-30 (src/fieldclockpage.js): the question is on its first screen, no scroll
+        card = await pg.evaluate("() => { const c = document.querySelector('#fa-clock [data-tklself]'); if (!c || !c.getClientRects().length) return false; const r = c.getBoundingClientRect(), bar = document.getElementById('fa-bar').getBoundingClientRect(); return r.top >= 0 && r.bottom <= bar.top; }")
+        step(s['own'] == 'clock' and card, f'{who}: the row opens his Clock page with the question on its first screen ({s["own"]}, card {card})')
         await tap(pg, '#fa-top [data-fa-back]')
         # My Hours: his own week, one line a day, hours only
         await tap(pg, '#fa-top [data-fa-menu]')
