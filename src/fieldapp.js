@@ -37,7 +37,21 @@ let faMem = null;
     history.replaceState(history.state, "", location.pathname + (q ? "?" + q : "") + location.hash);
   } catch (e) {}
 })();
+// The field app on its own (Alan, 12-30: "we need to separate the field app from the erp until we perfect it"). A build
+// packaged as the field app (platform/field_test_site.py sets SD_FIELD_ONLY in the page) IS the field app: it is on for
+// every person who can use it, at every screen width, with no switch and no way into the platform. The platform's
+// build never has the word set, so nothing changes there (field.keepMain).
+const faOnly = () => {
+  try {
+    return !0 === window.SD_FIELD_ONLY;
+  } catch (e) {
+    return !1;
+  }
+};
+// who the field app is for: the firm's own people (not a client, not the acquisitions workspace)
+const faCan = (u) => !!(u && u.id && u.role && "client" !== u.role && !u.clientId && !/^mb_/.test(String(u.role)));
 function faFlag() {
+  if (faOnly()) return !0;
   if (null !== faMem) return faMem;
   try {
     return "1" === localStorage.getItem(FA_KEY);
@@ -47,6 +61,7 @@ function faFlag() {
 }
 // the way out (Alan: nothing is removed from the main platform): the platform's own bars and menu come back
 function faLeave() {
+  if (faOnly()) return;
   faMem = !1;
   try {
     localStorage.removeItem(FA_KEY);
@@ -65,12 +80,12 @@ function faMe() {
 function faOn() {
   if (!faFlag()) return !1;
   try {
-    if (!(vw() <= 760)) return !1;
+    if (!faOnly() && !(vw() <= 760)) return !1;
   } catch (e) {
     return !1;
   }
   const u = faMe();
-  if (!u || !u.id || !u.role || "client" === u.role || u.clientId || /^mb_/.test(String(u.role))) return !1;
+  if (!faCan(u)) return !1;
   if (document.getElementById("signin")?.classList.contains("on")) return !1;
   return "mb" !== (DB && DB.workspace);
 }
@@ -462,7 +477,7 @@ function faSettingsHtml(u) {
   return `<div class="fa-sec">Look</div>${FA_LOOKS.map(
     ([k, l]) =>
       `<button type="button" class="fa-row fa-opt" data-fa-look="${k}" role="radio" aria-checked="${k === cur}"><span class="fa-sw fa-sw-${k}" aria-hidden="true"><i></i><b></b></span><span class="fa-mid"><span class="fa-rt">${l}</span></span>${k === cur ? `<span class="fa-tick">${faSvg("check", 20, 2.2)}</span>` : ""}</button>`,
-  ).join("")}${"function" == typeof ffSettingsMore ? ffSettingsMore(u) : ""}${"function" == typeof fckSettingsHtml ? fckSettingsHtml(u) : ""}<div class="fa-sec">Platform</div><button type="button" class="fa-row fa-opt" data-fa-leave><span class="fa-mid"><span class="fa-rt">Use the Full Platform</span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
+  ).join("")}${"function" == typeof ffSettingsMore ? ffSettingsMore(u) : ""}${"function" == typeof fckSettingsHtml ? fckSettingsHtml(u) : ""}${faOnly() ? "" : `<div class="fa-sec">Platform</div><button type="button" class="fa-row fa-opt" data-fa-leave><span class="fa-mid"><span class="fa-rt">Use the Full Platform</span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`}`;
 }
 // the frame's own To Do for the field: what is put on the person, each row the platform's own (it opens the sheet, Done)
 function faTodoHtml(u) {
@@ -545,6 +560,17 @@ function faDraw() {
   const on = faOn(),
     b = document.body;
   if (!on) {
+    // the field app on its own: a person it is not for (a client remembered on this phone) gets the name list, not the platform
+    if (faOnly()) {
+      const u = faMe(),
+        si = document.getElementById("signin");
+      b.classList.add("fa-only");
+      if (u && u.id && !faCan(u) && si && !si.classList.contains("on") && "function" == typeof signOut) {
+        try {
+          signOut();
+        } catch (e) {}
+      }
+    }
     if (faWasOn || b.classList.contains("fa-on")) {
       b.classList.remove("fa-on", "fa-own", "fa-host", "fa-over", "ff-on", ...FA_LOOKS.map(([k]) => "fa-look-" + k));
       ["fa-top", "fa-page", "fa-bar", "fa-menu", "fa-sheet", "ff-first"].forEach((id) => document.getElementById(id)?.remove());
@@ -829,4 +855,24 @@ function faCss() {
   if (document.getElementById("fa-css")) return;
   const s = document.createElement("style");
   (s.id = "fa-css"), (s.textContent = FA_CSS), document.head.appendChild(s);
+}
+// The field app on its own: the name list shows only the people it is for, under its own name.
+{
+  const base = showSignIn;
+  showSignIn = function () {
+    const r = base.apply(this, arguments),
+      trim = () => {
+        if (!faOnly()) return;
+        const si = document.getElementById("signin");
+        if (!si) return;
+        si.querySelectorAll("[data-signin]").forEach((b) => {
+          faCan((DB.users || []).find((u) => u.id === b.dataset.signin)) || b.remove();
+        });
+        const n = si.querySelector(".brand .name"),
+          p = si.querySelector(".box > p");
+        n && (n.textContent = "SmartDesign Field");
+        p && (p.textContent = "Pick your name once. This phone will remember you.");
+      };
+    return r && "function" == typeof r.then ? r.then((x) => (trim(), x)) : (trim(), r);
+  };
 }

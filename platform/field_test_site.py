@@ -20,7 +20,7 @@ MANIFEST = {
     'name': 'SmartDesign Field (Test)',
     'short_name': 'SD Field',
     'description': 'The field app, on invented demo data, for testing.',
-    'start_url': './?field=1',
+    'start_url': './',
     'scope': './',
     'display': 'standalone',
     'orientation': 'portrait',
@@ -59,7 +59,10 @@ self.addEventListener('fetch', (e) => {
 });
 """
 
-TAGS = '''<link rel="manifest" href="manifest.webmanifest">
+# SD_FIELD_ONLY: this build is the field app on its own (Alan, 12-30). src/fieldapp.js reads it: always on, no switch,
+# no way into the platform, and the name list shows only the firm's own people.
+TAGS = '''<script>window.SD_FIELD_ONLY = true;</script>
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 '''
