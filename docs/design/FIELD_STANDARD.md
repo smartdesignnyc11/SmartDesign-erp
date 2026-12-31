@@ -56,9 +56,11 @@ No interface code without an approved picture. A page of the ERP is never shown 
 | Screen | Approved picture | His words | Built | Proof beside the picture |
 |---|---|---|---|---|
 | Bottom menu | `docs/design/field/bar_proposed_chats.png`, `bar_proposed_clock.png`, column A | "Go with A" (12-30) | `src/fieldapp.js`, 12-30 | `docs/design/field/bar_built_beside.png` |
+| Project page, Today tab | `docs/design/field/project_proposed_today.png` | "go with your recommendations" (12-31): the bottom menu stays inside a job, crew see names only. He did not mark the picture up; it is his to mark up. | `src/fieldproject.js`, 12-31 | `docs/design/field/project_today_built_beside.png` |
 | Clock page | `docs/design/field/clock_proposed.png` (one ring), also the page shown in the bar pictures | His picks 1B and 2B, then "go back to one ring" (12-30). He has not said the word yes to this picture; it was built on those words and is his to mark up. | `src/fieldclockpage.js`, 12-30 | `docs/design/field/clock_built_beside.png` |
 
 Known differences between the built screens and the pictures:
 - The built app has no drawn phone frame or status bar; the phone supplies its own.
+- Project page, Today: the picture drew 4 phases with someone on them and the records give 5; people who have clocked out show as Left (not drawn); a long phase name wraps to two lines; rows are 54 points, not 48, so each Call is a full tap target. The other five tabs are not redrawn yet.
 - In the Blue and the Ink and Paper themes the bar takes that theme's primary (blue, warm black). Only black and white was drawn.
 - Chats, Projects, To Do and the Create sheet under the new bar are still the old screens (rounded corners, old rows). Each waits on its own picture.

@@ -84,6 +84,7 @@ const FP_IC = {
   next: '<path d="M9 5l7 7-7 7"/>',
   sheet: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
   chat: '<path d="M4 6a2 2 0 012-2h12a2 2 0 012 2v9a2 2 0 01-2 2h-7l-4.5 3.5V17H6a2 2 0 01-2-2z"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/>',
 };
 const fpSvg = (k, n, w) => `<svg viewBox="0 0 24 24" width="${n || 20}" height="${n || 20}" fill="none" stroke="currentColor" stroke-width="${w || 1.9}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FP_IC[k] || FA_IC[k] || ""}</svg>`;
 const fpE = (s) => faEsc(s);
@@ -235,7 +236,7 @@ function fpEvents(p, day, running) {
     .forEach((m) => out.push({ k: "del", tag: "Delivery", title: m.name, sub: day === td ? "Due today, not received" : "", bad: day === td, taskId: fpLine(p, m.taskId) && fpIsBuild(fpLine(p, m.taskId)) ? m.taskId : "" }));
   (((DB.field || {}).subs) || [])
     .filter((s) => s.projectId === p.id && s.date === day)
-    .forEach((s) => out.push({ k: "sub", tag: "Sub", title: s.vendor, sub: [s.trade, { noshow: "No-show", unconfirmed: "Not confirmed", confirmed: "Confirmed", onsite: "On site" }[s.status] || ""].filter(Boolean).join(" · "), bad: "noshow" === s.status, taskId: fpLine(p, s.taskId) && fpIsBuild(fpLine(p, s.taskId)) ? s.taskId : "" }));
+    .forEach((s) => out.push({ k: "sub", tag: "Sub", trade: s.trade || "", st: s.status || "", title: s.vendor, sub: [s.trade, { noshow: "No-show", unconfirmed: "Not confirmed", confirmed: "Confirmed", onsite: "On site" }[s.status] || ""].filter(Boolean).join(" · "), bad: "noshow" === s.status, taskId: fpLine(p, s.taskId) && fpIsBuild(fpLine(p, s.taskId)) ? s.taskId : "" }));
   return out;
 }
 // who is clocked in on the job now: today's time rows clocked in by now and not clocked out by now (on the app's
@@ -353,7 +354,31 @@ function fpTopHtml(u) {
   try {
     h = siteHours(p);
   } catch (e) {}
-  return two(fpE(job), h ? `<span>Work day</span> <span data-nocase>${fpE(fpClock(h.start))}</span> <span>to</span> <span data-nocase>${fpE(fpClock(h.end))}</span>` : "", !0);
+  // who to reach on this job, with Call and Chat (Alan, 12-31, docs/design/field/project_proposed_today.png): its PM, or
+  // for the PM its foreman. Beside a name the work day is written short, so the line fits a phone.
+  const c = fpContact(p, u),
+    hm = (x) => fpE(c ? fpClock(x).replace(/\s*[AP]M$/i, "") : fpClock(x)),
+    day = h ? `<span>Work day</span> <span data-nocase>${hm(h.start)}</span> <span>to</span> <span data-nocase>${hm(h.end)}</span>` : "",
+    who = c ? `<span data-fp-contact="${fpE(c.u.id)}"><span>${c.label}</span> <span data-nocase>${fpE(fpFirst(c.u.name))}</span></span>` : "";
+  return two(fpE(job), [who, day].filter(Boolean).join(" · "), !0) + (c ? `${fpCallHtml(c.u.phone, "fa-ib")}<button type="button" class="fa-ib" data-fp-chatwith="${fpE(c.u.id)}" aria-label="Chat">${fpSvg("chat", 22)}</button>` : "");
+}
+function fpContact(p, u) {
+  let pm = null,
+    fm = null;
+  try {
+    pm = tkJobPm(p);
+  } catch (e) {}
+  try {
+    fm = tkJobForeman(p);
+  } catch (e) {}
+  if (pm && u && pm.id !== u.id) return { u: pm, label: "PM" };
+  if (fm && u && fm.id !== u.id) return { u: fm, label: "Foreman" };
+  return null;
+}
+// a Call control: a plain phone link, so the phone's own dialer opens. Nothing when no number is on file.
+function fpCallHtml(phone, cls) {
+  const d = String(phone || "").replace(/[^\d+]/g, "");
+  return d ? `<a class="${cls}" href="tel:${fpE(d)}" data-fp-call aria-label="Call">${fpSvg("phone", 20)}</a>` : "";
 }
 
 // ---- the page ---------------------------------------------------------------------------------------------------------
@@ -372,11 +397,16 @@ function fpDrawPage(pg, u) {
   else {
     const tabs = fpTabsFor(u);
     tabs.some(([k]) => k === fpTab) || (fpTab = "today");
+    // one number per label: Documents counts the changed sheets Today's alert counts, Tasks counts Needs You
+    const nT = { docs: fpPlanRows(p, u).length, tasks: tkMineOpen(u.id).filter((t) => t.projectId === p.id).length };
     const body = { today: fpTodayHtml, docs: fpDocsHtml, photos: fpPhotosHtml, people: fpPeopleHtml, sched: fpSchedHtml, tasks: fpTasksHtml }[fpTab](p, u);
     html = `<section data-fa-screen="project" id="fp-project" data-fp-root><div class="fp-tabs" role="tablist" aria-label="Project">${tabs
-      .map(([k, l]) => `<button type="button" role="tab" class="fp-tab${k === fpTab ? " on" : ""}" data-fp-tab="${k}" aria-selected="${k === fpTab}">${l}</button>`)
+      .map(([k, l]) => `<button type="button" role="tab" class="fp-tab${k === fpTab ? " on" : ""}" data-fp-tab="${k}" aria-selected="${k === fpTab}"><span class="fp-tl">${l}</span>${nT[k] ? `<i class="fp-tn" data-fp-tabn="${k}">${nT[k]}</i>` : ""}</button>`)
       .join("")}</div><div id="fp-body" data-fp-on="${fpTab}">${body}</div></section>`;
   }
+  // the bottom menu stays on the job's tabs, so Create works from inside the job; a screen inside it (a folder, a phase,
+  // a form) keeps the whole height (Alan, 12-31: "go with your recommendations")
+  document.body.classList.toggle("fp-sub", !p || !!fpSub);
   if (html !== fpLastHtml || !pg.querySelector("[data-fp-root]")) {
     pg.innerHTML = html;
     fpLastHtml = html;
@@ -397,78 +427,213 @@ function fpRow(o) {
 }
 const fpEmpty = (t) => `<div class="fp-none">${t}</div>`;
 
-// ---- Today (6e) -----------------------------------------------------------------------------------------------------------
+// ---- Today (Alan, 12-31: the picture docs/design/field/project_proposed_today.png) ---------------------------------------
+// One flat list on the grey ground: what is wrong, what needs the person, who is here, what is being worked on, what
+// is coming. Each running phase is listed once: here when someone is on it today, otherwise one tap away in Schedule.
+// who sees when others clocked in and who has not come: the people who run the job. Crew see who is on site, by name.
+const fpSeesTimes = (u) => !!u && ["pm", "owner", "foreman"].includes(u.role);
+const fptSec = (t, n, attr) => `<div class="fpt-sec"><b>${t}</b>${null != n && "" !== n ? `<span class="fpt-n"${attr || ""}>${n}</span>` : ""}</div>`;
+const fptList = (rows, attr, cls) => `<div class="fpt-list${cls ? " " + cls : ""}"${attr || ""}>${rows}</div>`;
+function fptRow(o) {
+  const inner = `${o.lead || ""}<span class="fpt-mid"><span class="fpt-rt"${o.nocase ? " data-nocase" : ""}>${o.title}</span>${o.sub ? `<span class="fpt-rs${o.subCls ? " " + o.subCls : ""}">${o.sub}</span>` : ""}</span>${o.right || ""}`;
+  return o.attrs ? `<button type="button" class="fpt-row"${o.attrs}>${inner}<span class="fa-chev">${faSvg("chev", 16, 2)}</span></button>` : `<div class="fpt-row"${o.plain || ""}>${inner}${o.tail || ""}</div>`;
+}
+const fpRunning = (p) => {
+  const td = today();
+  return fpPhases(p).filter((t) => "done" !== t.status && t.start <= td && t.end >= td);
+};
+// who is on the job today: the people clocked in on it (in, or left), the firm's people named on a phase running today
+// who have not clocked in, and the subs booked for today. Read from the time rows, the schedule and the sub bookings.
+function fpHere(p) {
+  const td = today(),
+    now = appNowIso(),
+    E = DB.employees || [],
+    U = DB.users || [],
+    rows = [],
+    byEmp = {};
+  (DB.time || [])
+    .filter((t) => t.date === td && t.projectId === p.id && (!t.in || t.in <= now))
+    .forEach((t) => {
+      const e = E.find((x) => x.id === t.empId);
+      if (!e || !e.name) return;
+      const inNow = !t.out || t.out > now,
+        r = byEmp[e.id];
+      if (r) return void (inNow ? ((r.st = "in"), (r.at = t.in || r.at)) : "left" === r.st && t.out > r.at && (r.at = t.out));
+      rows.push((byEmp[e.id] = { k: "p", name: e.name, usr: U.find((x) => x.empId === e.id) || U.find((x) => x.name === e.name) || null, st: inNow ? "in" : "left", at: (inNow ? t.in : t.out) || "" }));
+    });
+  const team = fpPeople(p),
+    first = (n) => fpFirst(n).toLowerCase();
+  fpRunning(p).forEach((t) =>
+    [String(t.owner || "")].concat(fpPhaseTasks(p, t).map((x) => x.owner || x.assignee || "")).forEach((n) => {
+      const m = n && team.find((x) => first(x.name) === first(n));
+      m && !rows.some((r) => "p" === r.k && ((r.usr && r.usr.id === m.id) || r.name === m.name)) && rows.push({ k: "p", name: m.name, usr: m, st: "due", at: "" });
+    }),
+  );
+  (((DB.field || {}).subs) || [])
+    .filter((s) => s.projectId === p.id && s.date === td)
+    .forEach((s) => rows.some((r) => "s" === r.k && r.name === s.vendor && r.what === (s.trade || "")) || rows.push({ k: "s", name: s.vendor, what: s.trade || "", phone: s.phone || "", st: { onsite: "in", confirmed: "due", unconfirmed: "warn", noshow: "miss" }[s.status] || "due" }));
+  const ord = ["in", "due", "warn", "miss", "left"];
+  return rows.map((r, i) => [r, i]).sort((a, b) => ord.indexOf(a[0].st) - ord.indexOf(b[0].st) || a[1] - b[1]).map((x) => x[0]);
+}
+function fpHereHtml(p, u) {
+  const boss = fpSeesTimes(u),
+    all = fpHere(p),
+    L = boss ? all : all.filter((r) => "in" === r.st),
+    nIn = all.filter((r) => "in" === r.st).length;
+  if (!L.length) return "";
+  const at = (r) => (boss && r.at ? ` <span data-nocase>${fpE(fpClock(String(r.at).slice(11, 16)))}</span>` : ""),
+    say = (r) =>
+      "s" === r.k
+        ? { in: "On site", due: "Expected", warn: "Not confirmed", miss: "No-show" }[r.st]
+        : "in" === r.st
+          ? boss && r.at
+            ? "Since"
+            : "On site"
+          : "left" === r.st
+            ? "Left"
+            : "Not in yet",
+    what = (r) => ("s" === r.k ? `<span>Sub</span>${r.what ? `, <span data-nocase>${fpE(r.what)}</span>` : ""}` : r.usr ? `<span>${fpE(FP_LEAD[fpLeadOf(p, r.usr)] || ("undefined" != typeof ROLE_NAMES && ROLE_NAMES[r.usr.role]) || "")}</span>` : ""),
+    // Call, on the people who are not here: the phone's dialer, or their chat when no number is on file
+    reach = (r) => {
+      if (!boss || "in" === r.st || "left" === r.st || (r.usr && r.usr.id === u.id)) return "";
+      return fpCallHtml("s" === r.k ? r.phone : r.usr && r.usr.phone, "fpt-ic") || (r.usr ? `<button type="button" class="fpt-ic" data-fp-chatwith="${fpE(r.usr.id)}" aria-label="Chat">${fpSvg("chat", 20)}</button>` : "");
+    },
+    tails = L.map(reach),
+    pad = tails.some(Boolean);
+  return (
+    fptSec("Here Today", boss ? `<span>${nIn}</span> <span>of</span> <span>${L.length}</span>` : `${L.length}`, " data-fp-here-n") +
+    fptList(
+      L.map((r, i) =>
+        fptRow({
+          lead: `<span class="fpt-dot ${r.st}"></span>`,
+          title: fpE(r.name),
+          nocase: !0,
+          sub: what(r),
+          right: `<span class="fpt-st ${r.st}"><span>${say(r)}</span>${"p" === r.k && ("in" === r.st || "left" === r.st) ? at(r) : ""}</span>`,
+          tail: tails[i] || (pad ? `<span class="fpt-ic0"></span>` : ""),
+          plain: ` data-fp-here="${r.st}"`,
+        }),
+      ).join(""),
+      " data-fp-onsite",
+    )
+  );
+}
 function fpTodayHtml(p, u) {
   const td = today(),
     sched = fpMaySched(u),
     out = [];
-  // a changed plan, first: every changed page is a tap to that page, Review opens who saw it and what to do
+  // a changed plan, first: one changed sheet is named in the alert and is a tap to that page; several are a row each.
+  // Review opens who saw it and what to do
   const P = fpPlanRows(p, u);
   if (P.length) {
     const nCh = P.reduce((a, x) => a + fpChanges(x).length, 0),
-      unv = P.filter((x) => !fpVerified(x)).length;
+      unv = P.filter((x) => !fpVerified(x)).length,
+      one = 1 === P.length ? P[0] : null,
+      state = `<span>${unv ? "not verified yet" : "verified"}</span>`,
+      mid = one
+        ? `<button type="button" class="fpt-am" data-fp-review data-fp-plansheet="${fpE(one.id)}"><b><span>A plan changed</span></b><span class="fpt-al" data-nocase>${fpE(one.number)}, ${fpE(String(one.title || "").replace(/\s*\u2014\s*/g, ", "))}</span><span class="fpt-al"><span>Rev</span> <span data-nocase>${fpE(one.rev)}</span>, ${state}</span></button>`
+        : `<div class="fpt-am"><b><span>A plan changed</span></b><span class="fpt-al">${fpPlanCount(nCh, P.length)}</span><span class="fpt-al">${state}</span></div>`;
     out.push(
-      `<div class="fp-plan" data-fp-planchange="${P.length}"><div class="fp-alert"><span class="fp-al-i">${fpSvg("warn", 22)}</span><span class="fp-mid"><b><span>A plan changed</span></b><span class="fp-rs">${fpPlanCount(nCh, P.length)} · <span>${unv ? "not verified yet" : "verified"}</span></span></span><button type="button" class="fp-btn fp-primary" data-fp-planopen data-fp-primary>Review</button></div>${P.map((x) => fpPlanSheetRow(x)).join("")}</div>`,
+      `<div class="fp-plan fpt-plan" data-fp-planchange="${P.length}"><div class="fpt-alert"><span class="fp-al-i">${fpSvg("warn", 22)}</span>${mid}<button type="button" class="fp-btn fp-primary" data-fp-planopen data-fp-primary>Review</button></div>${one ? "" : P.map((x) => fpPlanSheetRow(x)).join("")}</div>`,
     );
   }
-  // what is put on the person on this job, and what is offered to them
+  // what is put on the person on this job, and what is offered to them. The job's name is not repeated inside the job
   const mine = tkMineOpen(u.id).filter((t) => t.projectId === p.id),
-    offers = ("function" == typeof tkOfferedToMe ? tkOfferedToMe(u.id) : []).filter((t) => t.projectId === p.id && !t.approval);
-  mine.length &&
-    out.push(
-      fpCard(`<span>Needs You</span> ${fpCnt(mine.length, " data-fp-mine-n")}`, `<div class="fp-tk" data-fp-mine>${mine.map((t) => tkRowOpenHtml(t, { meta: fpTaskPhaseName(p, t) })).join("")}</div>`),
-    );
-  offers.length && out.push(fpCard(`<span>Offered to You</span> ${fpCnt(offers.length)}`, `<div class="fp-tk" data-fp-offers>${offers.map(fpOfferHtml).join("")}</div>`));
+    offers = ("function" == typeof tkOfferedToMe ? tkOfferedToMe(u.id) : []).filter((t) => t.projectId === p.id && !t.approval),
+    inJob = (t) => Object.assign({}, t, { key: t.key || t2Key(t), project: "" });
+  mine.length && out.push(fptSec("Needs You", mine.length, " data-fp-mine-n") + fptList(mine.map((t) => tkRowOpenHtml(inJob(t), { meta: fpTaskPhaseName(p, t) })).join(""), " data-fp-mine", "fp-tk"));
+  offers.length && out.push(fptSec("Offered to You", offers.length) + fptList(offers.map(fpOfferHtml).join(""), " data-fp-offers", "fp-tk"));
   // the PM and the owner: what the field reported on this job's phases and is not answered yet
   if (["pm", "owner"].includes(u.role)) {
     const R = fpReports(p).concat(fpPlanFlags(p, u)).filter((r) => !["answered", "closed"].includes(r.status));
     R.length &&
       out.push(
-        fpCard(
-          `<span>From the Field</span> ${fpCnt(R.length)}`,
-          R.map((r) => {
-            const t = fpLine(p, r.taskId);
-            if (fpIsPlanFlag(r))
-              return fpRow({
-                title: `<span>${fpE(F_TYPES[r.type].n)}</span>: <span data-nocase>${fpE(r.sheet || "")}</span>`,
-                sub: `<span data-nocase>${fpE(r.by || "")}</span> · <span data-nocase>${fpE(stampText(r.at))}</span>${r.escalated ? " · <span>past one hour</span>" : ""}`,
-                bad: !!r.escalated,
-                attrs: ` data-fp-planopen data-fp-planflag="${fpE(r.type)}"`,
-              });
-            return fpRow({ title: `<span>${fpE(F_TYPES[r.type].n)}</span>: <span data-nocase>${fpE(fpName(t))}</span>`, sub: `<span data-nocase>${fpE(r.by || "")}</span> · <span data-nocase>${fpE(stampText(r.at))}</span>`, attrs: t ? ` data-fp-row="${fpE(t.id)}"` : "" });
-          }).join(""),
-        ),
+        fptSec("From the Field", R.length) +
+          fptList(
+            R.map((r) => {
+              const t = fpLine(p, r.taskId),
+                by = `<span data-nocase>${fpE(r.by || "")}</span> · <span data-nocase>${fpE(stampText(r.at))}</span>`;
+              if (fpIsPlanFlag(r))
+                return fptRow({ title: `<span>${fpE(F_TYPES[r.type].n)}</span>: <span data-nocase>${fpE(r.sheet || "")}</span>`, sub: `${by}${r.escalated ? " · <span>past one hour</span>" : ""}`, subCls: r.escalated ? "bad" : "", attrs: ` data-fp-planopen data-fp-planflag="${fpE(r.type)}"` });
+              return fptRow({ title: `<span>${fpE(F_TYPES[r.type].n)}</span>: <span data-nocase>${fpE(fpName(t))}</span>`, sub: by, attrs: t ? ` data-fp-row="${fpE(t.id)}"` : "" });
+            }).join(""),
+          ),
       );
   }
-  // the day on the job
-  const E = fpEvents(p, td, !0);
+  // who is here
+  out.push(fpHereHtml(p, u));
+  // what is due today that is not a phase: an inspection, a delivery, a milestone
+  const E = fpEvents(p, td, !0),
+    due = E.filter((x) => ["insp", "del", "ms"].includes(x.k));
+  due.length &&
+    out.push(
+      fptSec("Due Today", due.length) +
+        fptList(
+          due
+            .map((x) =>
+              fptRow({ title: fpE(x.title), nocase: !0, sub: [`<span>${x.tag}</span>`, x.sub ? `<span${"insp" === x.k ? "" : " data-nocase"}>${fpE(x.sub)}</span>` : ""].filter(Boolean).join(", "), subCls: x.bad ? "bad" : "", attrs: sched && x.taskId ? ` data-fp-day="${x.k}" data-fp-row="${fpE(x.taskId)}"` : "", plain: ` data-fp-day="${x.k}"` }),
+            )
+            .join(""),
+        ),
+    );
+  // the work: the phases running today with someone on them; the rest are one tap away in Schedule, not listed twice
+  const run = fpRunning(p).map((t) => ({ t: t, who: fpWhoOn(p, t) })),
+    on = run.filter((x) => x.who.length),
+    W = on.length ? on : run,
+    rest = run.length - W.length,
+    more = (n, words, key) => {
+      const inner = `<span class="fpt-mid"><span class="fpt-rs"><span data-fp-more-n>${n}</span> <span>${words}</span></span></span>`;
+      return sched ? `<button type="button" class="fpt-row fpt-more" data-fp-goto="sched" data-fp-more="${key}">${inner}<b><span>Schedule</span></b><span class="fa-chev">${faSvg("chev", 16, 2)}</span></button>` : `<div class="fpt-row fpt-more" data-fp-more="${key}">${inner}</div>`;
+    };
   out.push(
-    fpCard(
-      `<span>Today</span> · <span>${fpE(fmtL(td))}</span>`,
-      E.length
-        ? E.map((x) =>
-            fpRow({ title: fpE(x.title), nocase: !0, sub: fpE(x.sub || ""), bad: x.bad, tag: x.tag || "", attrs: sched && x.taskId ? ` data-fp-day data-fp-row="${fpE(x.taskId)}"` : "", plain: sched && x.taskId ? "" : " data-fp-day" }),
-          ).join("")
-        : fpEmpty("Nothing on the schedule today"),
-    ),
+    fptSec("Work Today", W.length, " data-fp-work-n") +
+      fptList(
+        W.length
+          ? W.map((x) => {
+              const pc = fpPct(x.t),
+                hold = "hold" === fpState(x.t, td);
+              return fptRow({
+                title: fpE(fpName(x.t)),
+                nocase: !0,
+                sub: [x.who.length ? `<span data-nocase>${fpE(x.who.slice(0, 2).join(", "))}</span>` : `<span>through</span> <span data-nocase>${fpE(fmt(x.t.end))}</span>`, hold ? "<span>On hold</span>" : ""].filter(Boolean).join(" · "),
+                subCls: hold ? "warn" : "",
+                right: `<span class="fpt-pc"><b data-nocase>${pc}%</b><i><u style="width:${pc}%"></u></i></span>`,
+                attrs: sched ? ` data-fp-day="work" data-fp-row="${fpE(x.t.id)}"` : "",
+                plain: ` data-fp-day="work"`,
+              });
+            }).join("") + (rest > 0 ? more(rest, 1 === rest ? "more phase running" : "more phases running", "work") : "")
+          : `<div class="fpt-row"><span class="fpt-mid"><span class="fpt-rs">Nothing on the schedule today</span></span></div>`,
+        " data-fp-work",
+      ),
   );
-  const on = fpOnSite(p);
-  on.length && out.push(fpCard(`<span>On Site</span> ${fpCnt(on.length)}`, `<div class="fp-onsite" data-fp-onsite><span data-nocase>${fpE(on.join(", "))}</span></div>`));
-  // coming up: the next seven days, for the people who see the schedule (crew see who is on site and their own tasks)
+  // coming up: the next seven days, for the people who see the schedule. Three here, the rest in Schedule
   if (sched) {
     const C = [];
     for (let i = 1; i <= 7; i++) {
       const d = fpDay(td, i);
       fpEvents(p, d, !1).forEach((x) => C.push(Object.assign({ day: d }, x)));
     }
+    const SUB = { confirmed: ["Confirmed", "ok"], unconfirmed: ["Not confirmed", "warn"], noshow: ["No-show", "miss"], onsite: ["On site", "ok"] };
     C.length &&
       out.push(
-        fpCard(
-          "<span>Coming Up</span>",
-          C.slice(0, 6)
-            .map((x) => fpRow({ title: fpE(x.title), nocase: !0, sub: `<span>${fpE(fmtL(x.day))}</span>${x.sub ? ` · <span>${fpE(x.sub)}</span>` : ""}`, tag: x.tag || "", attrs: x.taskId ? ` data-fp-row="${fpE(x.taskId)}"` : "" }))
-            .join(""),
-        ),
+        fptSec("Coming Up") +
+          fptList(
+            C.slice(0, 3)
+              .map((x) => {
+                const st = "sub" === x.k ? SUB[x.st] : null;
+                return fptRow({
+                  lead: `<span class="fpt-dy" data-nocase>${fpE(fmtL(x.day))}</span>`,
+                  title: fpE(x.title),
+                  nocase: !0,
+                  sub: "sub" === x.k ? `<span>Sub</span>${x.trade ? `, <span data-nocase>${fpE(x.trade)}</span>` : ""}` : "work" === x.k ? `<span>${fpE(x.sub || "")}</span>` : [`<span>${x.tag || ""}</span>`, x.sub ? `<span>${fpE(x.sub)}</span>` : ""].filter(Boolean).join(", "),
+                  right: st ? `<span class="fpt-st ${st[1]}"><span>${st[0]}</span></span>` : "",
+                  attrs: x.taskId ? ` data-fp-up data-fp-row="${fpE(x.taskId)}"` : "",
+                  plain: " data-fp-up",
+                });
+              })
+              .join("") + (C.length > 3 ? more(C.length - 3, "more this week and next", "up") : ""),
+            " data-fp-coming",
+          ),
       );
   }
   return out.join("");
@@ -1196,6 +1361,7 @@ document.addEventListener("click", (e) => {
   let b;
   const p = fpJob();
   if ((b = t.closest("[data-fp-tab]"))) return e.preventDefault(), (fpTab = b.dataset.fpTab), render(), fpTop();
+  if ((b = t.closest("[data-fp-goto]"))) return e.preventDefault(), (fpTab = fpTabsFor(faMe()).some(([k]) => k === b.dataset.fpGoto) ? b.dataset.fpGoto : fpTab), render(), fpTop();
   // a changed page: the tap opens that page in the platform's viewer (which records that the person opened it)
   if ((b = t.closest("[data-fp-plansheet]"))) return e.preventDefault(), void plOpen(b.dataset.fpPlansheet);
   if ((b = t.closest("[data-fp-planack]"))) return e.preventDefault(), void fpPlanAck();
@@ -1263,9 +1429,58 @@ document.addEventListener("change", (e) => {
 
 // ---- the look: the frame's colors only ----------------------------------------------------------------------------------
 const FP_CSS = `
-body.fa-on.fa-proj #fa-bar{display:none}
-body.fa-on.fa-proj #fa-page{bottom:0}
-body.fa-on.fa-proj #fa-page > section{background:var(--fa-ground);min-height:100%;padding-bottom:24px}
+body.fa-on.fa-proj.fp-sub #fa-bar{display:none}
+body.fa-on.fa-proj.fp-sub #fa-page{bottom:0}
+body.fa-on.fa-proj #fa-page > section{background:var(--fa-ground);min-height:100%;padding-bottom:28px}
+#fa-top a.fa-ib{text-decoration:none}
+.fp-tabs{overflow-x:auto;scrollbar-width:none}
+.fp-tabs::-webkit-scrollbar{display:none}
+.fp-tn{font-style:normal;min-width:16px;height:16px;padding:0 4px;margin-left:4px;border-radius:3px;background:var(--fa-ink);color:var(--fa-card);font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;vertical-align:1px}
+#fp-body[data-fp-on="today"]{padding:0;gap:0}
+.fpt-sec{min-height:32px;display:flex;align-items:center;gap:8px;padding:6px 16px 0;font-size:12px;color:var(--fa-ink3)}
+.fpt-sec b{font-weight:700}
+.fpt-n{font-weight:700;color:var(--fa-ink)}
+.fpt-list{background:var(--fa-card);border-top:1px solid var(--fa-rule);border-bottom:1px solid var(--fa-rule);display:flex;flex-direction:column}
+.fpt-row{width:100%;display:flex;align-items:center;gap:10px;min-height:54px;padding:5px 16px;border:0;border-top:1px solid var(--fa-rule);background:none;color:var(--fa-ink);text-align:left;font:inherit}
+.fpt-list > .fpt-row:first-child{border-top:0}
+button.fpt-row{cursor:pointer}
+button.fpt-row:active{background:var(--fa-tint)}
+.fpt-row .fa-chev{color:var(--fa-ink3);flex:none;display:flex}
+.fpt-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.fpt-rt{font-size:15px;font-weight:600;line-height:1.25;color:var(--fa-ink);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.fpt-rs{font-size:12.5px;color:var(--fa-ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fpt-rs.warn{color:var(--fa-warn);font-weight:600}
+.fpt-rs.bad{color:var(--fa-bad);font-weight:600}
+.fpt-dot{width:9px;height:9px;border-radius:5px;flex:none;background:var(--fa-rule)}
+.fpt-dot.in{background:var(--fa-ok)}
+.fpt-dot.warn{background:var(--fa-warn)}
+.fpt-dot.miss{background:var(--fa-bad)}
+.fpt-st{flex:none;font-size:12.5px;font-weight:600;color:var(--fa-ink3);white-space:nowrap}
+.fpt-st.in,.fpt-st.ok{color:var(--fa-ok)}
+.fpt-st.warn{color:var(--fa-warn)}
+.fpt-st.miss{color:var(--fa-bad)}
+.fpt-ic{flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--fa-ink);border:1px solid var(--fa-rule);border-radius:4px;background:var(--fa-card);text-decoration:none;cursor:pointer;padding:0}
+.fpt-ic0{flex:none;width:44px}
+.fpt-pc{flex:none;width:74px;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.fpt-pc b{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.fpt-pc i{display:block;width:74px;height:6px;background:var(--fa-tint);border-radius:1px;position:relative;overflow:hidden}
+.fpt-pc u{position:absolute;left:0;top:0;bottom:0;background:var(--fa-ink)}
+.fpt-more{min-height:44px}
+.fpt-more .fpt-rs{font-size:13px;color:var(--fa-ink2)}
+.fpt-more > b{flex:none;font-size:13px;font-weight:700}
+.fpt-dy{flex:none;width:74px;font-size:12.5px;font-weight:600;color:var(--fa-ink2)}
+.fp-plan.fpt-plan{border-radius:0;border-bottom:1px solid var(--fa-rule)}
+.fpt-plan .fp-sheet{padding-left:16px;padding-right:16px}
+.fpt-alert{display:flex;align-items:center;gap:12px;padding:8px 16px}
+.fpt-am{flex:1;min-width:0;min-height:44px;display:flex;flex-direction:column;justify-content:center;gap:1px;border:0;background:none;text-align:left;font:inherit;color:var(--fa-ink);padding:0}
+button.fpt-am{cursor:pointer}
+.fpt-am b{font-size:15px;font-weight:700}
+.fpt-al{font-size:12.5px;color:var(--fa-ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fp-body[data-fp-on="today"] .fp-btn{min-height:44px;border-radius:4px;font-size:14px;font-weight:700;padding:0 14px}
+.fpt-list.fp-tk .tkr-row{min-height:54px;padding:5px 16px}
+.fpt-list.fp-tk .tkr-mid b{font-size:15px}
+.fpt-list.fp-tk .tkr-m{font-size:12.5px;color:var(--fa-ink3)}
+.fpt-list.fp-tk .btn,.fpt-list.fp-tk .tkr-done{border-radius:4px;border:1.5px solid var(--fa-ink);font-size:14px;font-weight:700}
 .fp-head{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px}
 .fp-ht{font-size:18px;font-weight:700;color:var(--fa-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fp-hs{font-size:12px;color:var(--fa-ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -2347,4 +2347,18 @@ esAdd({
   "Finish the Day": "Terminar el Día",
   "The app cannot read your location. Clock in by hand.": "La app no puede leer tu ubicación. Poncha a mano.",
   "Your clock and your hours show here once the office links you to your employee record.": "Tu reloj y tus horas aparecen aquí cuando la oficina te conecte con tu registro de empleado.",
+  // the project page's Today (12-31, docs/design/field/project_proposed_today.png); not yet reviewed
+  "Here Today": "Aquí Hoy",
+  "Work Today": "Trabajo de Hoy",
+  "Due Today": "Para Hoy",
+  "Not in yet": "No ha llegado",
+  "No-show": "No se presentó",
+  "On site": "En la obra",
+  "Expected": "Se espera",
+  "of": "de",
+  "more phase running": "fase más en curso",
+  "more phases running": "fases más en curso",
+  "more this week and next": "más esta semana y la próxima",
+  "Milestone": "Hito",
+  "through": "hasta",
 });

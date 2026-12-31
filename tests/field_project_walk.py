@@ -102,7 +102,22 @@ TODAY_TRUTH = """(pid) => { const p = DB.projects.find((x) => x.id === pid), td 
   const dels = (DB.pos || []).filter((po) => po.projectId === pid && ['issued', 'partial'].includes(po.status) && po.expected === td).length + (p.materials || []).filter((m) => m.eta === td && 'on-site' !== m.status).length;
   const subs = ((DB.field || {}).subs || []).filter((s) => s.projectId === pid && s.date === td).length;
   const plan = plSheets(pid, { current: true }).filter((s) => s.issuedOn === td).length;
-  return { day: work + ms + insp + dels + subs, plan, mine: tkMineOpen(msgMe().id).filter((t) => t.projectId === pid).length }; }"""
+  const now = appNowIso(), inNow = new Set((DB.time || []).filter((t) => t.date === td && t.projectId === pid && (!t.in || t.in <= now) && (!t.out || t.out > now)).map((t) => t.empId)).size;
+  const onsite = ((DB.field || {}).subs || []).filter((s) => s.projectId === pid && s.date === td && 'onsite' === s.status).length;
+  const clocked = new Set((DB.time || []).filter((t) => t.date === td && t.projectId === pid && (!t.in || t.in <= now)).map((t) => t.empId)).size;
+  return { work, due: ms + insp + dels, subs, inNow: inNow + onsite, clocked, plan, mine: tkMineOpen(msgMe().id).filter((t) => t.projectId === pid).length }; }"""
+# what the Today tab draws (Alan, 12-31, docs/design/field/project_proposed_today.png)
+TODAY_DRAWN = """() => { const q = (s) => [...document.querySelectorAll('#fa-page ' + s)], vis = (e) => !!e && e.getClientRects().length > 0, n = (s) => +(((document.querySelector('#fa-page ' + s) || {}).innerText || '-1').trim().split(/\\s+/)[0]);
+  const here = q('[data-fp-here]').map((r) => ({ st: r.dataset.fpHere, txt: r.innerText.replace(/\\s+/g, ' ').trim(), call: !!r.querySelector('[data-fp-call], [data-fp-chatwith]') }));
+  const bar = document.getElementById('fa-bar'), top = document.getElementById('fa-top');
+  return { work: q('[data-fp-day="work"]').length, workN: n('[data-fp-work-n]'), more: +((document.querySelector('#fa-page [data-fp-more="work"] [data-fp-more-n]') || {}).innerText || 0), moreGo: !!document.querySelector('#fa-page button[data-fp-more="work"][data-fp-goto="sched"]'),
+    due: q('[data-fp-day]').filter((r) => 'work' !== r.dataset.fpDay).length, here, hereHead: ((document.querySelector('#fa-page [data-fp-here-n]') || {}).innerText || '').replace(/\\s+/g, ' ').trim(),
+    up: q('[data-fp-up]').length, upMore: +((document.querySelector('#fa-page [data-fp-more="up"] [data-fp-more-n]') || {}).innerText || 0), pct: q('[data-fp-day="work"] .fpt-pc b').map((b) => b.innerText),
+    plan: +((document.querySelector('#fa-page [data-fp-planchange]') || {}).dataset || {}).fpPlanchange || 0, review: !!document.querySelector('#fa-page [data-fp-planchange] [data-fp-review]'),
+    first: !!document.querySelector('#fp-body > [data-fp-planchange]:first-child'), mine: q('[data-fp-mine] [data-tkopen]').length, mineN: n('[data-fp-mine-n]'),
+    tabN: Object.fromEntries(q('[data-fp-tabn]').map((i) => [i.dataset.fpTabn, +i.innerText])), bar: vis(bar), plus: bar ? Math.round(bar.querySelector('.fa-plus').getBoundingClientRect().width) : 0,
+    contact: ((top.querySelector('[data-fp-contact]') || {}).innerText || '').replace(/\\s+/g, ' ').trim(), call: (top.querySelector('a[data-fp-call]') || { getAttribute: () => '' }).getAttribute('href') || '', chat: (top.querySelector('[data-fp-chatwith]') || { dataset: {} }).dataset.fpChatwith || '',
+    round: q('.fpt-list, .fpt-row, .fpt-ic, #fp-body .fp-btn, .fpt-plan').map((e) => parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0).reduce((a, b) => Math.max(a, b), 0) }; }"""
 DOCS_TRUTH = """(pid) => { const p = DB.projects.find((x) => x.id === pid), S2 = plSheets(pid, { current: true }), fids = new Set(plDB().sheets.map((s) => s.fileId).filter(Boolean));
   const other = (p.files || []).filter((f) => !fids.has(f.id) && 'photo' !== f.cat && 'receipt' !== f.cat && !fileIsMoney(f)).length;
   return { total: S2.length + other }; }"""
@@ -160,12 +175,34 @@ async def main():
         s = await open_project(pg, who)
         step(s['tabs'] == ['today', 'docs', 'photos', 'people', 'sched', 'tasks'], f'{who}: six tabs, Today first, Schedule among them ({s["tabs"]})')
         T = await pg.evaluate(TODAY_TRUTH, PID)
-        got = await pg.evaluate("""() => ({ day: document.querySelectorAll('#fa-page [data-fp-day]').length, plan: +((document.querySelector('#fa-page [data-fp-planchange]') || {}).dataset || {}).fpPlanchange || 0,
-            review: !!document.querySelector('#fa-page [data-fp-planchange] [data-fp-review]'), first: !!document.querySelector('#fa-page section > [data-fp-planchange]:first-child, #fp-body > [data-fp-planchange]:first-child'),
-            mine: document.querySelectorAll('#fa-page [data-fp-mine] [data-tkopen]').length, mineN: +((document.querySelector('#fa-page [data-fp-mine-n]') || {}).innerText || -1) })""")
-        step(T['day'] >= 1 and got['day'] == T['day'], f'{who}: Today lists what is on the job today: work, inspections, deliveries, subs (rows {got["day"]}, records {T["day"]})')
-        step(T['plan'] >= 1 and got['plan'] == T['plan'] and got['review'] and got['first'], f'{who}: a plan change made today is at the top of Today with Review (shown {got["plan"]}, sheets revised today {T["plan"]})')
+        got = await pg.evaluate(TODAY_DRAWN)
+        step(T['work'] >= 1 and got['work'] >= 1 and got['work'] + got['more'] == T['work'] and got['workN'] == got['work'] and (got['more'] == 0 or got['moreGo']),
+             f'{who}: Work Today lists each running phase once: the ones with someone on them, the rest one tap away in Schedule (rows {got["work"]}, count {got["workN"]}, more {got["more"]}, running {T["work"]})')
+        step(got['due'] == T['due'], f'{who}: what is due today that is not a phase (inspections, deliveries, milestones) has a row each (rows {got["due"]}, records {T["due"]})')
+        H = got['here']
+        nin = len([h for h in H if h['st'] == 'in'])
+        step(len(H) >= T['clocked'] + T['subs'] and nin == T['inNow'] and got['hereHead'] == f'{nin} of {len(H)}',
+             f'{who}: Here Today has everyone clocked in on the job today and the subs booked for today, and its count equals its rows ({got["hereHead"]!r}, rows {len(H)}, in {nin}, records in {T["inNow"]}, clocked {T["clocked"]}, subs {T["subs"]})')
+        miss = [h for h in H if h['st'] in ('miss', 'warn', 'due')]
+        step(any('Since' in h['txt'] for h in H if h['st'] == 'in') and all(h['call'] for h in miss if 'Angel' not in h['txt']) and not any(h['call'] for h in H if h['st'] in ('in', 'left')),
+             f'{who}: he sees when each person clocked in, and Call is on the ones who are not here ({[h["txt"] for h in H][:6]})')
+        step(got['plan'] >= 1 and got['plan'] == T['plan'] and got['review'] and got['first'], f'{who}: a plan change made today is at the top of Today with Review (shown {got["plan"]}, sheets revised today {T["plan"]})')
         step(T['mine'] >= 1 and got['mine'] == T['mine'] and got['mineN'] == T['mine'], f'{who}: his own tasks on this job are on Today, the count equals the rows (rows {got["mine"]}, count {got["mineN"]}, tkMineOpen {T["mine"]})')
+        step(got['tabN'].get('tasks') == T['mine'] and got['tabN'].get('docs') == got['plan'], f'{who}: the Tasks tab counts Needs You and the Documents tab counts the changed sheets ({got["tabN"]}, mine {T["mine"]}, sheets {got["plan"]})')
+        step(got['bar'] and got['plus'] == 64 and 'PM' in got['contact'] and 'Alan' in got['contact'] and got['call'].startswith('tel:') and got['chat'] == 'u_alan',
+             f'{who}: the bottom menu stays inside the job, and the top names the PM with Call and Chat (bar {got["bar"]}, plus {got["plus"]}, {got["contact"]!r}, {got["call"]!r}, chat {got["chat"]!r})')
+        step(got['up'] >= 1 and got['up'] <= 3 and got['round'] <= 4, f'{who}: Coming Up shows three at most, the rest in Schedule ({got["up"]} rows, {got["upMore"]} more), and Today\'s corners are squared (largest radius {got["round"]}px)')
+        # Create from inside the job is about this job; a screen inside the job (a phase) takes the whole height
+        await tap(pg, '#fa-bar [data-fa-tab="plus"]')
+        cj = await pg.evaluate("() => ({ sheet: document.getElementById('fa-sheet').classList.contains('on'), here: typeof fgHere === 'function' ? fgHere() : '' })")
+        await pg.evaluate("() => { faSheetOn = false; render(); }")
+        await tap(pg, '#fa-page button[data-fp-day="work"]')
+        ph = await pg.evaluate("() => ({ own: ([...document.querySelectorAll('#fa-page > [data-fa-screen]')][0] || { dataset: {} }).dataset.faScreen, bar: document.getElementById('fa-bar').getClientRects().length > 0 })")
+        await pg.evaluate("() => faBack()")
+        await pg.wait_for_timeout(300)
+        back = await pg.evaluate("() => ({ tab: fpTab, bar: document.getElementById('fa-bar').getClientRects().length > 0 })")
+        step(cj['sheet'] and cj['here'] == PID and ph['own'] == 'phase' and not ph['bar'] and back['tab'] == 'today' and back['bar'],
+             f'{who}: Create opens from inside the job and is about this job; a phase opens on the whole screen and Back returns to Today ({cj}, {ph}, {back})')
         await rules(pg, who, 'Today')
         await shot(pg, '6e_today_foreman')
         await tap(pg, '#fa-page [data-fp-review]')
@@ -335,6 +372,12 @@ async def main():
         await sign_in(pg, 'u_alberto')
         s = await open_project(pg, who)
         step('sched' not in s['tabs'] and s['tabs'] == ['today', 'docs', 'photos', 'people', 'tasks'], f'{who}: no Schedule tab for the crew ({s["tabs"]})')
+        T = await pg.evaluate(TODAY_TRUTH, PID)
+        got = await pg.evaluate(TODAY_DRAWN)
+        H = got['here']
+        step(len(H) == T['inNow'] and all(h['st'] == 'in' for h in H) and not any(h['call'] for h in H) and not any(w in h['txt'] for h in H for w in ('Since', 'Left', ' AM', ' PM', 'Not in', 'No-show')) and got['hereHead'] == str(len(H)),
+             f'{who}: Here Today is who is on site, by name: no clock times, nobody marked absent, no Call ({[h["txt"] for h in H]}, head {got["hereHead"]!r})')
+        step(got['work'] + got['more'] == T['work'] and not got['moreGo'] and got['up'] == 0 and got['bar'], f'{who}: Work Today is listed, with no way into the schedule and no Coming Up; the bottom menu is there (rows {got["work"]}, more {got["more"]}, up {got["up"]})')
         await rules(pg, who, 'Today')
         await shot(pg, '6e_today_crew')
         for k in ('docs', 'photos', 'people', 'tasks'):
@@ -369,9 +412,9 @@ async def main():
         await tap(pg, f'#fa-projects [data-fa-job="{PID}"]')
         await pg.wait_for_timeout(400)
         s = await screen(pg)
-        ES = await pg.evaluate("() => ({ tabs: [...document.querySelectorAll('#fa-page [data-fp-tab]')].map((b) => b.innerText.trim()), heads: [...document.querySelectorAll('#fa-page .fp-ch')].map((h) => h.innerText.split('\\n')[0].trim()) })")
+        ES = await pg.evaluate("() => ({ tabs: [...document.querySelectorAll('#fa-page [data-fp-tab] .fp-tl')].map((b) => b.innerText.trim()), heads: [...document.querySelectorAll('#fa-page .fpt-sec b')].map((h) => h.innerText.trim()), words: (document.getElementById('fp-body') || {}).innerText || '' })")
         want = ['Hoy', 'Documentos', 'Fotos', 'Personas', 'Tareas']
-        step(s['own'] == 'project' and ES['tabs'] == want and any(h.startswith('Hoy') for h in ES['heads']) and not any(h.startswith('Today') or h.startswith('Needs You') or h.startswith('On Site') for h in ES['heads']) and s['sideways'] <= 0,
+        step(s['own'] == 'project' and ES['tabs'] == want and any('Hoy' in h for h in ES['heads']) and not any(w in ES['words'] for w in ('Here Today', 'Work Today', 'Needs You', 'On site', 'more phase', 'A plan changed', 'not verified')) and s['sideways'] <= 0,
              f'{who}: in Spanish the project page\'s tabs and Today\'s headings read in Spanish, no sideways scroll ({ES}, {s["sideways"]}px)')
         await shot(pg, '6e_today_crew_es')
         await pg.evaluate("() => { DB.users.find((u) => u.id === 'u_alberto').lang = 'en'; save(); render(); }")

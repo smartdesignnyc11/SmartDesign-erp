@@ -624,7 +624,7 @@ function faDraw() {
   bar.setAttribute("aria-label", "Field app");
   const barHtml = FA_BAR.map(([k, t, ic]) =>
     "plus" === k
-      ? `<button type="button" class="fa-tab fa-tab-plus" data-fa-tab="plus" aria-label="${t}" aria-expanded="${faSheetOn}"><span class="fa-plus ${own && "clock" !== faScr ? "" : "soft"}" ${own && "clock" !== faScr ? "data-fa-primary" : ""}>${faSvg(ic, 32, 2.4)}</span></button>`
+      ? `<button type="button" class="fa-tab fa-tab-plus" data-fa-tab="plus" aria-label="${t}" aria-expanded="${faSheetOn}"><span class="fa-plus ${own && "clock" !== faScr && !proj ? "" : "soft"}" ${own && "clock" !== faScr && !proj ? "data-fa-primary" : ""}>${faSvg(ic, 32, 2.4)}</span></button>`
       : item(k, ic, t, "todo" === k && n ? `<span class="fa-n fa-tn" aria-label="${n} to do">${n}</span>` : ""),
   ).join("");
   bar.innerHTML !== barHtml && (bar.innerHTML = barHtml);
