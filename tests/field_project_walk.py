@@ -238,8 +238,15 @@ async def main():
         s = await tab(pg, 'photos')
         n = await pg.evaluate("() => document.querySelectorAll('#fa-page [data-fp-photo]').length")
         want = await pg.evaluate("(pid) => (DB.photos || []).filter((x) => x.projectId === pid && 'receipt' !== x.source && !/^receipt/i.test(x.caption || '')).length", PID)
-        cnt = await pg.evaluate("() => +((document.querySelector('#fa-page [data-fp-photos-n]') || {}).innerText || -1)")
-        step(want >= 1 and n == want and cnt == n, f'{who}: Photos shows the job\'s photos, the count equals the tiles ({n} tiles, count {cnt}, records {want})')
+        # grouped by the day each was taken, newest day first (Alan, 2027-01-01: "Photos should be grouped by date")
+        G = await pg.evaluate("""(pid) => { const day = (x) => String(x.at || x.date || '').slice(0, 10), rec = Object.fromEntries((DB.photos || []).filter((x) => x.projectId === pid).map((x) => [x.id, day(x)]));
+          const heads = [...document.querySelectorAll('#fa-page [data-fp-photos-day]')];
+          return heads.map((h) => { const grid = h.nextElementSibling, tiles = [...grid.querySelectorAll('[data-fp-photo]')];
+            return { d: h.dataset.fpPhotosDay, head: h.innerText.replace(/\\s+/g, ' ').trim(), n: +h.querySelector('[data-fp-photos-n]').innerText, tiles: tiles.length, right: tiles.every((t) => rec[t.dataset.fpPhoto] === h.dataset.fpPhotosDay) }; }); }""", PID)
+        days = [g['d'] for g in G]
+        cnt = sum(g['n'] for g in G)
+        step(want >= 1 and n == want and cnt == n and all(g['n'] == g['tiles'] and g['right'] for g in G) and days == sorted(days, reverse=True) and len(set(days)) == len(days),
+             f'{who}: Photos are grouped by the day taken, newest day first; every tile is under its own date and each day\'s count equals its tiles ({n} tiles, records {want}, days {[(g["head"]) for g in G][:5]})')
         await rules(pg, who, 'Photos')
         await shot(pg, '6_photos_foreman')
         await tap(pg, '#fa-page [data-fp-photo]')

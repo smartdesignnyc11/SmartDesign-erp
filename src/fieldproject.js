@@ -684,10 +684,22 @@ function fpFolderHtml(p) {
 }
 
 // ---- Photos -----------------------------------------------------------------------------------------------------------
+// Photos, grouped by the day each was taken, newest day first (Alan, 2027-01-01: "Photos should be grouped by date")
 function fpPhotosHtml(p) {
   const L = fpPhotos(p);
   if (!L.length) return fpCard("", fpEmpty("No photos on this job yet"));
-  return fpCard(`<span>Photos</span> ${fpCnt(L.length, " data-fp-photos-n")}`, fpGrid(L));
+  const td = today(),
+    yd = fpDay(td, -1),
+    days = [],
+    by = {};
+  L.forEach((x) => {
+    const d = /^\d{4}-\d{2}-\d{2}/.test(String(x.at || x.date || "")) ? String(x.at || x.date).slice(0, 10) : "";
+    by[d] || ((by[d] = []), days.push(d));
+    by[d].push(x);
+  });
+  days.sort((a, b) => (a && b ? b.localeCompare(a) : a ? -1 : b ? 1 : 0));
+  const name = (d) => (!d ? "<span>No date</span>" : `${d === td ? "<span>Today</span>, " : d === yd ? "<span>Yesterday</span>, " : ""}<span data-nocase>${fpE(fmtL(d))}${d.slice(0, 4) === td.slice(0, 4) ? "" : ", " + d.slice(0, 4)}</span>`);
+  return days.map((d) => `<div class="fpt-sec" data-fp-photos-day="${fpE(d)}"><b>${name(d)}</b><span class="fpt-n" data-fp-photos-n>${by[d].length}</span></div><div class="fpt-gridwrap">${fpGrid(by[d])}</div>`).join("");
 }
 const fpGrid = (L) =>
   `<div class="fp-grid">${L.map((x) => `<button type="button" class="fp-ph" data-fp-photo="${fpE(x.id)}" aria-label="Photo: ${fpE(x.caption || "")}"><img data-pstimg="${fpE(x.id)}|thumb" alt=""></button>`).join("")}</div>`;
@@ -1382,7 +1394,8 @@ document.addEventListener("click", (e) => {
   if ((b = t.closest("[data-fp-file]"))) return e.preventDefault(), p && (!S || S.id !== p.id) && setCurrent(p.id), void openFile(b.dataset.fpFile);
   if ((b = t.closest("[data-fp-photo]"))) {
     e.preventDefault();
-    const ids = [...b.closest(".fp-grid").querySelectorAll("[data-fp-photo]")].map((x) => x.dataset.fpPhoto);
+    // the viewer pages through every photo on the screen, across the days
+    const ids = [...(b.closest("[data-fp-root]") || b.closest(".fp-grid")).querySelectorAll("[data-fp-photo]")].map((x) => x.dataset.fpPhoto);
     return void pstLightbox(b.dataset.fpPhoto, ids);
   }
   if ((b = t.closest("button[data-fp-person]"))) {
@@ -1436,7 +1449,10 @@ body.fa-on.fa-proj #fa-page > section{background:var(--fa-ground);min-height:100
 .fp-tabs{overflow-x:auto;scrollbar-width:none}
 .fp-tabs::-webkit-scrollbar{display:none}
 .fp-tn{font-style:normal;min-width:16px;height:16px;padding:0 4px;margin-left:4px;border-radius:3px;background:var(--fa-ink);color:var(--fa-card);font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;vertical-align:1px}
-#fp-body[data-fp-on="today"]{padding:0;gap:0}
+#fp-body[data-fp-on="today"],#fp-body[data-fp-on="photos"]{padding:0;gap:0}
+.fpt-gridwrap{background:var(--fa-card);border-top:1px solid var(--fa-rule);border-bottom:1px solid var(--fa-rule);padding:8px 16px}
+.fpt-gridwrap .fp-grid{gap:4px;padding:0}
+.fpt-gridwrap .fp-ph{border-radius:2px}
 .fpt-sec{min-height:32px;display:flex;align-items:center;gap:8px;padding:6px 16px 0;font-size:12px;color:var(--fa-ink3)}
 .fpt-sec b{font-weight:700}
 .fpt-n{font-weight:700;color:var(--fa-ink)}
