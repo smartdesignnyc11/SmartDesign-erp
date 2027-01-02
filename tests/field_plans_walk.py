@@ -320,7 +320,7 @@ async def main():
         step(bool(P) and P['verified'] >= 2 and P['co'] >= 2 and 'Start Change Order' not in P['buttons'] and not MONEY.findall(P['text']), f'foreman: reads verified by the PM and a possible change order, with no amount and no way to start one ({P and P["buttons"]})')
         await open_project(pg)
         await tab(pg, 'docs')
-        F = await pg.evaluate("() => [...document.querySelectorAll('#fa-page [data-fp-folder]')].map((r) => (r.querySelector('.fp-rt') || {}).innerText || '')")
+        F = await pg.evaluate("() => [...document.querySelectorAll('#fa-page [data-fp-folders] > *')].map((r) => (r.querySelector('.fpt-rt') || {}).innerText || '')")
         step(F[:9] == ['Architectural', 'LPC', 'Interior Design', 'Millwork', 'CD Set', 'MEP', 'Sprinklers', 'Structural', 'Spec Sheets'], f'foreman: Documents shows the nine folders in Alan\'s order ({F})')
         await pg.evaluate("() => { DB.users.find((u) => u.id === 'u_alberto').lang = 'es'; save(); }")
         await sign_in(pg, 'u_alberto')

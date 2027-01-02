@@ -297,12 +297,26 @@ async def main():
         s = await tab(pg, 'people')
         P = await pg.evaluate("() => [...document.querySelectorAll('#fa-page [data-fp-person]')].map((r) => r.dataset.fpPerson)")
         step(len(P) >= 2 and 'u_alberto' in P and 'u_alan' in P and 'u_angel' in P, f'{who}: People lists the job\'s crew and its PM ({P})')
+        # People to the standard (Alan, 01-02): a flat list, a dot on whoever is clocked in on the job now, Call and the subs for those who run it
+        PP = await pg.evaluate("""(pid) => { const td = today(), now = appNowIso(), inEmp = new Set((DB.time || []).filter((x) => x.date === td && x.projectId === pid && (!x.in || x.in <= now) && (!x.out || x.out > now)).map((x) => x.empId));
+          const E = Object.fromEntries((DB.employees || []).map((e) => [e.id, e])), inName = new Set([...inEmp].map((id) => (E[id] || {}).name).filter(Boolean));
+          const rows = [...document.querySelectorAll('#fa-page [data-fp-people] [data-fp-person]')], U = Object.fromEntries(DB.users.map((x) => [x.id, x]));
+          const subs = [...new Set(((DB.field || {}).subs || []).filter((x) => x.projectId === pid && x.vendor).map((x) => x.vendor))];
+          return { n: +((document.querySelector('#fa-page [data-fp-people-n]') || {}).innerText || -1), rows: rows.length,
+            dots: rows.filter((r) => r.querySelector('[data-fp-on-site]')).map((r) => r.dataset.fpPerson).sort(), want: rows.map((r) => r.dataset.fpPerson).filter((id) => U[id] && (inEmp.has(U[id].empId) || inName.has(U[id].name))).sort(),
+            calls: rows.filter((r) => r.querySelector('a[data-fp-call][href^="tel:"]')).length, chats: rows.filter((r) => r.querySelector('[data-fp-chatwith]')).length,
+            subRows: document.querySelectorAll('#fa-page [data-fp-subs] [data-fp-subrow]').length, subN: +((document.querySelector('#fa-page [data-fp-subs-n]') || {}).innerText || 0), subWant: subs.length,
+            round: [...document.querySelectorAll('#fa-page #fp-body *')].filter((e) => e.getBoundingClientRect().width > 30 && parseFloat(getComputedStyle(e).borderTopLeftRadius) > 4).map((e) => e.className).slice(0, 4) }; }""", PID)
+        step(PP['n'] == PP['rows'] == len(P) and PP['dots'] == PP['want'] and PP['chats'] == len(P) - 1 and PP['calls'] >= 1 and PP['subRows'] == PP['subN'] == PP['subWant'] and not PP['round'],
+             f'{who}: People counts its rows, marks exactly the people clocked in on the job now, gives Chat on everyone else and Call, lists the job\'s subs, and has squared corners ({PP})')
         await rules(pg, who, 'People')
         await shot(pg, '6_people_foreman')
         # Schedule: List first
         s = await tab(pg, 'sched')
         L = await pg.evaluate("() => ({ mode: (document.querySelector('#fa-page [data-fp-mode][aria-selected=true]') || {}).dataset?.fpMode || '', heads: [...document.querySelectorAll('#fa-page [data-fp-when]')].map((h) => h.dataset.fpWhen), rows: document.querySelectorAll('#fa-page [data-fp-row]').length, edit: document.querySelectorAll('#fa-page input:not([type=radio]), #fa-page [contenteditable], #fa-page [draggable=true]').length })")
         step(L['mode'] == 'list' and L['rows'] >= 1 and L['heads'] and L['heads'][0] == 'today', f'{who}: Schedule opens on its List, today first ({L})')
+        rd = await pg.evaluate("() => ({ round: [...document.querySelectorAll('#fa-page #fp-body *')].filter((e) => e.getBoundingClientRect().width > 30 && parseFloat(getComputedStyle(e).borderTopLeftRadius) > 4).map((e) => String(e.className)).slice(0, 4), pad: Math.round((document.querySelector('#fa-page [data-fp-when] .fp-row') || document.body).getBoundingClientRect().left) })")
+        step(not rd['round'] and rd['pad'] == 0, f'{who}: the Schedule list is flat on the ground with squared corners ({rd})')
         step(L['edit'] == 0, f'{who}: the schedule cannot be changed from the field (no field, drag or edit on it: {L["edit"]})')
         await rules(pg, who, 'the schedule list')
         await shot(pg, '6f_schedule_list_foreman')
@@ -411,6 +425,8 @@ async def main():
         s = await tab(pg, 'tasks')
         TK = await pg.evaluate("() => ({ mine: document.querySelectorAll('#fa-page [data-fp-tasks-mine] [data-tkopen]').length, n: +((document.querySelector('#fa-page [data-fp-tasks-mine-n]') || {}).innerText || -1), want: tkMineOpen(msgMe().id).filter((t) => t.projectId === 'p121').length, all: (document.getElementById('fa-page') || {}).innerText || '' })")
         step(TK['want'] >= 1 and TK['mine'] == TK['want'] and TK['n'] == TK['want'] and 'Fire blocking' in TK['all'], f'{who}: Tasks shows his own on this job (count {TK["n"]}, rows {TK["mine"]}, tkMineOpen {TK["want"]}) and the one he gave Alberto')
+        TS = await pg.evaluate("() => ({ head: ((document.querySelector('#fa-page .fp-ch span') || {}).innerText || '').trim(), meta: [...document.querySelectorAll('#fa-page [data-fp-tasks-mine] .tkr-m')].map((m) => m.innerText), job: msgJobName(DB.projects.find((x) => x.id === 'p121')), round: [...document.querySelectorAll('#fa-page #fp-body *')].filter((e) => e.getBoundingClientRect().width > 30 && parseFloat(getComputedStyle(e).borderTopLeftRadius) > 4).map((e) => String(e.className)).slice(0, 4) })")
+        step(TS['head'] == 'Needs You' and not any(TS['job'] in m for m in TS['meta']) and not TS['round'], f'{who}: Tasks calls his list what Today calls it, does not repeat the job\'s name under each task, and has squared corners ({TS})')
         await rules(pg, who, 'Tasks')
         await shot(pg, '6_tasks_foreman')
 
@@ -430,6 +446,10 @@ async def main():
         for k in ('docs', 'photos', 'people', 'tasks'):
             await tab(pg, k)
             await rules(pg, who, k)
+        await tab(pg, 'people')
+        CP = await pg.evaluate("() => ({ rows: document.querySelectorAll('#fa-page [data-fp-people] [data-fp-person]').length, calls: document.querySelectorAll('#fa-page #fp-body a[data-fp-call]').length, subs: document.querySelectorAll('#fa-page [data-fp-subs]').length, marks: document.querySelectorAll('#fa-page select[data-fp-lead]').length, chats: document.querySelectorAll('#fa-page [data-fp-people] [data-fp-chatwith]').length })")
+        step(CP['rows'] >= 2 and CP['chats'] == CP['rows'] - 1 and not CP['calls'] and not CP['subs'] and not CP['marks'], f'{who}: the crew see the team and can message each of them; no Call, no subs, no marks ({CP})')
+        await tab(pg, 'tasks')
         TK = await pg.evaluate("() => ({ mine: [...document.querySelectorAll('#fa-page [data-fp-tasks-mine] [data-tkopen]')].map((r) => r.innerText.split('\\n')[0]), n: +((document.querySelector('#fa-page [data-fp-tasks-mine-n]') || {}).innerText || -1) })")
         step(TK['n'] >= 1 and len(TK['mine']) == TK['n'] and any('Fire blocking' in x for x in TK['mine']), f'{who}: the task the foreman gave him is on his Tasks for this job ({TK})')
         await shot(pg, '6_tasks_crew')

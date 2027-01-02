@@ -7,12 +7,12 @@ Source: the taste round of 2026-12-30 (`docs/design/taste/pair1.png` to `pair7.p
 ## How a screen gets made
 
 1. **Brief.** Who is on the screen, where they are standing, and the one thing they came to do. What is left off, and where it went.
-2. **Picture.** The screen at phone size (390 px), drawn to this standard, before any code.
-3. **His mark-up.** Keep, remove, change.
-4. **Code.**
-5. **Proof.** A picture of the built screen beside the approved one. They must match.
+2. **Build it to this standard.** Walk the screen as the person first. (Until 2027-01-02 a picture he approved came before any code. On 01-02 he said: "you can do these things without asking me".)
+3. **Proof.** The net green, then a picture of the built screen at phone size (390 px), uploaded to the field test site.
+4. **Tell him after,** with the built screen, what changed and how it differs from what he last saw.
+5. **His mark-up.** Keep, remove, change. His mark-up is built the same way.
 
-No interface code without an approved picture. A page of the ERP is never shown inside the field app.
+The standing go covers bringing a field screen to this standard. It does not cover a new capability, a change to what a role may see or do, the live site, or the ERP: those go to him first. A page of the ERP is never shown inside the field app.
 
 ## What he picked
 
@@ -59,6 +59,7 @@ No interface code without an approved picture. A page of the ERP is never shown 
 | Project page, Today tab | `docs/design/field/project_proposed_today.png` | "go with your recommendations" (12-31): the bottom menu stays inside a job, crew see names only. He did not mark the picture up; it is his to mark up. | `src/fieldproject.js`, 12-31 | `docs/design/field/project_today_built_beside.png` |
 | Project page, Photos tab | None: built on his words | "Photos should be grouped by date" (01-01) | `src/fieldproject.js`, 01-01 | `docs/design/field/project_photos_built.png` |
 | Project page, Documents tab | `docs/design/field/project_proposed_docs.png` | "It's good" (01-02; not marked up) | `src/fieldproject.js`, 01-02 | `docs/design/field/project_docs_built.png`. Differences: 5 changed sheets in the records, 3 drawn; the folder's search hint is "Search in this folder"; the PM sees New Revision above the search |
+| Project page: People, Schedule, Tasks | None: built under the standing go (01-02) | Shown to him after | `src/fieldproject.js`, 01-02 | `docs/design/field/project_people_sched_tasks_built.png` |
 | Clock page | `docs/design/field/clock_proposed.png` (one ring), also the page shown in the bar pictures | His picks 1B and 2B, then "go back to one ring" (12-30). He has not said the word yes to this picture; it was built on those words and is his to mark up. | `src/fieldclockpage.js`, 12-30 | `docs/design/field/clock_built_beside.png` |
 
 Known differences between the built screens and the pictures:

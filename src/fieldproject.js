@@ -765,25 +765,61 @@ const fpGrid = (L) =>
   `<div class="fp-grid">${L.map((x) => `<button type="button" class="fp-ph" data-fp-photo="${fpE(x.id)}" aria-label="Photo: ${fpE(x.caption || "")}"><img data-pstimg="${fpE(x.id)}|thumb" alt=""></button>`).join("")}</div>`;
 
 // ---- People -------------------------------------------------------------------------------------------------------------
+// People, to the standard (Alan, 01-02: "you can do these things without asking me"): one flat list of the job's own
+// people, a green dot on whoever is clocked in on it now, Chat on each, Call for those who run the job; then the subs
+// on the job with their lead, for those who run it.
+function fpSubsOf(p) {
+  const out = [];
+  (((DB.field || {}).subs) || [])
+    .filter((x) => x.projectId === p.id && x.vendor)
+    .forEach((x) => {
+      const r = out.find((y) => y.vendor === x.vendor);
+      r ? ((r.phone = r.phone || x.phone || ""), (r.lead = r.lead || x.lead || ""), (r.trade = r.trade || x.trade || "")) : out.push({ vendor: x.vendor, trade: x.trade || "", lead: x.lead || "", phone: x.phone || "" });
+    });
+  return out.sort((a, b) => a.vendor.localeCompare(b.vendor));
+}
 function fpPeopleHtml(p, u) {
   const L = fpPeople(p),
-    mark = fpMayMark(u);
-  if (!L.length) return fpCard("", fpEmpty("Nobody is on this job's crew yet"));
-  return fpCard(
-    `<span>People</span> ${fpCnt(L.length)}`,
-    L.map((x) => {
+    mark = fpMayMark(u),
+    boss = fpSeesTimes(u);
+  if (!L.length) return fptList(`<div class="fpt-row"><span class="fpt-mid"><span class="fpt-rs">Nobody is on this job's crew yet</span></span></div>`);
+  const inNow = fpHere(p).filter((r) => "p" === r.k && "in" === r.st),
+    isIn = (x) => inNow.some((r) => (r.usr && r.usr.id === x.id) || r.name === x.name),
+    // a role is a label: Title Case
+    role = (x) => String(FP_LEAD[fpLeadOf(p, x)] || ("undefined" != typeof ROLE_NAMES && ROLE_NAMES[x.role]) || x.role || "").replace(/(^|[\s/-])([a-z])/g, (m, a, b) => a + b.toUpperCase()),
+    rows = L.map((x) => {
       const me = x.id === u.id,
+        on = isIn(x),
         lead = fpLeadOf(p, x),
-        inner = `<span class="fc-av" aria-hidden="true" data-nocase>${fpE(String(x.name || "?").charAt(0).toUpperCase())}</span><span class="fp-mid"><span class="fp-rt"><span data-nocase>${fpE(x.name)}</span>${me ? " <span>(you)</span>" : ""}</span><span class="fp-rs" data-fp-rolename>${fpE(fpRoleName(x, p))}</span></span>`;
-      // a PM or the owner marks a crew member lead plumber, lead electrician or assistant foreman on this job
-      if (mark && "crew" === x.role)
-        return `<div class="fp-row" data-fp-person="${fpE(x.id)}">${inner}<select class="fp-leadsel" data-fp-lead="${fpE(x.id)}" aria-label="Mark on this job: ${fpE(x.name)}">${[["", "Crew"]]
-          .concat(Object.entries(FP_LEAD))
-          .map(([k, l]) => `<option value="${k}"${k === lead ? " selected" : ""}>${l}</option>`)
-          .join("")}</select><button type="button" class="fa-ib" data-fp-chatwith="${fpE(x.id)}" aria-label="Message ${fpE(x.name)}">${fpSvg("chat", 20)}</button></div>`;
-      return me ? `<div class="fp-row" data-fp-person="${fpE(x.id)}">${inner}</div>` : `<button type="button" class="fp-row" data-fp-person="${fpE(x.id)}" aria-label="Message ${fpE(x.name)}">${inner}<span class="fp-right fp-ic">${fpSvg("chat", 20)}</span></button>`;
+        // a PM or the owner marks a crew member lead plumber, lead electrician or assistant foreman on this job
+        sel =
+          mark && "crew" === x.role
+            ? `<select class="fp-leadsel" data-fp-lead="${fpE(x.id)}" aria-label="Mark on this job: ${fpE(x.name)}">${[["", "Crew"]]
+                .concat(Object.entries(FP_LEAD))
+                .map(([k, l]) => `<option value="${k}"${k === lead ? " selected" : ""}>${l}</option>`)
+                .join("")}</select>`
+            : "",
+        reach = me ? "" : `${boss ? fpCallHtml(x.phone, "fpt-ic") : ""}<button type="button" class="fpt-ic" data-fp-chatwith="${fpE(x.id)}" aria-label="Message ${fpE(x.name)}">${fpSvg("chat", 20)}</button>`;
+      return fptRow({
+        lead: `<span class="fpt-dot${on ? " in" : ""}"${on ? " data-fp-on-site" : ""}></span>`,
+        title: `<span data-nocase>${fpE(x.name)}</span>${me ? " <span>(you)</span>" : ""}`,
+        sub: `<span data-fp-rolename>${fpE(role(x))}</span>${on ? ` · <span class="fpp-on">On site</span>` : ""}`,
+        tail: sel + reach,
+        plain: ` data-fp-person="${fpE(x.id)}"`,
+      });
     }).join(""),
-  );
+    S = boss ? fpSubsOf(p) : [],
+    subs = S.map((x) =>
+      fptRow({
+        lead: `<span class="fpt-dot"></span>`,
+        title: fpE(x.vendor),
+        nocase: !0,
+        sub: [x.trade ? `<span data-nocase>${fpE(x.trade)}</span>` : "", x.lead ? `<span data-nocase>${fpE(x.lead)}</span>` : ""].filter(Boolean).join(" · "),
+        tail: fpCallHtml(x.phone, "fpt-ic"),
+        plain: ` data-fp-subrow`,
+      }),
+    ).join("");
+  return fptSec("Team", L.length, " data-fp-people-n") + fptList(rows, " data-fp-people") + (S.length ? fptSec("Subs", S.length, " data-fp-subs-n") + fptList(subs, " data-fp-subs") : "");
 }
 function fpLeadSet(uid, k) {
   const p = fpJob(),
@@ -990,13 +1026,15 @@ function fpTasksHtml(p, u) {
           .filter((t) => t.projectId === p.id && !t.approval && ("action" === t.kind || "issue" === t.kind) && !seen.has(t.key) && fieldOwner(t))
           .sort(byDue)
       : [],
-    meta = (t, pre) => [pre, fpTaskPhaseName(p, t)].filter(Boolean).join(" · ");
+    meta = (t, pre) => [pre, fpTaskPhaseName(p, t)].filter(Boolean).join(" · "),
+    // the job's name is not repeated on a row inside the job
+    inJobRow = (t, o) => tkRowOpenHtml(Object.assign({}, t, { key: t.key || t2Key(t), project: "" }), o);
   return `<div class="fp-top-acts"><button type="button" class="fp-btn" data-fp-newtask>${fpSvg("plus", 18, 2.2)}<span>New Task</span></button></div>${fpCard(
-    `<span>Yours</span> ${fpCnt(mine.length, " data-fp-tasks-mine-n")}`,
-    `<div class="fp-tk" data-fp-tasks-mine>${mine.map((t) => tkRowOpenHtml(t, { meta: meta(t) })).join("") || fpEmpty("Nothing on you on this job")}</div>`,
+    `<span>Needs You</span> ${fpCnt(mine.length, " data-fp-tasks-mine-n")}`,
+    `<div class="fp-tk" data-fp-tasks-mine>${mine.map((t) => inJobRow(t, { meta: meta(t) })).join("") || fpEmpty("Nothing on you on this job")}</div>`,
   )}${offers.length ? fpCard(`<span>Offered to You</span> ${fpCnt(offers.length)}`, `<div class="fp-tk">${offers.map(fpOfferHtml).join("")}</div>`) : ""}${
-    given.length ? fpCard(`<span>Assigned by You</span> ${fpCnt(given.length)}`, `<div class="fp-tk">${given.map((t) => tkRowOpenHtml(t, { meta: meta(t, `${tkFirst(t.owner || t.assignee || "")}`), noDone: !0 })).join("")}</div>`) : ""
-  }${rest.length ? fpCard(`<span>Everyone Else</span> ${fpCnt(rest.length)}`, `<div class="fp-tk">${rest.map((t) => tkRowOpenHtml(t, { meta: meta(t, tkFirst(t.owner || t.assignee || "")), noDone: !0 })).join("")}</div>`) : ""}`;
+    given.length ? fpCard(`<span>Assigned by You</span> ${fpCnt(given.length)}`, `<div class="fp-tk">${given.map((t) => inJobRow(t, { meta: meta(t, `${tkFirst(t.owner || t.assignee || "")}`), noDone: !0 })).join("")}</div>`) : ""
+  }${rest.length ? fpCard(`<span>Everyone Else</span> ${fpCnt(rest.length)}`, `<div class="fp-tk">${rest.map((t) => inJobRow(t, { meta: meta(t, tkFirst(t.owner || t.assignee || "")), noDone: !0 })).join("")}</div>`) : ""}`;
 }
 
 // ---- New Task (6i), and Add Task on a phase ----------------------------------------------------------------------------------
@@ -1515,7 +1553,26 @@ body.fa-on.fa-proj #fa-page > section{background:var(--fa-ground);min-height:100
 .fp-tabs{overflow-x:auto;scrollbar-width:none}
 .fp-tabs::-webkit-scrollbar{display:none}
 .fp-tn{font-style:normal;min-width:16px;height:16px;padding:0 4px;margin-left:4px;border-radius:3px;background:var(--fa-ink);color:var(--fa-card);font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;vertical-align:1px}
-#fp-body[data-fp-on="today"],#fp-body[data-fp-on="photos"],#fp-body[data-fp-on="docs"],#fa-page #fp-folder{padding:0;gap:0}
+#fp-body[data-fp-on="today"],#fp-body[data-fp-on="photos"],#fp-body[data-fp-on="docs"],#fp-body[data-fp-on="people"],#fp-body[data-fp-on="sched"],#fp-body[data-fp-on="tasks"],#fa-page #fp-folder{padding:0;gap:0}
+/* People, Schedule and Tasks to the standard: a card is a flat section on the grey ground, squared */
+#fp-body[data-fp-on="sched"] .fp-card,#fp-body[data-fp-on="tasks"] .fp-card{border-radius:0;padding:0;background:none}
+#fp-body[data-fp-on="sched"] .fp-ch,#fp-body[data-fp-on="tasks"] .fp-ch{padding:14px 16px 6px;min-height:0;gap:8px;font-size:13px}
+#fp-body[data-fp-on="sched"] .fp-ch .fp-n,#fp-body[data-fp-on="tasks"] .fp-ch .fp-n{background:none;padding:0;min-width:0;height:auto;color:var(--fa-ink);font-size:13px;font-weight:700}
+#fp-body[data-fp-on="sched"] .fp-card > .fp-row{padding:8px 16px;background:var(--fa-card);border-top:1px solid var(--fa-rule);width:100%}
+#fp-body[data-fp-on="sched"] .fp-card > .fp-row:last-child,#fp-body[data-fp-on="tasks"] .fp-tk{border-bottom:1px solid var(--fa-rule)}
+#fp-body[data-fp-on="sched"] .fp-card > .fp-none,#fp-body[data-fp-on="tasks"] .fp-none{background:var(--fa-card);padding:14px 16px;border-top:1px solid var(--fa-rule)}
+#fp-body[data-fp-on="sched"] .fp-card > .fp-none{border-bottom:1px solid var(--fa-rule)}
+#fp-body[data-fp-on="sched"] .fp-tag,#fp-body[data-fp-on="tasks"] .fp-tag{border-radius:4px}
+#fp-body[data-fp-on="sched"] .fp-seg{margin:10px 16px 0;border-radius:4px;gap:4px;padding:3px}
+#fp-body[data-fp-on="sched"] .fp-seg button{border-radius:2px}
+#fp-body[data-fp-on="sched"] .fp-card[data-fp-timeline]{background:var(--fa-card);margin-top:10px;padding:4px 16px 12px;border-top:1px solid var(--fa-rule);border-bottom:1px solid var(--fa-rule)}
+#fp-body[data-fp-on="tasks"] .fp-top-acts{padding:10px 16px 0}
+#fp-body[data-fp-on="tasks"] .fp-btn{min-height:44px;border-radius:4px;font-size:14px;font-weight:700;padding:0 14px}
+#fp-body[data-fp-on="tasks"] .fp-tk{background:var(--fa-card);border-top:1px solid var(--fa-rule);padding:0 16px}
+#fp-body[data-fp-on="tasks"] .fp-tk .tkr-done,#fp-body[data-fp-on="tasks"] .fp-tk .btn{border-radius:4px}
+#fp-body[data-fp-on="people"] .fp-leadsel{border-radius:4px;max-width:118px}
+#fp-body[data-fp-on="people"] .fpt-row{cursor:default;min-height:58px}
+.fpp-on{color:var(--fa-ok);font-weight:600}
 #fa-page #fp-folder{display:block}
 #fp-body[data-fp-on="docs"] .fp-top-acts{padding:10px 16px 0}
 #fp-body[data-fp-on="docs"] .fp-btn{min-height:44px;border-radius:4px;font-size:14px;font-weight:700;padding:0 14px}
