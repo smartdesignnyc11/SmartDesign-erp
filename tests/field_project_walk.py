@@ -212,12 +212,40 @@ async def main():
         await pg.wait_for_timeout(200)
         # Documents
         s = await tab(pg, 'docs')
-        F = await pg.evaluate("() => [...document.querySelectorAll('#fa-page [data-fp-folder]')].map((r) => ({ k: r.dataset.fpFolder, t: (r.querySelector('.fp-rt') || {}).innerText || '', n: +((r.querySelector('[data-fp-n]') || {}).dataset || {}).fpN || 0 }))")
+        # the folder list: a folder with items is a button, an empty one stays in the list but is not a tap (Alan, 01-01)
+        F = await pg.evaluate("() => [...document.querySelectorAll('#fa-page [data-fp-folders] > *')].map((r) => ({ k: r.dataset.fpFolder || r.dataset.fpFolderEmpty, tap: 'BUTTON' === r.tagName, t: (r.querySelector('.fpt-rt') || {}).innerText || '', n: +((r.querySelector('[data-fp-n]') || {}).dataset || {}).fpN || 0, ch: +((r.querySelector('[data-fp-folder-chn]') || {}).dataset || {}).fpFolderChn || 0 }))")
         names = [x['t'] for x in F]
         step(names[:9] == FOLDERS and (len(names) == 9 or names[9:] == ['Other']), f'{who}: Documents shows Alan\'s nine folders in his order ({names})')
         D = await pg.evaluate(DOCS_TRUTH, PID)
         tot = sum(x['n'] for x in F)
         step(D['total'] >= 1 and tot == D['total'], f'{who}: the folders\' counts add up to the job\'s current sheets and files ({tot}, records {D["total"]})')
+        # Documents to the picture (docs/design/field/project_proposed_docs.png): what changed this week first, a search, empty folders stay
+        W = await pg.evaluate("""(pid) => { const td = today(), from = iso(addDays(td, -6)), S = plSheets(pid, { current: !0 }).filter((x) => x.issuedOn && x.issuedOn >= from && x.issuedOn <= td);
+          const rows = [...document.querySelectorAll('#fa-page [data-fp-changed] [data-fp-sheet]')].map((r) => r.dataset.fpSheet), byId = Object.fromEntries(S.map((x) => [x.id, x]));
+          return { want: S.map((x) => x.id).sort(), rows, n: +((document.querySelector('#fa-page [data-fp-changed-n]') || {}).innerText || 0), head: +((document.querySelector('#fa-page [data-fp-docs-n]') || {}).innerText || -1),
+            order: rows.map((id) => (byId[id] || {}).issuedOn || ''), waits: [...document.querySelectorAll('#fa-page [data-fp-changed] [data-fp-waits]')].length, wantWaits: S.filter((x) => (x.issuedOn === td || x.told) && !(x.verify && x.verify.at)).length,
+            y: (document.querySelector('#fa-page [data-fp-changed]') || document.body).getBoundingClientRect().top, fy: (document.querySelector('#fa-page [data-fp-folders]') || document.body).getBoundingClientRect().top,
+            search: !!document.querySelector('#fa-page #fp-docq') }; }""", PID)
+        step(len(W['want']) >= 1 and sorted(W['rows']) == W['want'] and W['n'] == len(W['rows']) and W['order'] == sorted(W['order'], reverse=True) and W['y'] < W['fy'] and W['waits'] == W['wantWaits'],
+             f'{who}: Changed This Week lists every sheet issued in the last seven days, newest first, above the folders; the ones not verified are marked ({len(W["rows"])} rows, records {len(W["want"])}, count {W["n"]}, waiting {W["waits"]} of {W["wantWaits"]})')
+        empty = [x for x in F if not x['n']]
+        step(W['head'] == tot and all(not x['tap'] for x in empty) and all(x['tap'] for x in F if x['n']) and sum(x['ch'] for x in F) == len(W['rows']),
+             f'{who}: the Folders count equals the folders\' own counts, an empty folder stays in the list and is not a tap, and the folders\' "changed" marks add up to the changed sheets ({W["head"]}, {tot}; empty {[x["t"] for x in empty]}; changed {sum(x["ch"] for x in F)})')
+        # the search: a sheet by its number, across folders; nothing found says so; clearing brings the folders back
+        num = await pg.evaluate("(pid) => (plSheets(pid, { current: !0 }).find((x) => /^A-3/.test(x.number)) || plSheets(pid, { current: !0 })[0]).number", PID)
+        await pg.locator('#fa-page #fp-docq').fill(num.lower())
+        await pg.wait_for_timeout(250)
+        R = await pg.evaluate("() => ({ rows: [...document.querySelectorAll('#fa-page [data-fp-results] [data-fp-sheet], #fa-page [data-fp-results] [data-fp-file]')].map((r) => r.innerText.replace(/\\s+/g, ' ').trim().slice(0, 60)), n: +((document.querySelector('#fa-page [data-fp-results-n]') || {}).innerText || -1), folders: !!document.querySelector('#fa-page [data-fp-folders]'), focus: 'fp-docq' === (document.activeElement || {}).id, val: document.getElementById('fp-docq').value })")
+        step(W['search'] and len(R['rows']) >= 1 and R['n'] == len(R['rows']) and all(num in r for r in R['rows']) and not R['folders'] and R['focus'] and R['val'] == num.lower(),
+             f'{who}: typing a sheet number finds it across the folders and the field keeps the cursor ({num!r}: {R["rows"]}, count {R["n"]})')
+        await rules(pg, who, 'Documents search')
+        await pg.locator('#fa-page #fp-docq').fill('zzqq')
+        await pg.wait_for_timeout(250)
+        none = await pg.evaluate("() => ({ t: (document.querySelector('#fa-page [data-fp-results]') || {}).innerText || '', n: +((document.querySelector('#fa-page [data-fp-results-n]') || {}).innerText || -1) })")
+        await tap(pg, '#fa-page [data-fp-docclr]')   # the field's own Clear, a line-drawn icon
+        await pg.wait_for_timeout(250)
+        back = await pg.evaluate("() => document.querySelectorAll('#fa-page [data-fp-folders] > *').length")
+        step(0 == none['n'] and none['t'].strip() != '' and back == len(F), f'{who}: a search that finds nothing says so, and clearing it brings the folders back ({none["t"].strip()!r}, {back} folders)')
         await rules(pg, who, 'Documents')
         await shot(pg, '6_documents_foreman')
         cd = next((x for x in F if x['t'] == 'CD Set'), {'n': 0, 'k': ''})
@@ -225,6 +253,18 @@ async def main():
         s = await screen(pg)
         rows = await pg.evaluate("() => document.querySelectorAll('#fa-page [data-fp-sheet]').length")
         step(cd['n'] >= 1 and s['own'] == 'folder' and rows == cd['n'] and 'CD Set' in s['top'], f'{who}: CD Set opens its sheet list, one row per sheet its count promised ({rows} rows, count {cd["n"]})')
+        FO = await pg.evaluate("""(pid) => { const td = today(), from = iso(addDays(td, -6)), by = Object.fromEntries(plSheets(pid, { current: !0 }).map((x) => [x.id, x])), ch = (id) => { const x = by[id]; return !!(x && x.issuedOn >= from && x.issuedOn <= td); };
+          const ids = [...document.querySelectorAll('#fa-page [data-fp-folder-rows] [data-fp-sheet]')].map((r) => r.dataset.fpSheet), flags = ids.map(ch);
+          return { flags, top: +((document.querySelector('#fa-top [data-fp-folder-ch]') || {}).innerText || 0), bar: getComputedStyle(document.getElementById('fa-bar')).display, search: !!document.querySelector('#fa-page #fp-docq') }; }""", PID)
+        nch = sum(1 for f in FO['flags'] if f)
+        step(FO['flags'] == sorted(FO['flags'], reverse=True) and FO['top'] == nch == cd['ch'] and FO['bar'] == 'none' and FO['search'],
+             f'{who}: inside the folder the changed sheets come first, the header counts them, and the folder has its own search ({nch} changed, header {FO["top"]}, folder row {cd["ch"]})')
+        await pg.locator('#fa-page #fp-docq').fill('stair')
+        await pg.wait_for_timeout(250)
+        fr = await pg.evaluate("() => [...document.querySelectorAll('#fa-page [data-fp-folder-rows] [data-fp-sheet]')].map((r) => r.innerText.replace(/\\s+/g, ' ').trim().slice(0, 50))")
+        await pg.locator('#fa-page #fp-docq').fill('')
+        await pg.wait_for_timeout(250)
+        step(len(fr) >= 1 and all('tair' in r for r in fr) and len(fr) < rows, f'{who}: the folder\'s search narrows its own list ({fr})')
         await rules(pg, who, 'the sheet list')
         await shot(pg, '6b_sheets_foreman')
         await tap(pg, '#fa-page [data-fp-sheet]')

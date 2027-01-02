@@ -64,6 +64,7 @@ let fpPid = "", // the job
   fpMode = "list", // the schedule's list or timeline
   fpWeek = 0, // the timeline's page, four weeks a page
   fpNt = null, // New Task as it is being filled in
+  fpDocQ = "", // what is typed into Documents' search
   fpLastHtml = "",
   fpSheetKind = "";
 const FP_TABS = [
@@ -80,6 +81,7 @@ const FP_FOLDERS = ["arch", "lpc", "interior", "millwork", "cd", "mep", "sprink"
 const FP_IC = {
   warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
   prev: '<path d="M15 5l-7 7 7 7"/>',
   next: '<path d="M9 5l7 7-7 7"/>',
   sheet: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
@@ -301,7 +303,7 @@ function fpOpen(pid, tab) {
   if (!p) return void toast("That project is no longer here");
   ("project" !== faScr || fpPid !== pid || fpSub) && faPush();
   (faScr = "project"), (faHostView = ""), (faHostTitle = ""), (faMenuOn = !1), (faSheetOn = !1);
-  (fpPid = pid), (fpTab = tab && fpTabsFor(faMe()).some(([k]) => k === tab) ? tab : "today"), (fpSub = ""), (fpFolder = ""), (fpPhase = ""), (fpMode = "list"), (fpWeek = 0), (fpNt = null);
+  (fpDocQ = ""), (fpPid = pid), (fpTab = tab && fpTabsFor(faMe()).some(([k]) => k === tab) ? tab : "today"), (fpSub = ""), (fpFolder = ""), (fpPhase = ""), (fpMode = "list"), (fpWeek = 0), (fpNt = null);
   "function" == typeof setCurrent && (!S || S.id !== pid) && setCurrent(pid);
   fpSheetClose();
   fpPlanSweep(p);
@@ -313,6 +315,7 @@ function fpOpen(pid, tab) {
 function fpGo(sub, o) {
   faPush();
   fpSub = sub;
+  fpDocQ = "";
   o && "folder" in o && (fpFolder = o.folder);
   o && "phase" in o && (fpPhase = o.phase);
   fpSheetClose();
@@ -327,7 +330,7 @@ function fpTop() {
 const fpSave = () => ({ pid: fpPid, tab: fpTab, sub: fpSub, folder: fpFolder, phase: fpPhase, mode: fpMode, week: fpWeek, nt: fpNt });
 function fpRestore(x) {
   x = x || {};
-  (fpPid = x.pid || fpPid), (fpTab = x.tab || "today"), (fpSub = x.sub || ""), (fpFolder = x.folder || ""), (fpPhase = x.phase || ""), (fpMode = x.mode || "list"), (fpWeek = x.week || 0), (fpNt = x.nt || null);
+  (fpDocQ = ""), (fpPid = x.pid || fpPid), (fpTab = x.tab || "today"), (fpSub = x.sub || ""), (fpFolder = x.folder || ""), (fpPhase = x.phase || ""), (fpMode = x.mode || "list"), (fpWeek = x.week || 0), (fpNt = x.nt || null);
   fpSheetClose();
   const p = fpJob();
   p && "function" == typeof setCurrent && (!S || S.id !== p.id) && setCurrent(p.id);
@@ -342,7 +345,8 @@ function fpTopHtml(u) {
   if ("folder" === fpSub) {
     const L = (fpDocs(p)[fpFolder] || []).length,
       name = (FP_FOLDERS.find(([k]) => k === fpFolder) || ["", "Other"])[1];
-    return two(fpE(name), `<span data-nocase>${fpE(job)}</span> · <span>${L}</span> <span>${1 === L ? "item" : "items"}</span>`);
+    const nCh = (fpDocs(p)[fpFolder] || []).filter((x) => x.s && fpChangedWeek(x.s)).length;
+    return two(fpE(name), `<span data-nocase>${fpE(job)}</span> · <span>${L}</span> <span>${1 === L ? "item" : "items"}</span>${nCh ? ` · <span data-fp-folder-ch>${nCh}</span> <span>changed this week</span>` : ""}`);
   }
   if ("phase" === fpSub) {
     const t = fpLine(p, fpPhase);
@@ -414,6 +418,7 @@ function fpDrawPage(pg, u) {
       "function" == typeof pstFill && pstFill(pg);
     } catch (e) {}
   }
+  p && ("folder" === fpSub || (!fpSub && "docs" === fpTab)) && fpDocsFill();
   pg.hidden = !1;
 }
 
@@ -650,38 +655,93 @@ function fpTaskPhaseName(p, t) {
 }
 
 // ---- Documents (6) and a folder (6b) ------------------------------------------------------------------------------------
+// ---- Documents (Alan, 01-01: the picture docs/design/field/project_proposed_docs.png) -----------------------------------
+// What changed this week first, each a tap to that sheet; a search across the job's sheets and files; his nine folders
+// in his order. The list under the search is filled after the page draws (fpDocsFill), so typing never redraws the field.
+const FP_DOC_DAYS = 7; // "changed this week": issued in the last seven days, today included
+const fpChangedWeek = (s) => !!s && !!s.issuedOn && s.issuedOn <= today() && s.issuedOn >= fpDay(today(), 1 - FP_DOC_DAYS);
+// waiting on the PM: a sheet the field was told about (or issued today) that is not verified yet
+const fpWaits = (s) => !!s && (s.issuedOn === today() || !!s.told) && !fpVerified(s);
+const fpFolderName = (k) => (FP_FOLDERS.find(([x]) => x === k) || ["", "Other"])[1];
+const fpDocDay = (d) => (d === today() ? "<span>Today</span>" : `<span data-nocase>${fpE(fpChangedWeek({ issuedOn: d }) ? fmtL(d) : fpShort(d))}</span>`);
+const fpChangedFirst = (a, b) => (b.issuedOn === today()) - (a.issuedOn === today()) || String(b.issuedOn || "").localeCompare(String(a.issuedOn || "")) || String(a.number).localeCompare(String(b.number), void 0, { numeric: !0 });
+function fpdSearchHtml(hint) {
+  return `<div class="fpd-srch"><label class="fpd-sf">${faSvg("search", 18, 2)}<input type="search" id="fp-docq" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="${hint}" aria-label="${hint}"><button type="button" class="fpd-clr" data-fp-docclr aria-label="Clear" hidden>${fpSvg("close", 18, 2)}</button></label></div>`;
+}
+function fpdSheetRow(s, folder) {
+  const w = fpWaits(s);
+  return `<button type="button" class="fpt-row fpd-row" data-fp-sheet="${fpE(s.id)}"${w ? " data-fp-waits" : ""}><span class="fpd-num${w ? " ch" : ""}" data-nocase>${fpE(s.number)}</span><span class="fpt-mid"><span class="fpt-rt" data-nocase>${fpE(String(s.title || "").replace(/\s*\u2014\s*/g, ", "))}</span><span class="fpt-rs"><span>Rev</span> <span data-nocase>${fpE(s.rev)}</span> · ${fpDocDay(s.issuedOn)}${folder ? ` · <span>${fpE(fpFolderName(folder))}</span>` : ""}</span></span>${w ? `<span class="fpt-st warn"><span>Not verified</span></span>` : ""}<span class="fa-chev">${faSvg("chev", 16, 2)}</span></button>`;
+}
+function fpdFileRow(f, folder) {
+  return `<button type="button" class="fpt-row fpd-row" data-fp-file="${fpE(f.id)}"><span class="fpd-num">${fpSvg("sheet", 18)}</span><span class="fpt-mid"><span class="fpt-rt" data-nocase>${fpE(String(f.name || "").replace(/\s*\u2014\s*/g, ", "))}</span><span class="fpt-rs"><span data-nocase>${fpE((f.fromField && f.by ? String(f.by).split(" ")[0] + " · " : "") + fpShort(f.date))}</span>${folder ? ` · <span>${fpE(fpFolderName(folder))}</span>` : ""}</span></span><span class="fa-chev">${faSvg("chev", 16, 2)}</span></button>`;
+}
+const fpdRow = (x, folder) => ("sheet" === x.kind ? fpdSheetRow(x.s, folder) : fpdFileRow(x.f, folder));
+// what the search finds: every word typed is in the sheet's number or title, or the file's name
+function fpDocFind(L, q) {
+  const W = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (!W.length) return L;
+  return L.filter((x) => {
+    const h = (x.s ? `${x.s.number} ${x.s.title}` : `${x.f.name}`).toLowerCase();
+    return W.every((w) => h.includes(w));
+  });
+}
 function fpDocsHtml(p) {
+  const may = "function" == typeof plCanIssue && plCanIssue();
+  return `${may ? `<div class="fp-top-acts"><button type="button" class="fp-btn" data-fp-newrev>${fpSvg("plus", 18, 2.2)}<span>New Revision</span></button></div>` : ""}${fpdSearchHtml("Search sheets and files")}<div id="fp-docres"></div>`;
+}
+function fpDocsBodyHtml(p) {
   const by = fpDocs(p),
-    td = today(),
     F = FP_FOLDERS.concat((by.other || []).length ? [["other", "Other"]] : []),
-    may = "function" == typeof plCanIssue && plCanIssue();
-  return (may ? `<div class="fp-top-acts"><button type="button" class="fp-btn" data-fp-newrev>${fpSvg("plus", 18, 2.2)}<span>New Revision</span></button></div>` : "") + fpCard(
-    "",
-    F.map(([k, l]) => {
-      const L = by[k] || [],
-        n = L.length,
-        ch = L.filter((x) => x.s && x.s.issuedOn === td).length;
-      return `<button type="button" class="fp-row" data-fp-folder="${k}"><span class="fp-mid"><span class="fp-rt">${l}</span></span>${ch ? `<span class="fp-tag warn"><span>${ch}</span> <span>revised today</span></span>` : ""}<span class="fp-right" data-fp-n="${n}">${n ? `<span>${n}</span> <span>${1 === n ? "item" : "items"}</span>` : "<span>None yet</span>"}</span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
-    }).join(""),
-    " data-fp-folders",
+    all = [];
+  F.forEach(([k]) => (by[k] || []).forEach((x) => all.push(Object.assign({ folder: k }, x))));
+  if (fpDocQ.trim()) {
+    const hit = fpDocFind(all, fpDocQ);
+    return fptSec("Results", hit.length, " data-fp-results-n") + fptList(hit.length ? hit.map((x) => fpdRow(x, x.folder)).join("") : `<div class="fpt-row"><span class="fpt-mid"><span class="fpt-rs">Nothing matches</span></span></div>`, " data-fp-results");
+  }
+  const ch = all.filter((x) => x.s && fpChangedWeek(x.s)).sort((a, b) => fpChangedFirst(a.s, b.s));
+  return (
+    (ch.length ? fptSec("Changed This Week", ch.length, " data-fp-changed-n") + fptList(ch.map((x) => fpdSheetRow(x.s, x.folder)).join(""), " data-fp-changed") : "") +
+    fptSec("Folders", all.length, " data-fp-docs-n") +
+    fptList(
+      F.map(([k, l]) => {
+        const L = by[k] || [],
+          n = L.length,
+          c = L.filter((x) => x.s && fpChangedWeek(x.s)).length;
+        return n
+          ? `<button type="button" class="fpt-row fpd-fo" data-fp-folder="${k}"><span class="fpt-mid"><span class="fpt-rt">${l}</span></span>${c ? `<span class="fpt-st warn" data-fp-folder-chn="${c}"><span>${c}</span> <span>changed</span></span>` : ""}<span class="fpd-ct" data-fp-n="${n}" data-nocase>${n}</span><span class="fa-chev">${faSvg("chev", 16, 2)}</span></button>`
+          : `<div class="fpt-row fpd-fo empty" data-fp-folder-empty="${k}"><span class="fpt-mid"><span class="fpt-rt">${l}</span></span><span class="fpd-ct none" data-fp-n="0"><span>None yet</span></span><span class="fpd-nochev"></span></div>`;
+      }).join(""),
+      " data-fp-folders",
+    )
   );
 }
 function fpFolderHtml(p) {
-  const L = fpDocs(p)[fpFolder] || [],
-    td = today();
-  if (!L.length) return fpCard("", fpEmpty("Nothing filed here yet"));
-  return fpCard(
-    "",
-    L.map((x) => {
-      if ("sheet" === x.kind) {
-        const s = x.s;
-        return `<button type="button" class="fp-row fp-sheet" data-fp-sheet="${fpE(s.id)}"><span class="fp-num" data-nocase>${fpE(s.number)}</span><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(String(s.title || "").replace(/\s*\u2014\s*/g, ", "))}</span><span class="fp-rs"><span>Rev</span> <span data-nocase>${fpE(s.rev)}</span> · <span>${s.issuedOn === td ? "" : fpE(fpShort(s.issuedOn))}</span>${s.issuedOn === td ? "<span>today</span>" : ""}</span></span>${s.issuedOn === td ? `<span class="fp-tag warn">Revised</span>` : ""}<span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
-      }
-      const f = x.f;
-      return `<button type="button" class="fp-row fp-sheet" data-fp-file="${fpE(f.id)}"><span class="fp-num">${fpSvg("sheet", 20)}</span><span class="fp-mid"><span class="fp-rt" data-nocase>${fpE(f.name)}</span><span class="fp-rs" data-nocase>${fpE((f.fromField && f.by ? String(f.by).split(" ")[0] + " · " : "") + fpShort(f.date))}</span></span><span class="fa-chev">${faSvg("chev", 18, 2)}</span></button>`;
-    }).join(""),
-  );
+  return `${fpdSearchHtml("Search in this folder")}<div id="fp-docres"></div>`;
 }
+// a folder: what changed first (today, then this week), then by number
+function fpFolderBodyHtml(p) {
+  const L = (fpDocs(p)[fpFolder] || []).slice(),
+    rank = (x) => (x.s && fpChangedWeek(x.s) ? 0 : 1);
+  if (!L.length) return fptList(`<div class="fpt-row"><span class="fpt-mid"><span class="fpt-rs">Nothing filed here yet</span></span></div>`);
+  const S = L.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || (0 === rank(a[0]) ? fpChangedFirst(a[0].s, b[0].s) : a[1] - b[1])).map((x) => x[0]),
+    hit = fpDocFind(S, fpDocQ);
+  return fptList(hit.length ? hit.map((x) => fpdRow(x, "")).join("") : `<div class="fpt-row"><span class="fpt-mid"><span class="fpt-rs">Nothing matches</span></span></div>`, " data-fp-folder-rows");
+}
+function fpDocsFill() {
+  const el = document.getElementById("fp-docres"),
+    p = fpJob();
+  if (!el || !p) return;
+  const q = document.getElementById("fp-docq");
+  q && q.value !== fpDocQ && document.activeElement !== q && (q.value = fpDocQ);
+  const clr = document.querySelector("#fa-page [data-fp-docclr]");
+  clr && (clr.hidden = !fpDocQ);
+  const html = "folder" === fpSub ? fpFolderBodyHtml(p) : fpDocsBodyHtml(p);
+  el.__fpHtml !== html && ((el.innerHTML = html), (el.__fpHtml = html));
+}
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  t && "fp-docq" === t.id && fpOnScreen() && ((fpDocQ = t.value || ""), fpDocsFill());
+});
 
 // ---- Photos -----------------------------------------------------------------------------------------------------------
 // Photos, grouped by the day each was taken, newest day first (Alan, 2027-01-01: "Photos should be grouped by date")
@@ -1372,7 +1432,13 @@ document.addEventListener("click", (e) => {
   if (t.closest("[data-tkopen], [data-tkrowdone], [data-tkoffacc], [data-tkoffdec]") && !t.closest("[data-fp-row]")) return;
   let b;
   const p = fpJob();
-  if ((b = t.closest("[data-fp-tab]"))) return e.preventDefault(), (fpTab = b.dataset.fpTab), render(), fpTop();
+  if ((b = t.closest("[data-fp-tab]"))) return e.preventDefault(), (fpDocQ = ""), (fpTab = b.dataset.fpTab), render(), fpTop();
+  if ((b = t.closest("[data-fp-docclr]"))) {
+    e.preventDefault();
+    fpDocQ = "";
+    const q = document.getElementById("fp-docq");
+    return q && ((q.value = ""), q.focus()), void fpDocsFill();
+  }
   if ((b = t.closest("[data-fp-goto]"))) return e.preventDefault(), (fpTab = fpTabsFor(faMe()).some(([k]) => k === b.dataset.fpGoto) ? b.dataset.fpGoto : fpTab), render(), fpTop();
   // a changed page: the tap opens that page in the platform's viewer (which records that the person opened it)
   if ((b = t.closest("[data-fp-plansheet]"))) return e.preventDefault(), void plOpen(b.dataset.fpPlansheet);
@@ -1449,7 +1515,27 @@ body.fa-on.fa-proj #fa-page > section{background:var(--fa-ground);min-height:100
 .fp-tabs{overflow-x:auto;scrollbar-width:none}
 .fp-tabs::-webkit-scrollbar{display:none}
 .fp-tn{font-style:normal;min-width:16px;height:16px;padding:0 4px;margin-left:4px;border-radius:3px;background:var(--fa-ink);color:var(--fa-card);font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;vertical-align:1px}
-#fp-body[data-fp-on="today"],#fp-body[data-fp-on="photos"]{padding:0;gap:0}
+#fp-body[data-fp-on="today"],#fp-body[data-fp-on="photos"],#fp-body[data-fp-on="docs"],#fa-page #fp-folder{padding:0;gap:0}
+#fa-page #fp-folder{display:block}
+#fp-body[data-fp-on="docs"] .fp-top-acts{padding:10px 16px 0}
+#fp-body[data-fp-on="docs"] .fp-btn{min-height:44px;border-radius:4px;font-size:14px;font-weight:700;padding:0 14px}
+.fpd-srch{padding:10px 16px}
+.fpd-sf{height:46px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--fa-card);border:1px solid var(--fa-rule);border-radius:4px;color:var(--fa-ink3)}
+.fpd-sf input{flex:1;min-width:0;height:44px;border:0;outline:0;background:none;color:var(--fa-ink);font:inherit;font-size:16px;padding:0;-webkit-appearance:none;appearance:none}
+.fpd-sf:focus-within{border-color:var(--fa-ink)}
+.fpd-sf input::-webkit-search-cancel-button,.fpd-sf input::-webkit-search-decoration{-webkit-appearance:none;display:none}
+.fpd-sf{padding-right:0}
+.fpd-clr[hidden]{display:none}
+.fpd-clr:not([hidden]){display:flex}
+.fpd-clr{flex:none;width:44px;height:44px;border:0;background:none;color:var(--fa-ink2);align-items:center;justify-content:center;padding:0;cursor:pointer}
+.fpd-row{min-height:56px}
+.fpd-num{flex:none;min-width:54px;height:30px;padding:0 6px;display:flex;align-items:center;justify-content:center;background:var(--fa-tint);color:var(--fa-ink);border-radius:4px;font-size:12.5px;font-weight:700}
+.fpd-num.ch{background:var(--fa-warn2);color:var(--fa-warn)}
+.fpd-fo{min-height:48px}
+.fpd-fo.empty .fpt-rt{color:var(--fa-ink3);font-weight:500}
+.fpd-ct{flex:none;min-width:18px;text-align:right;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.fpd-ct.none{font-size:12.5px;font-weight:500;color:var(--fa-ink3)}
+.fpd-nochev{flex:none;width:16px}
 .fpt-gridwrap{background:var(--fa-card);border-top:1px solid var(--fa-rule);border-bottom:1px solid var(--fa-rule);padding:8px 16px}
 .fpt-gridwrap .fp-grid{gap:4px;padding:0}
 .fpt-gridwrap .fp-ph{border-radius:2px}

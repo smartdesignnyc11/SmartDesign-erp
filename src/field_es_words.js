@@ -2361,4 +2361,13 @@ esAdd({
   "more this week and next": "más esta semana y la próxima",
   "Milestone": "Hito",
   "through": "hasta",
+  // the project page's Documents (01-01, docs/design/field/project_proposed_docs.png); not yet reviewed
+  "Changed This Week": "Cambios de la Semana",
+  "Folders": "Carpetas",
+  "Results": "Resultados",
+  "Not verified": "Sin verificar",
+  "Nothing matches": "Nada coincide",
+  "changed this week": "con cambios esta semana",
+  "Search sheets and files": "Buscar planos y archivos",
+  "Search in this folder": "Buscar en esta carpeta",
 });

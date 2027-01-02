@@ -58,7 +58,7 @@ No interface code without an approved picture. A page of the ERP is never shown 
 | Bottom menu | `docs/design/field/bar_proposed_chats.png`, `bar_proposed_clock.png`, column A | "Go with A" (12-30) | `src/fieldapp.js`, 12-30 | `docs/design/field/bar_built_beside.png` |
 | Project page, Today tab | `docs/design/field/project_proposed_today.png` | "go with your recommendations" (12-31): the bottom menu stays inside a job, crew see names only. He did not mark the picture up; it is his to mark up. | `src/fieldproject.js`, 12-31 | `docs/design/field/project_today_built_beside.png` |
 | Project page, Photos tab | None: built on his words | "Photos should be grouped by date" (01-01) | `src/fieldproject.js`, 01-01 | `docs/design/field/project_photos_built.png` |
-| Project page, Documents tab | `docs/design/field/project_proposed_docs.png` | Not approved yet (sent 01-01) | Not built | |
+| Project page, Documents tab | `docs/design/field/project_proposed_docs.png` | "It's good" (01-02; not marked up) | `src/fieldproject.js`, 01-02 | `docs/design/field/project_docs_built.png`. Differences: 5 changed sheets in the records, 3 drawn; the folder's search hint is "Search in this folder"; the PM sees New Revision above the search |
 | Clock page | `docs/design/field/clock_proposed.png` (one ring), also the page shown in the bar pictures | His picks 1B and 2B, then "go back to one ring" (12-30). He has not said the word yes to this picture; it was built on those words and is his to mark up. | `src/fieldclockpage.js`, 12-30 | `docs/design/field/clock_built_beside.png` |
 
 Known differences between the built screens and the pictures:
